@@ -7,6 +7,8 @@
  * 的属性和 CSS 变量压成行内 style，再补上显式宽高与 xmlns。
  */
 
+import { mountSvg } from "./mountSvg";
+
 const PAINT_PROPS = [
 	"fill",
 	"fill-opacity",
@@ -192,7 +194,7 @@ export function captureFromSource(
 	}
 	document.body.appendChild(host);
 	try {
-		host.innerHTML = pele.render(source, { idPrefix: "pele-export" }).svg;
+		mountSvg(host, pele.render(source, { idPrefix: "pele-export" }).svg);
 		const svg = host.querySelector<SVGSVGElement>("svg.pele");
 		if (!svg) throw new Error("SVG 渲染失败");
 		return captureSvg(svg);

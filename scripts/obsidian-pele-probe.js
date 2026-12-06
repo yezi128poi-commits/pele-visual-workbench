@@ -9,13 +9,21 @@
  * 返回 JSON 字符串；任何一项失败都会写进 checks，而不是抛异常中断。
  */
 (async () => {
+	const mountSvg = (container, svg) => {
+		const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+		if (root.localName !== "svg" || root.namespaceURI !== "http://www.w3.org/2000/svg") {
+			throw new Error("SVG 渲染失败");
+		}
+		root.querySelectorAll("script").forEach((script) => script.remove());
+		container.replaceChildren(container.ownerDocument.importNode(root, true));
+	};
 	const out = { ok: true, checks: {}, errors: [] };
 	const fail = (name, error) => {
 		out.ok = false;
 		out.errors.push(name + ": " + String((error && error.message) || error));
 	};
 	try {
-		const plugin = globalThis.app && globalThis.app.plugins && globalThis.app.plugins.plugins["pele-editor"];
+		const plugin = globalThis.app && globalThis.app.plugins && globalThis.app.plugins.plugins["pele-visual-workbench"];
 		out.pluginVersion = plugin && plugin.manifest ? plugin.manifest.version : null;
 		// Obsidian 没有稳定的 app.appVersion；window.electron.remote.app.getVersion()
 		// 返回的是 Electron 安装版本（可能比 Obsidian 自身版本旧），单列出来，不冒充 Obsidian 版本。
@@ -73,7 +81,7 @@
 		});
 		document.body.appendChild(host);
 		try {
-			host.innerHTML = pele.render(flow).svg;
+			mountSvg(host, pele.render(flow).svg);
 			const root = host.querySelector("svg.pele");
 			out.checks.rootClass = root ? root.getAttribute("class") : null;
 			out.checks.nodes = host.querySelectorAll("g.pele-node[data-id]").length;
@@ -102,7 +110,7 @@
 		const xyHost = document.createElement("div");
 		document.body.appendChild(xyHost);
 		try {
-			xyHost.innerHTML = pele.render(xy).svg;
+			mountSvg(xyHost, pele.render(xy).svg);
 			const root = xyHost.querySelector("svg.pele");
 			out.checks.xychartClass = root ? root.getAttribute("class") : null;
 		} catch (error) {

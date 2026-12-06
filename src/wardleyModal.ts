@@ -1,3 +1,4 @@
+import { mountSvg } from "./mountSvg";
 import { App, Modal, Notice, setIcon } from "obsidian";
 import {
 	createFooter,
@@ -848,7 +849,7 @@ export class WardleyModal extends Modal {
 		try {
 			source = serializeWardley(this.wardley, this.draft);
 			const result = this.opts.pele.render(source, { idPrefix: "pg-wardley" });
-			this.previewEl.innerHTML = result.svg;
+			mountSvg(this.previewEl, result.svg);
 			this.status.set("ok", t("语法有效 · {n} 行").replace("{n}", String(source.split(NEWLINE).length)));
 			this.setSaveEnabled(true);
 		} catch (error) {

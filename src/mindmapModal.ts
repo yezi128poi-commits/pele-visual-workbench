@@ -1,3 +1,4 @@
+import { mountSvg } from "./mountSvg";
 import { Modal, Notice, type App } from "obsidian";
 import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
@@ -807,7 +808,7 @@ export class MindmapModal extends Modal {
 		const source = serializeMindmap(this.tree);
 		this.previewEl.empty();
 		try {
-			this.previewEl.innerHTML = this.opts.pele.render(source, { idPrefix: "pg-mm" }).svg;
+			mountSvg(this.previewEl, this.opts.pele.render(source, { idPrefix: "pg-mm" }).svg);
 			this.status.set("ok", `结构有效 · ${countNodes(this.tree)} 个节点`);
 			this.setSaveEnabled(true);
 			this.syncPreviewSelection();

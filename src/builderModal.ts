@@ -1,3 +1,4 @@
+import { mountSvg } from "./mountSvg";
 import { App, Modal, Notice, setIcon, TextComponent } from "obsidian";
 import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
 import {
@@ -441,7 +442,7 @@ export class BuilderModal extends Modal {
 		this.previewEl.empty();
 		try {
 			const result = this.opts.pele.render(source, { idPrefix: "pg-builder" });
-			this.previewEl.innerHTML = result.svg;
+			mountSvg(this.previewEl, result.svg);
 			const warning = this.spec.validate?.(this.values) ?? null;
 			if (warning) this.status.set("warn", warning);
 			else this.status.set("ok", `语法有效 · ${source.split(String.fromCharCode(10)).length} 行`);

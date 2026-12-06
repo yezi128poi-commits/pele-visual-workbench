@@ -6,6 +6,7 @@
  * 渲染失败的模板会被标记并禁用插入 —— 相当于插入前的语法自检。
  */
 
+import { mountSvg } from "./mountSvg";
 import { Modal, setIcon, type App } from "obsidian";
 import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
 import { GALLERY2, GALLERY_CATS, type GalleryItem } from "./gallery2";
@@ -119,7 +120,7 @@ export class TemplatesModal extends Modal {
 		try {
 			const rendered = pele.render(source, { idPrefix: `pg-tpl-${++thumbSeq}` });
 			const holder = thumb.createDiv({ cls: "pg-tpl-svg" });
-			holder.innerHTML = rendered.svg;
+			mountSvg(holder, rendered.svg);
 		} catch (err) {
 			card.addClass("is-bad");
 			card.title = `这条模板渲染失败：${err instanceof Error ? err.message : String(err)}`;

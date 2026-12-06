@@ -1,3 +1,4 @@
+import { mountSvg } from "./mountSvg";
 import { Modal, Notice, Setting, type App } from "obsidian";
 import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
 import type { Pele } from "./editor/canvas";
@@ -1176,7 +1177,7 @@ export class DataEditorModal extends Modal {
 		const source = this.currentSource();
 		this.previewEl.empty();
 		try {
-			this.previewEl.innerHTML = this.opts.pele.render(source, { idPrefix: "pg-data" }).svg;
+			mountSvg(this.previewEl, this.opts.pele.render(source, { idPrefix: "pg-data" }).svg);
 			this.status.set("ok", `语法有效 · ${source.split(String.fromCharCode(10)).length} 行`);
 			this.setSaveEnabled(true);
 		} catch (err) {

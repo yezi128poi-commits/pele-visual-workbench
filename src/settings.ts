@@ -1,3 +1,4 @@
+import { mountSvg } from "./mountSvg";
 import { PluginSettingTab, Setting, type App } from "obsidian";
 import type PeleEditorPlugin from "./main";
 import { setLang, t, type Lang } from "./i18n";
@@ -213,7 +214,7 @@ export class PeleSettingTab extends PluginSettingTab {
 			return;
 		}
 		try {
-			chart.innerHTML = pele.render("flowchart LR\n  A[纸感] --> B[墨线]").svg;
+			mountSvg(chart, pele.render("flowchart LR\n  A[纸感] --> B[墨线]").svg);
 		} catch {
 			chart.setText(t("预览渲染失败"));
 		}

@@ -1,3 +1,4 @@
+import { mountSvg } from "./mountSvg";
 import { Modal, Notice, setIcon, type App } from "obsidian";
 import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
 import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
@@ -229,7 +230,7 @@ export class SourceModal extends Modal {
 	private render(text: string, lines: number): boolean {
 		try {
 			const out = this.opts.pele.render(text);
-			this.previewBody.innerHTML = out.svg;
+			mountSvg(this.previewBody, out.svg);
 			this.status.set("ok", t("源码有效 · %s 行").replace("%s", String(lines)));
 			this.setSaveEnabled(true);
 			return true;
