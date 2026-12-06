@@ -1,5 +1,19 @@
 // Vitest-only minimal runtime shim. The npm `obsidian` package ships types only;
 // tests that import modules using `obsidian` at runtime resolve here via vitest.config.ts.
+import type { Editor, MarkdownViewModeType, TFile } from "obsidian";
+
+export class MarkdownView {
+	constructor(
+		readonly file: Pick<TFile, "path">,
+		readonly editor: Pick<Editor, "getValue" | "replaceRange" | "undo">,
+		private readonly mode: MarkdownViewModeType = "source",
+	) {}
+
+	getMode(): MarkdownViewModeType {
+		return this.mode;
+	}
+}
+
 export class Notice {
 	constructor(_message?: string) {}
 }
