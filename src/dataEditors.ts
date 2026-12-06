@@ -1,13 +1,15 @@
 import { mountSvg } from "./mountSvg";
-import { Modal, Notice, Setting, type App } from "obsidian";
-import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
+import { Modal, Notice, type App } from "obsidian";
 import type { Pele } from "./editor/canvas";
-import { DirtyCloseGuard } from "./editor/dirtyClose";
+import { consumeEditorEscape } from "./editor/escape";
+import { bindModalResizer } from "./editor/modalResize";
+import { RealtimeWriteQueue } from "./editor/realtimeWriteQueue";
+import { EditorRuntime } from "./editor/runtime";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import { withSaving } from "./editor/shell";
 import { t } from "./i18n";
 import { showToast } from "./toast";
-import { showExportMenu, type ExportBackground } from "./export";
+import type { ExportBackground } from "./export";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { friendlyError } from "./validate";
 import { GANTT_DATE_FORMAT_OPTIONS, autoAxisFormat } from "./ganttFormats";
@@ -62,9 +64,6 @@ interface PieRowView {
 }
 
 interface PieDragState {
-	line: HTMLElement;
-	originalRows: PieRow[];
-	baseline: string;
 	finish(commit: boolean): void;
 }
 
@@ -91,10 +90,7 @@ export class DataEditorModal extends Modal {
 	private tableEl!: HTMLElement;
 	private previewEl!: HTMLElement;
 	private status!: StatusBar;
-	private saveTimer: number | null = null;
-	/** 实时写回是排队执行的：较早的 flush 不能覆盖较新的草稿。 */
-	private revision = 0;
-	private flushChain: Promise<boolean> = Promise.resolve(true);
+	private writeQueue: RealtimeWriteQueue | null = null;
 	private chip = "";
 	private dirty = false;
 	private saveBtn: HTMLButtonElement | null = null;
@@ -119,7 +115,7 @@ export class DataEditorModal extends Modal {
 	private pieRowPool = new Map<string, PieRow>();
 	private pieRowIds = new WeakMap<PieRow, string>();
 	private pieRowSeq = 0;
-	private readonly guard: DirtyCloseGuard;
+	private runtime: EditorRuntime | null = null;
 
 	constructor(opts: DataEditorOptions) {
 		super(opts.app);
@@ -128,26 +124,34 @@ export class DataEditorModal extends Modal {
 		this.pie = parsePie(opts.source);
 		this.gantt = parseGantt(opts.source);
 		this.original = opts.source;
-		this.guard = new DirtyCloseGuard(
-			opts.app,
-			() => this.dirty,
-			() => this.save(),
-			() => this.forceClose(),
-		);
-	}
-
-	/** 绕过未保存询问；保存按钮成功后使用。 */
-	private forceClose(): void {
-		super.close();
 	}
 
 	close(): void {
-		this.guard.close();
+		if (this.runtime) this.runtime.requestClose();
+		else super.close();
 	}
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-data-modal");
-		decorateEditorSkin(this.modalEl);
+		const runtime = new EditorRuntime({
+			app: this.app,
+			modalEl: this.modalEl,
+			closeNative: () => super.close(),
+			isDirty: () => this.dirty,
+			save: () => this.save(),
+			skin: { decorateOnOpen: true, clearOnClose: true },
+		});
+		this.runtime = runtime;
+		if (this.opts.realtime) {
+			const queue = new RealtimeWriteQueue({
+				win: runtime.win,
+				source: () => this.currentSource(),
+				write: (source) => this.flush(source),
+				onCurrentSaved: () => this.markClean(),
+			});
+			this.writeQueue = queue;
+			runtime.onDispose(() => queue.dispose());
+		}
 		this.chip = this.kind === "pie" ? t("饼图") : t("甘特图");
 		this.dirty = false;
 		this.initPieHistory();
@@ -156,7 +160,8 @@ export class DataEditorModal extends Modal {
 		// 饼图在 0.30.0 增加逐行滑块与占比后字段更高；给预览多留一点高度，
 		// 否则宽窗下预览仍被压到 140px 左右。甘特表单保持原高度。
 		this.modalEl.style.height = this.kind === "pie" ? "min(860px, 86vh)" : "min(720px, 86vh)";
-		this.installResizer();
+		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": "拖动调整大小" } });
+		bindModalResizer(this.modalEl, handle, runtime);
 		this.buildBody();
 	}
 
@@ -229,8 +234,9 @@ export class DataEditorModal extends Modal {
 				label: t("保存"),
 				primary: true,
 				onClick: () => {
+					const runtime = this.runtime;
 					void this.save().then((ok) => {
-						if (ok) this.guard.forceClose();
+						if (ok) runtime?.closeAfterSave();
 					});
 				},
 			});
@@ -244,28 +250,17 @@ export class DataEditorModal extends Modal {
 		this.pie = parsePie(this.original);
 		this.gantt = parseGantt(this.original);
 		this.initPieHistory();
-		this.revision += 1;
-		this.clearSaveTimer();
-		this.dirty = false;
-		updateEditorTitle(this, this.chip, false);
+		this.writeQueue?.changed();
+		this.markClean();
 		// 重建整张表单：只重置模型会让标题 / 日期格式 / showData 控件停在旧值。
 		this.buildBody();
-		if (this.opts.realtime) void this.enqueueFlush(this.original, this.revision);
+		void this.writeQueue?.flushNow(this.original);
 	}
 
 	/** 草稿和实时模式共用的保存入口；成功后才清脏。 */
 	private async save(): Promise<boolean> {
+		if (this.writeQueue) return this.writeQueue.flushLatest();
 		if (!this.dirty) return true;
-		if (this.opts.realtime) {
-			// 关闭/保存期间可能还有输入：一直追到最新 revision 写完再返回，
-			// 否则关窗会丢掉最后一笔修改。
-			for (;;) {
-				const revision = this.revision;
-				this.clearSaveTimer();
-				if (!(await this.enqueueFlush(this.currentSource(), revision))) return false;
-				if (this.revision === revision) return true;
-			}
-		}
 		const source = this.currentSource();
 		try {
 			this.opts.pele.render(source, { idPrefix: "pg-data" });
@@ -273,13 +268,14 @@ export class DataEditorModal extends Modal {
 			new Notice(`这一版还渲染不了，先没写回：${friendly(err)}`);
 			return false;
 		}
+		const runtime = this.runtime;
 		const outcome = await withSaving(this.saveBtn, () => this.opts.onSave(source));
+		if (this.runtime !== runtime) return outcome.ok;
 		if (!outcome.ok) {
 			new Notice(saveFailureMessage(outcome) ?? t("写回失败，这次修改没有写入。"));
 			return false;
 		}
-		this.dirty = false;
-		updateEditorTitle(this, this.chip, false);
+		this.markClean();
 		showToast(t("已保存到笔记"));
 		return true;
 	}
@@ -314,6 +310,9 @@ export class DataEditorModal extends Modal {
 
 	/** 日期格式：可手填，也可从带说明的常用值里选；时间制会自动补 %H:%M。 */
 	private dateFormatField(parent: HTMLElement): void {
+		const runtime = this.runtime;
+		if (!runtime) return;
+		const { doc, win } = runtime;
 		const wrap = parent.createDiv({ cls: "pg-data-field pg-gantt-format" });
 		wrap.createEl("label", { cls: "pg-data-label", text: t("日期格式") });
 		const box = wrap.createDiv({ cls: "pg-gantt-format-box" });
@@ -344,23 +343,31 @@ export class DataEditorModal extends Modal {
 
 		let open = false;
 		let blurTimer: number | null = null;
+		let releaseOutside: (() => void) | undefined;
 		let focusGuard = false;
+		let disposed = false;
+		const clearBlurTimer = (): void => {
+			if (blurTimer === null) return;
+			win.clearTimeout(blurTimer);
+			blurTimer = null;
+		};
 		const closeMenu = (): void => {
+			clearBlurTimer();
 			if (!open) return;
 			open = false;
 			wrap.removeClass("is-open");
-			document.removeEventListener("pointerdown", onOutside, true);
-			if (this.closeFormatMenu === closeMenu) this.closeFormatMenu = null;
+			releaseOutside?.();
+			releaseOutside = undefined;
 		};
 		const onOutside = (evt: PointerEvent): void => {
 			if (!wrap.contains(evt.target as Node)) closeMenu();
 		};
 		const openMenu = (): void => {
-			if (open) return;
+			if (open || disposed) return;
 			open = true;
 			wrap.addClass("is-open");
-			document.addEventListener("pointerdown", onOutside, true);
-			this.closeFormatMenu = closeMenu;
+			doc.addEventListener("pointerdown", onOutside, true);
+			releaseOutside = runtime.onDispose(() => doc.removeEventListener("pointerdown", onOutside, true));
 		};
 		const focusInput = (): void => {
 			focusGuard = true;
@@ -383,8 +390,9 @@ export class DataEditorModal extends Modal {
 			openMenu();
 		});
 		input.addEventListener("blur", () => {
-			if (blurTimer !== null) window.clearTimeout(blurTimer);
-			blurTimer = window.setTimeout(() => {
+			if (disposed) return;
+			clearBlurTimer();
+			blurTimer = win.setTimeout(() => {
 				blurTimer = null;
 				closeMenu();
 			}, 120);
@@ -404,10 +412,7 @@ export class DataEditorModal extends Modal {
 		menu.addEventListener("keydown", onKey);
 		toggle.addEventListener("pointerdown", (evt) => evt.preventDefault());
 		toggle.addEventListener("click", () => {
-			if (blurTimer !== null) {
-				window.clearTimeout(blurTimer);
-				blurTimer = null;
-			}
+			clearBlurTimer();
 			if (open) {
 				closeMenu();
 			} else {
@@ -415,7 +420,10 @@ export class DataEditorModal extends Modal {
 				openMenu();
 			}
 		});
-		this.closeFormatMenu = closeMenu;
+		this.closeFormatMenu = runtime.onDispose(() => {
+			disposed = true;
+			closeMenu();
+		});
 	}
 
 	private applyGanttDateFormat(value: string): void {
@@ -549,7 +557,7 @@ export class DataEditorModal extends Modal {
 					attr: { type: "button", "aria-label": t("拖动排序"), title: t("拖动排序；聚焦后按 Alt+↑/↓ 移动") },
 					text: "⋮⋮",
 				});
-				handle.addEventListener("pointerdown", (event) => this.startPieDrag(event, row, line));
+				handle.addEventListener("pointerdown", (event) => this.startPieDrag(event, line));
 				handle.addEventListener("keydown", (event) => {
 					if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 					const delta = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
@@ -616,7 +624,7 @@ export class DataEditorModal extends Modal {
 					this.touch(false);
 				});
 				slider.addEventListener("change", () => {
-					if (this.commitPieEdit()) this.scheduleRealtimeFlush();
+					if (this.commitPieEdit()) this.writeQueue?.schedule();
 				});
 
 				const share = line.createEl("span", { cls: "pg-pie-share", text: "—" });
@@ -859,36 +867,37 @@ export class DataEditorModal extends Modal {
 	}
 
 	/** 指针拖动只移动 DOM 行；松手时一次提交，Esc/pointercancel 恢复原顺序。 */
-	private startPieDrag(event: PointerEvent, row: PieRow, line: HTMLElement): void {
-		if (event.button !== 0) return;
+	private startPieDrag(event: PointerEvent, line: HTMLElement): void {
+		const runtime = this.runtime;
+		if (!runtime || event.button !== 0) return;
+		const { doc, win } = runtime;
 		event.preventDefault();
 		event.stopPropagation();
 		if (this.pieDrag) this.pieDrag.finish(false);
 		// 先把上一笔输入收尾，拖动本身才是独立的一步。
 		this.commitPieEdit();
 		this.beginPieEdit();
-		const baseline = this.pieBaseline ?? this.pieSnapshot();
 		const originalRows = this.pie.rows.slice();
 		line.addClass("is-dragging");
-		const previousUserSelect = document.body.style.userSelect;
-		document.body.style.userSelect = "none";
+		const previousUserSelect = doc.body.style.userSelect;
+		doc.body.style.userSelect = "none";
 
 		const onMove = (move: PointerEvent): void => {
-			const target = document.elementFromPoint(move.clientX, move.clientY)?.closest<HTMLElement>(".pg-data-row.is-pie");
+			const target = doc.elementFromPoint(move.clientX, move.clientY)?.closest<HTMLElement>(".pg-data-row.is-pie");
 			if (!target || target === line || !this.tableEl.contains(target)) return;
 			const rect = target.getBoundingClientRect();
 			const before = move.clientY < rect.top + rect.height / 2;
 			target.parentElement?.insertBefore(line, before ? target : target.nextSibling);
 		};
-		const cleanup = (): void => {
-			window.removeEventListener("pointermove", onMove, true);
-			window.removeEventListener("pointerup", onUp, true);
-			window.removeEventListener("pointercancel", onCancel, true);
-			window.removeEventListener("blur", onCancel);
-			document.body.style.userSelect = previousUserSelect;
+		const cleanup = runtime.onDispose(() => {
+			win.removeEventListener("pointermove", onMove, true);
+			win.removeEventListener("pointerup", onUp, true);
+			win.removeEventListener("pointercancel", onCancel, true);
+			win.removeEventListener("blur", onCancel);
+			doc.body.style.userSelect = previousUserSelect;
 			line.removeClass("is-dragging");
 			this.pieDrag = null;
-		};
+		});
 		const finish = (commit: boolean): void => {
 			cleanup();
 			if (commit) {
@@ -911,11 +920,11 @@ export class DataEditorModal extends Modal {
 		};
 		const onUp = (): void => finish(true);
 		const onCancel = (): void => finish(false);
-		window.addEventListener("pointermove", onMove, true);
-		window.addEventListener("pointerup", onUp, true);
-		window.addEventListener("pointercancel", onCancel, true);
-		window.addEventListener("blur", onCancel);
-		this.pieDrag = { line, originalRows, baseline, finish };
+		win.addEventListener("pointermove", onMove, true);
+		win.addEventListener("pointerup", onUp, true);
+		win.addEventListener("pointercancel", onCancel, true);
+		win.addEventListener("blur", onCancel);
+		this.pieDrag = { finish };
 	}
 
 	/** 占比、色块与合并提示都以 Pele 合并后的扇区为准，而不是逐行相除。 */
@@ -1026,6 +1035,8 @@ export class DataEditorModal extends Modal {
 	}
 
 	private openTagEditor(anchor: HTMLButtonElement, row: GanttRow): void {
+		const runtime = this.runtime;
+		if (!runtime) return;
 		this.closeTagEditor?.();
 		const panel = createDiv({ cls: "pg-tag-editor", attr: { role: "dialog", "aria-label": t("选择标签") } });
 		for (const tag of GANTT_TAGS) {
@@ -1045,19 +1056,19 @@ export class DataEditorModal extends Modal {
 		anchor.setAttribute("aria-expanded", "true");
 		this.tagEditorButton = anchor;
 		const onPointerDown = (event: PointerEvent): void => {
-			const target = event.target;
-			if (!(target instanceof Node)) return;
+			const target = event.target as Node | null;
+			if (!target) return;
 			if (panel.contains(target) || anchor.contains(target)) return;
 			this.closeTagEditor?.();
 		};
-		document.addEventListener("pointerdown", onPointerDown, true);
-		this.closeTagEditor = () => {
-			document.removeEventListener("pointerdown", onPointerDown, true);
+		runtime.doc.addEventListener("pointerdown", onPointerDown, true);
+		this.closeTagEditor = runtime.onDispose(() => {
+			runtime.doc.removeEventListener("pointerdown", onPointerDown, true);
 			panel.remove();
 			anchor.setAttribute("aria-expanded", "false");
 			this.tagEditorButton = null;
 			this.closeTagEditor = null;
-		};
+		});
 	}
 
 	/** 只做“明显会被 Pele 当成错误”的轻量提示；最终仍以预览为准。 */
@@ -1090,43 +1101,29 @@ export class DataEditorModal extends Modal {
 
 	/** 导出当前表单草稿；未保存的修改也会体现在文件里。 */
 	private openExportMenu(event: MouseEvent): void {
-		const svg = this.previewEl.querySelector<SVGSVGElement>("svg.pele");
-		showExportMenu(
+		this.runtime?.openExportMenu(
 			event,
-			{
-				app: this.opts.app,
+			() => ({
 				pele: this.opts.pele,
 				source: this.currentSource(),
 				name: this.opts.exportName ?? "diagram",
 				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: svg,
-				scopeEl: this.modalEl,
-			},
+				svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
+			}),
 			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
 		);
 	}
 
 	private touch(writeBack = true): void {
 		this.markDirty();
+		this.writeQueue?.changed();
 		this.renderPreview();
-		if (writeBack) this.scheduleRealtimeFlush();
+		if (writeBack) this.writeQueue?.schedule();
 	}
 
-	private scheduleRealtimeFlush(): void {
-		// 草稿模式不写回：只在点「保存」时提交一次，保证笔记上的撤销是干净的一步。
-		if (!this.opts.realtime) return;
-		const revision = ++this.revision;
-		this.clearSaveTimer();
-		this.saveTimer = window.setTimeout(() => {
-			this.saveTimer = null;
-			void this.enqueueFlush(this.currentSource(), revision);
-		}, 260);
-	}
-
-	private clearSaveTimer(): void {
-		if (this.saveTimer === null) return;
-		window.clearTimeout(this.saveTimer);
-		this.saveTimer = null;
+	private markClean(): void {
+		this.dirty = false;
+		updateEditorTitle(this, this.chip, false);
 	}
 
 	private markDirty(): void {
@@ -1142,14 +1139,7 @@ export class DataEditorModal extends Modal {
 		this.saveBtn.toggleClass("is-disabled", !enabled);
 	}
 
-	/** 串行写回：同一时间只有一个 onSave，先后顺序与编辑顺序一致。 */
-	private enqueueFlush(source: string, revision: number): Promise<boolean> {
-		const run = this.flushChain.then(() => this.flush(source, revision));
-		this.flushChain = run.catch(() => false);
-		return run;
-	}
-
-	private async flush(source: string, revision: number): Promise<boolean> {
+	private async flush(source: string): Promise<boolean> {
 		try {
 			this.opts.pele.render(source, { idPrefix: "pg-data" });
 		} catch (err) {
@@ -1161,11 +1151,6 @@ export class DataEditorModal extends Modal {
 			if (!outcome.ok) {
 				new Notice(saveFailureMessage(outcome) ?? t("写回失败，这次修改没有写入。"));
 				return false;
-			}
-			// 写回期间又改了：保留脏标记，排队的下一次 flush 负责最新内容。
-			if (this.revision === revision) {
-				this.dirty = false;
-				updateEditorTitle(this, this.chip, false);
 			}
 			return true;
 		} catch (err) {
@@ -1189,52 +1174,33 @@ export class DataEditorModal extends Modal {
 		this.updatePieStats();
 	}
 
-	/** Esc 先关标签复选面板，再走表单原有的关闭确认。 */
 	onEscapeKey(event: KeyboardEvent): void {
-		if (event.defaultPrevented) return;
-		if (this.pieDrag) {
-			event.preventDefault();
-			event.stopPropagation();
-			this.pieDrag.finish(false);
-			return;
-		}
-		if (this.closeTagEditor) {
-			event.preventDefault();
-			this.closeTagEditor();
-			return;
-		}
-		this.close();
+		const consumed = consumeEditorEscape(event, [
+			() => {
+				if (!this.pieDrag) return false;
+				event.preventDefault();
+				event.stopPropagation();
+				this.pieDrag.finish(false);
+				return true;
+			},
+			() => {
+				if (!this.closeTagEditor) return false;
+				event.preventDefault();
+				this.closeTagEditor();
+				return true;
+			},
+		]);
+		if (!consumed) this.close();
 	}
 
 	onClose(): void {
-		clearEditorAppearance(this.modalEl);
-		this.pieDrag?.finish(false);
-		this.closeTagEditor?.();
+		const runtime = this.runtime;
+		this.runtime = null;
+		this.writeQueue = null;
+		runtime?.dispose();
+		this.closeFormatMenu = null;
+		this.pieBaseline = null;
 		this.contentEl.empty();
-		this.clearSaveTimer();
-	}
-
-	/** 右下角把手：饼图/甘特表单窗也允许拖拽改大小。 */
-	private installResizer(): void {
-		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": "拖动调整大小" } });
-		handle.addEventListener("pointerdown", (evt) => {
-			evt.preventDefault();
-			evt.stopPropagation();
-			const rect = this.modalEl.getBoundingClientRect();
-			const onMove = (e: PointerEvent): void => {
-				const w = Math.min(Math.max(620, rect.width + e.clientX - evt.clientX), window.innerWidth - 48);
-				const h = Math.min(Math.max(420, rect.height + e.clientY - evt.clientY), window.innerHeight - 48);
-				this.modalEl.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
-			};
-			const onUp = (): void => {
-				window.removeEventListener("pointermove", onMove);
-				window.removeEventListener("pointerup", onUp);
-				document.body.removeClass("pg-resizing");
-			};
-			document.body.addClass("pg-resizing");
-			window.addEventListener("pointermove", onMove);
-			window.addEventListener("pointerup", onUp);
-		});
 	}
 }
 
@@ -1265,6 +1231,3 @@ function friendly(err: unknown): string {
 	const message = String((err as Error)?.message ?? err);
 	return friendlyError(message).split(/\r?\n/)[0] ?? message;
 }
-
-/* 让 Setting 的 import 不被 tree-shaking 报未使用（Obsidian API 里常用） */
-void Setting;
