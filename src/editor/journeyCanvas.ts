@@ -37,11 +37,6 @@ export interface JourneyCanvasController {
 	destroy(): void;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = ""): HTMLElementTagNameMap[K] {
-	const node = document.createElement(tag);
-	if (cls) node.className = cls;
-	return node;
-}
 
 function scoreLabel(score: number): string {
 	return t("评分 {n}").replace("{n}", String(score));
@@ -78,6 +73,13 @@ interface DragState {
  * never used as the editing surface.
  */
 export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHost): JourneyCanvasController {
+	const doc = container.ownerDocument;
+	const win = doc.defaultView ?? window;
+	function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = ""): HTMLElementTagNameMap[K] {
+		const node = doc.createElement(tag);
+		if (cls) node.className = cls;
+		return node;
+	}
 	const root = el("div", "pg-journey-canvas");
 	const help = el("p", "pg-journey-help");
 	help.textContent = t("拖动卡片改评分或移动分段；方向键改评分，Alt+方向键移动，Delete 删除，Enter 打开字段。");
@@ -98,7 +100,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 	panRight.setAttribute("aria-label", t("向右滚动"));
 	panRight.title = t("向右滚动");
 	pan.append(panLeft, panRight);
-	const trend = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	const trend = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
 	trend.classList.add("pg-journey-trend");
 	trend.setAttribute("aria-hidden", "true");
 	board.append(trend);
@@ -112,8 +114,8 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 	let resizeFrame = 0;
 
 	const schedule = (run: () => void): void => {
-		if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
-		else window.setTimeout(run, 0);
+		if (typeof win.requestAnimationFrame === "function") win.requestAnimationFrame(run);
+		else win.setTimeout(run, 0);
 	};
 
 	const announce = (message: string): void => {
@@ -141,7 +143,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 
 	let edgeFrame: number | null = null;
 	const stopEdgeScroll = (): void => {
-		if (edgeFrame !== null) cancelAnimationFrame(edgeFrame);
+		if (edgeFrame !== null) win.cancelAnimationFrame(edgeFrame);
 		edgeFrame = null;
 	};
 	const edgeStep = (): void => {
@@ -156,10 +158,10 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 		const before = scroll.scrollLeft;
 		scroll.scrollLeft += delta;
 		updatePan();
-		if (scroll.scrollLeft !== before) edgeFrame = requestAnimationFrame(edgeStep);
+		if (scroll.scrollLeft !== before) edgeFrame = win.requestAnimationFrame(edgeStep);
 	};
 	const ensureEdgeScroll = (): void => {
-		if (edgeFrame === null) edgeFrame = requestAnimationFrame(edgeStep);
+		if (edgeFrame === null) edgeFrame = win.requestAnimationFrame(edgeStep);
 	};
 
 	const focusCard = (taskId: string | null | undefined): void => {
@@ -189,7 +191,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 		trend.setAttribute("viewBox", `0 0 ${boardRect.width} ${boardRect.height}`);
 		trend.setAttribute("width", String(boardRect.width));
 		trend.setAttribute("height", String(boardRect.height));
-		const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+		const line = doc.createElementNS("http://www.w3.org/2000/svg", "polyline");
 		line.setAttribute("points", points.join(" "));
 		line.setAttribute("fill", "none");
 		line.setAttribute("stroke", "var(--pg-color-info)");
@@ -282,7 +284,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 	};
 
 	const activeTaskId = (): string | null => {
-		const active = document.activeElement;
+		const active = doc.activeElement;
 		if (active instanceof HTMLElement && board.contains(active)) return active.dataset.taskId ?? null;
 		return null;
 	};
@@ -385,10 +387,10 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 	};
 
 	const cleanupDrag = (): void => {
-		window.removeEventListener("pointermove", onMove);
-		window.removeEventListener("pointerup", onUp);
-		window.removeEventListener("pointercancel", onCancel);
-		window.removeEventListener("blur", onBlur);
+		win.removeEventListener("pointermove", onMove);
+		win.removeEventListener("pointerup", onUp);
+		win.removeEventListener("pointercancel", onCancel);
+		win.removeEventListener("blur", onBlur);
 		board.classList.remove("is-dragging");
 		stopEdgeScroll();
 	};
@@ -428,7 +430,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 		finishDrag(false);
 		announce(t("已取消本次拖动；历史未改变。"));
 	};
-	window.addEventListener("keydown", onHistoryKey, true);
+	win.addEventListener("keydown", onHistoryKey, true);
 
 	const onMove = (event: PointerEvent): void => {
 		const state = dragging;
@@ -444,7 +446,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 			ghost.classList.add("pg-journey-ghost");
 			ghost.removeAttribute("data-task-id");
 			state.ghost = ghost;
-			document.body.append(ghost);
+			doc.body.append(ghost);
 		}
 		state.pointerX = event.clientX;
 		state.pointerY = event.clientY;
@@ -501,10 +503,10 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 			pointerX: event.clientX,
 			pointerY: event.clientY,
 		};
-		window.addEventListener("pointermove", onMove);
-		window.addEventListener("pointerup", onUp);
-		window.addEventListener("pointercancel", onCancel);
-		window.addEventListener("blur", onBlur);
+		win.addEventListener("pointermove", onMove);
+		win.addEventListener("pointerup", onUp);
+		win.addEventListener("pointercancel", onCancel);
+		win.addEventListener("blur", onBlur);
 	};
 
 	const onCardKey = (event: KeyboardEvent, taskId: string): void => {
@@ -601,7 +603,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 	if (typeof ResizeObserver !== "undefined") {
 		resizeObserver = new ResizeObserver(() => {
 			if (resizeFrame) return;
-			resizeFrame = requestAnimationFrame(() => {
+			resizeFrame = win.requestAnimationFrame(() => {
 				resizeFrame = 0;
 				paintTrend();
 				updatePan();
@@ -625,10 +627,10 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 			if (dragging) finishDrag(false, true);
 			cleanupDrag();
 			stopEdgeScroll();
-			window.removeEventListener("keydown", onHistoryKey, true);
+			win.removeEventListener("keydown", onHistoryKey, true);
 			resizeObserver?.disconnect();
 			resizeObserver = null;
-			if (resizeFrame) cancelAnimationFrame(resizeFrame);
+			if (resizeFrame) win.cancelAnimationFrame(resizeFrame);
 			resizeFrame = 0;
 			scroll.removeEventListener("scroll", onScroll);
 			root.remove();
