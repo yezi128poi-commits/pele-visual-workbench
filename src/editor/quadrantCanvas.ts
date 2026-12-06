@@ -1,0 +1,355 @@
+import { t } from "../i18n";
+import { formatQuadrant, nudgeQuadrant, quadrantKeyboardDelta, quantizeQuadrant } from "../quadrantModel";
+import type { Row } from "../formSpec";
+import type { FormCanvasController, FormCanvasHost, FormCanvasSpec } from "./formCanvas";
+
+const DRAG_START = 3;
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, cls = ""): HTMLElementTagNameMap[K] {
+	const el = document.createElement(tag);
+	if (cls) el.className = cls;
+	return el;
+}
+
+function coordinate(raw: string, fallback: number): number {
+	const value = Number((raw ?? "").trim());
+	return Number.isFinite(value) ? quantizeQuadrant(value) : fallback;
+}
+
+function percent(value: number): string {
+	return `${Math.round(value * 10000) / 100}%`;
+}
+
+function coordinateText(raw: string): string {
+	const value = Number((raw ?? "").trim());
+	return Number.isFinite(value) ? String(value) : "—";
+}
+
+function hexColor(raw: string): string | null {
+	const value = (raw ?? "").trim();
+	return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) ? value : null;
+}
+
+function strokeWidth(raw: string): number {
+	const value = Number((raw ?? "").trim().replace(/px$/i, ""));
+	return Number.isFinite(value) && value > 0 ? Math.min(6, value) : 0;
+}
+
+function dotSize(raw: string): number {
+	const value = Number((raw ?? "").trim());
+	if (!Number.isFinite(value) || value <= 0) return 16;
+	return Math.min(40, Math.max(10, value * 1.8));
+}
+
+interface DragState {
+	row: Row;
+	index: number;
+	button: HTMLButtonElement;
+	point: HTMLElement;
+	startX: string;
+	startY: string;
+	clientX: number;
+	clientY: number;
+	moved: boolean;
+}
+
+/**
+ * Quadrant direct-manipulation canvas.
+ *
+ * Coordinates are the same 0–1 pair Pele reads from `A: [x, y]`, with y=1 at
+ * the top edge (Pele's quadrant plane). A drag mutates the row on every move so
+ * the table and preview stay live, but only the pointerup records history — one
+ * drag is one undo step. Escape, pointercancel and window blur restore the
+ * starting coordinates without adding a step.
+ */
+export const QUADRANT_CANVAS: FormCanvasSpec = {
+	label: "象限画布",
+	help: "拖动点位调整坐标；方向键 0.01，Shift 0.1；Delete 删除；Esc 取消本次拖动。",
+	formDrawer: true,
+	mount(container, host): FormCanvasController {
+		const root = element("div", "pg-quad");
+		const help = element("p", "pg-quad-help");
+		help.textContent = t("拖动点位调整坐标；方向键 0.01，Shift 0.1；Delete 删除；Esc 取消本次拖动。");
+		const plane = element("div", "pg-quad-plane");
+		plane.setAttribute("role", "group");
+		plane.setAttribute("aria-label", t("四象限点位画布"));
+		const plot = element("div", "pg-quad-plot");
+		const quadrants: HTMLElement[] = [];
+		for (const cls of ["is-q2", "is-q1", "is-q3", "is-q4"]) {
+			const label = element("span", "pg-quad-quadrant " + cls);
+			plot.append(label);
+			quadrants.push(label);
+		}
+		const points = element("div", "pg-quad-points");
+		plot.append(points);
+		const empty = element("div", "pg-quad-empty");
+		const emptyText = element("p", "pg-quad-empty-text");
+		emptyText.textContent = t("还没有点位。点「添加点」开始。");
+		const emptyAdd = element("button", "pg-mini pg-quad-empty-add");
+		emptyAdd.type = "button";
+		emptyAdd.textContent = t("添加点");
+		emptyAdd.addEventListener("click", () => {
+			host.addRow({ label: t("新点"), x: "0.5", y: "0.5" });
+			announce(t("已添加一个点。"));
+		});
+		empty.append(emptyText, emptyAdd);
+		plot.append(empty);
+		plane.append(plot);
+		const axes = {
+			xLow: element("span", "pg-quad-axis is-x-low"),
+			xHigh: element("span", "pg-quad-axis is-x-high"),
+			yLow: element("span", "pg-quad-axis is-y-low"),
+			yHigh: element("span", "pg-quad-axis is-y-high"),
+		};
+		plane.append(...Object.values(axes));
+		const live = element("p", "pg-quad-live");
+		live.setAttribute("role", "status");
+		live.setAttribute("aria-live", "polite");
+		root.append(help, plane, live);
+		container.append(root);
+
+		let dragging: DragState | null = null;
+		let disposed = false;
+
+		const paintAxes = (): void => {
+			axes.xLow.textContent = host.values.xLow ? String(host.values.xLow) : t("低");
+			axes.xHigh.textContent = host.values.xHigh ? String(host.values.xHigh) : t("高");
+			axes.yLow.textContent = host.values.yLow ? String(host.values.yLow) : t("低");
+			axes.yHigh.textContent = host.values.yHigh ? String(host.values.yHigh) : t("高");
+			const names = ["q2", "q1", "q3", "q4"];
+			quadrants.forEach((label, index) => {
+				label.textContent = String(host.values[names[index]] ?? "");
+			});
+		};
+
+		const pointsOf = (): Row[] => host.rows("rows");
+
+		const position = (point: HTMLElement, row: Row): void => {
+			const x = coordinate(row.x, 0.5);
+			const y = coordinate(row.y, 0.5);
+			point.style.left = percent(x);
+			point.style.top = percent(1 - y);
+			point.dataset.x = String(x);
+			point.dataset.y = String(y);
+		};
+
+		const styleDot = (button: HTMLButtonElement, row: Row): void => {
+			const size = dotSize(row.radius);
+			button.style.setProperty("--pg-quad-dot-size", `${size}px`);
+			button.style.background = hexColor(row.color) ?? "var(--pg-color-info)";
+			const width = strokeWidth(row.strokeWidth);
+			button.style.borderColor = width ? (hexColor(row.strokeColor) ?? "var(--pg-surface)") : "var(--pg-surface)";
+			button.style.borderWidth = width ? `${Math.max(1, width)}px` : "2px";
+		};
+
+		const labelOf = (row: Row): string => (row.label ?? "").trim() || t("未命名点");
+
+		const refreshPoint = (point: HTMLElement, row: Row): void => {
+			point.style.setProperty("--pg-quad-dot-size", `${dotSize(row.radius)}px`);
+			position(point, row);
+			const button = point.querySelector<HTMLButtonElement>("button.pg-quad-dot");
+			if (!button) return;
+			button.setAttribute("aria-label", describe(row));
+			button.title = `${labelOf(row)}  (${coordinateText(row.x)}, ${coordinateText(row.y)})`;
+			styleDot(button, row);
+		};
+
+		const describe = (row: Row): string =>
+			`${labelOf(row)}，X ${coordinateText(row.x)}，Y ${coordinateText(row.y)}。${t("方向键移动；Shift 加速；Delete 删除。")}`;
+
+		const focusIndex = (): number | null => {
+			const active = document.activeElement;
+			if (!(active instanceof HTMLElement) || !points.contains(active)) return null;
+			const index = Number(active.dataset.rowIndex);
+			return Number.isFinite(index) ? index : null;
+		};
+
+		const renderPoints = (focus?: number | null): void => {
+			const wanted = focus === undefined ? focusIndex() : focus;
+			points.replaceChildren();
+			const rows = pointsOf();
+			empty.hidden = rows.length > 0;
+			rows.forEach((row, index) => {
+				if (!(row.label ?? "").trim() && !(row.x ?? "").trim() && !(row.y ?? "").trim()) return;
+				const point = element("div", "pg-quad-point");
+				point.dataset.rowIndex = String(index);
+				position(point, row);
+				const button = element("button", "pg-quad-dot");
+				button.type = "button";
+				button.dataset.rowIndex = String(index);
+				button.addEventListener("pointerdown", (event) => startDrag(event, row, index, button, point));
+				button.addEventListener("keydown", (event) => onPointKey(event, row, index));
+				const label = element("span", "pg-quad-point-label");
+				label.textContent = labelOf(row);
+				point.append(button, label);
+				points.append(point);
+				refreshPoint(point, row);
+			});
+			paintAxes();
+			if (wanted !== null && wanted !== undefined) {
+				const rows = pointsOf();
+				const target = points.querySelector<HTMLButtonElement>(
+					`button[data-row-index="${Math.min(Math.max(0, wanted), Math.max(0, rows.length - 1))}"]`,
+				);
+				target?.focus({ preventScroll: true });
+			}
+		};
+
+		const announce = (message: string): void => {
+			live.textContent = message;
+		};
+
+		const cleanupDrag = (): void => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			window.removeEventListener("blur", onBlur);
+			plane.classList.remove("is-dragging");
+		};
+
+		const finishDrag = (commit: boolean, silent = false): void => {
+			const drag = dragging;
+			dragging = null;
+			cleanupDrag();
+			if (!drag) return;
+			drag.button.classList.remove("is-moving");
+			if (drag.moved) {
+				if (!commit) {
+					drag.row.x = drag.startX;
+					drag.row.y = drag.startY;
+					position(drag.point, drag.row);
+					if (!silent) {
+						host.markChanged({});
+						announce(t("已取消本次拖动，坐标已恢复。"));
+					}
+				} else if (!silent) {
+					refreshPoint(drag.point, drag.row);
+					host.markChanged({ history: true });
+					announce(`${t("已移动到")} X ${coordinateText(drag.row.x)}，Y ${coordinateText(drag.row.y)}。`);
+				}
+			}
+			if (!silent) drag.button.focus({ preventScroll: true });
+		};
+
+		// 活动拖动优先于历史快捷键：Mod+Z / Mod+Shift+Z / Mod+Y 只取消本次拖动，
+		// 不能落到 BuilderModal 的撤销/重做上，否则会在未结束的拖动中改历史。
+		const onHistoryKey = (event: KeyboardEvent): void => {
+			if (!dragging) return;
+			if (!(event.ctrlKey || event.metaKey)) return;
+			const key = event.key.toLowerCase();
+			if (key !== "z" && key !== "y") return;
+			event.preventDefault();
+			event.stopPropagation();
+			event.stopImmediatePropagation();
+			finishDrag(false);
+			announce(t("已取消本次拖动；历史未改变。"));
+		};
+		window.addEventListener("keydown", onHistoryKey, true);
+
+		const onMove = (event: PointerEvent): void => {
+			const drag = dragging;
+			if (!drag) return;
+			const dx = event.clientX - drag.clientX;
+			const dy = event.clientY - drag.clientY;
+			if (!drag.moved && Math.abs(dx) < DRAG_START && Math.abs(dy) < DRAG_START) return;
+			if (!drag.moved) {
+				drag.moved = true;
+				drag.button.classList.add("is-moving");
+				plane.classList.add("is-dragging");
+			}
+			const rect = plot.getBoundingClientRect();
+			if (!rect.width || !rect.height) return;
+			const x = quantizeQuadrant((event.clientX - rect.left) / rect.width);
+			const y = quantizeQuadrant(1 - (event.clientY - rect.top) / rect.height);
+			drag.row.x = formatQuadrant(x);
+			drag.row.y = formatQuadrant(y);
+			position(drag.point, drag.row);
+			host.markChanged({});
+			event.preventDefault();
+		};
+
+		const onUp = (): void => finishDrag(true);
+		const onCancel = (): void => finishDrag(false);
+		const onBlur = (): void => finishDrag(false);
+
+		const startDrag = (
+			event: PointerEvent,
+			row: Row,
+			index: number,
+			button: HTMLButtonElement,
+			point: HTMLElement,
+		): void => {
+			if (event.button !== 0 && event.pointerType !== "touch") return;
+			if (dragging) finishDrag(false);
+			button.focus({ preventScroll: true });
+			event.preventDefault();
+			dragging = {
+				row,
+				index,
+				button,
+				point,
+				startX: row.x,
+				startY: row.y,
+				clientX: event.clientX,
+				clientY: event.clientY,
+				moved: false,
+			};
+			window.addEventListener("pointermove", onMove);
+			window.addEventListener("pointerup", onUp);
+			window.addEventListener("pointercancel", onCancel);
+			window.addEventListener("blur", onBlur);
+		};
+
+		const onPointKey = (event: KeyboardEvent, row: Row, index: number): void => {
+			if (event.key === "Escape" && dragging) {
+				event.preventDefault();
+				event.stopPropagation();
+				finishDrag(false);
+				return;
+			}
+			if (event.key === "Delete" || event.key === "Backspace") {
+				const rows = pointsOf();
+				const at = rows.indexOf(row);
+				if (at < 0) return;
+				event.preventDefault();
+				event.stopPropagation();
+				rows.splice(at, 1);
+				const focus = Math.max(0, Math.min(at, rows.length - 1));
+				host.markChanged({ history: true, rebuildRows: true, refreshCanvas: true, focusIndex: focus });
+				announce(t("已删除这个点。"));
+				return;
+			}
+			const delta = quadrantKeyboardDelta(event.key, event.shiftKey);
+			if (!delta) return;
+			event.preventDefault();
+			event.stopPropagation();
+			row.x = nudgeQuadrant(row.x, delta.x);
+			row.y = nudgeQuadrant(row.y, delta.y);
+			const point = points.querySelector<HTMLElement>(`[data-row-index="${index}"]`);
+			if (point) refreshPoint(point, row);
+			host.markChanged({ history: true });
+			announce(`X ${coordinateText(row.x)}，Y ${coordinateText(row.y)}`);
+		};
+
+		renderPoints(null);
+
+		return {
+			refresh(focus?: number): void {
+				renderPoints(focus);
+			},
+			cancel(): boolean {
+				if (!dragging) return false;
+				finishDrag(false);
+				return true;
+			},
+			destroy(): void {
+				if (disposed) return;
+				disposed = true;
+				if (dragging) finishDrag(false, true);
+				cleanupDrag();
+				window.removeEventListener("keydown", onHistoryKey, true);
+				root.remove();
+			},
+		};
+	},
+};

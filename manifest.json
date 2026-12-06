@@ -1,0 +1,9 @@
+{
+  "id": "pele-visual-workbench",
+  "name": "Pele 可视化工作台",
+  "version": "0.33.0",
+  "minAppVersion": "1.15.0",
+  "description": "在 Obsidian 里可视化编辑 Mermaid（Pele 渲染）：流程图 / 思维导图结构编辑，饼图、甘特、时间线、看板、四象限、XY 图表单编辑，其余类型统一源码+实时预览面板；支持把当前草稿插入已打开的 Excalidraw 画布。",
+  "author": "ZZI",
+  "isDesktopOnly": true
+}

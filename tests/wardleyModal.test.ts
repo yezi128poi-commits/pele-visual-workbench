@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { WardleyModal, type WardleyOptions } from "../src/wardleyModal";
+import { installDomHelpers } from "./domHelpers";
+
+beforeAll(() => installDomHelpers());
+
+const LF = String.fromCharCode(10);
+const SOURCE = [
+	"wardley-beta",
+	"    title 支付系统",
+	"    anchor \"用户需求\" [0.95, 0.40]",
+	"    component \"自研模块\" [0.60, 0.50]",
+	"    \"用户需求\" +'主流程'> \"自研模块\"",
+	"    evolve \"自研模块\" 0.70",
+].join(LF);
+
+interface Mounted {
+	modal: WardleyModal;
+	root: HTMLElement;
+	content: HTMLElement;
+	render: ReturnType<typeof vi.fn>;
+	onSave: ReturnType<typeof vi.fn>;
+}
+
+function mount(source: string = SOURCE): Mounted {
+	const root = document.createElement("div");
+	const content = document.createElement("div");
+	const title = document.createElement("div");
+	root.append(title, content);
+	document.body.append(root);
+	const render = vi.fn(() => ({ svg: '<svg class="pele"></svg>' }));
+	const onSave = vi.fn(async () => ({ ok: true as const }));
+	const modal = new WardleyModal({
+		app: {} as never,
+		source,
+		pele: { render },
+		onSave,
+	});
+	const anyModal = modal as unknown as Record<string, unknown>;
+	anyModal.modalEl = root;
+	anyModal.contentEl = content;
+	anyModal.titleEl = title;
+	anyModal.scope = { register: vi.fn() };
+	modal.onOpen();
+	return { modal, root, content, render, onSave };
+}
+
+function change(input: HTMLInputElement | HTMLSelectElement, value: string): void {
+	input.value = value;
+	input.dispatchEvent(new Event("input", { bubbles: true }));
+	input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+beforeEach(() => document.body.replaceChildren());
+
+describe("WardleyModal", () => {
+	it("回显节点、连线、演进并渲染当前源码", () => {
+		const { content, render } = mount();
+		expect(content.querySelectorAll(".pg-wardley-node-name-input")).toHaveLength(2);
+		expect(content.querySelectorAll(".pg-wardley-link-row")).toHaveLength(1);
+		expect(content.querySelectorAll(".pg-wardley-evolve-row")).toHaveLength(1);
+		expect((content.querySelector(".pg-wardley-node-name-input") as HTMLInputElement).value).toBe("用户需求");
+		expect((content.querySelector(".pg-wardley-link-label-input") as HTMLInputElement).value).toBe("主流程");
+		expect(render).toHaveBeenCalledWith(SOURCE, { idPrefix: "pg-wardley" });
+	});
+
+	it("改名同步连线端点并一次撤销恢复", async () => {
+		const { modal, content, onSave } = mount();
+		change(content.querySelectorAll<HTMLInputElement>(".pg-wardley-node-name-input")[0]!, "用户需求2");
+		const nextInput = content.querySelectorAll<HTMLInputElement>(".pg-wardley-node-name-input")[0]!;
+		expect(nextInput.value).toBe("用户需求2");
+
+		const undo = (): HTMLButtonElement =>
+			content.querySelector<HTMLButtonElement>('.pg-builder-canvas-actions button[aria-label="撤销"]')!;
+		expect(undo().disabled).toBe(false);
+		undo().click();
+		expect((content.querySelectorAll<HTMLInputElement>(".pg-wardley-node-name-input")[0]!).value).toBe("用户需求");
+
+		change(content.querySelectorAll<HTMLInputElement>(".pg-wardley-node-name-input")[0]!, "用户需求2");
+		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
+		expect(ok).toBe(true);
+		const next = onSave.mock.calls[0][0] as string;
+		expect(next).toContain('anchor "用户需求2" [0.95, 0.40]');
+		expect(next).toContain('"用户需求2" +\'主流程\'> "自研模块"');
+		expect(next).toContain('evolve "自研模块" 0.70');
+	});
+
+	it("拒绝重名并把输入恢复为原名", async () => {
+		const { modal, content, onSave } = mount();
+		const inputs = content.querySelectorAll<HTMLInputElement>(".pg-wardley-node-name-input");
+		change(inputs[1]!, "用户需求");
+		expect(inputs[1]!.value).toBe("自研模块");
+		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
+		expect(ok).toBe(true);
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it("默认收起字段与图抽屉，开合不改源码、不标脏、不进历史", async () => {
+		const { modal, content, onSave } = mount();
+		const drawer = content.querySelector<HTMLElement>(".pg-builder-form-drawer")!;
+		const toggle = content.querySelector<HTMLButtonElement>(".pg-builder-drawer-toggle")!;
+		const undo = content.querySelector<HTMLButtonElement>('.pg-builder-canvas-actions button[aria-label="撤销"]')!;
+		expect(drawer.hidden).toBe(true);
+		expect(toggle.getAttribute("aria-expanded")).toBe("false");
+		expect(toggle.textContent).toBe("编辑字段");
+
+		toggle.click();
+		expect(drawer.hidden).toBe(false);
+		expect(toggle.getAttribute("aria-expanded")).toBe("true");
+		expect(toggle.textContent).toBe("收起字段");
+		expect(undo.disabled).toBe(true);
+
+		toggle.click();
+		expect(drawer.hidden).toBe(true);
+		expect(toggle.getAttribute("aria-expanded")).toBe("false");
+		expect(undo.disabled).toBe(true);
+
+		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
+		expect(ok).toBe(true);
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it("只改标题时只写回标题行，其余行逐字节保留", async () => {
+		const { modal, content, onSave } = mount();
+		change(content.querySelector<HTMLInputElement>(".pg-wardley-form input.pg-input")!, "支付系统 2");
+		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
+		expect(ok).toBe(true);
+		const next = (onSave.mock.calls[0][0] as string).split(LF);
+		const before = SOURCE.split(LF);
+		expect(next[1]).toBe("    title 支付系统 2");
+		expect(next.slice(2)).toEqual(before.slice(2));
+	});
+
+	it("连线标签含 %% 时预览报错并禁用保存", async () => {
+		const { modal, content, onSave } = mount();
+		change(content.querySelector<HTMLInputElement>(".pg-wardley-link-label-input")!, "a %% b");
+		(modal as unknown as { renderPreviewNow(): void }).renderPreviewNow();
+		const save = content.querySelector<HTMLButtonElement>("button.mod-cta")!;
+		expect(save.disabled).toBe(true);
+		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
+		expect(ok).toBe(false);
+		expect(onSave).not.toHaveBeenCalled();
+	});
+});

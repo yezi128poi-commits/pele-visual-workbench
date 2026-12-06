@@ -1,0 +1,271 @@
+// @vitest-environment jsdom
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { DataEditorModal } from "../src/dataEditors";
+import { installDomHelpers } from "./domHelpers";
+
+beforeAll(() => installDomHelpers());
+
+const SOURCE = ["pie", '    "A" : 60', '    "B" : 40'].join(String.fromCharCode(10));
+
+function mount(source = SOURCE, realtime = false): {
+	modal: DataEditorModal;
+	content: HTMLElement;
+	title: HTMLElement;
+	render: ReturnType<typeof vi.fn>;
+	onSave: ReturnType<typeof vi.fn>;
+} {
+	const root = document.createElement("div");
+	const content = document.createElement("div");
+	const title = document.createElement("div");
+	root.append(title, content);
+	document.body.append(root);
+	const render = vi.fn(() => ({ svg: '<svg class="pele"><path class="pele-slice" data-id="A" fill="#3366ff"></path></svg>' }));
+	const onSave = vi.fn(async () => ({ ok: true as const }));
+	const modal = new DataEditorModal({
+		app: {} as never,
+		source,
+		pele: { render } as never,
+		onSave,
+		realtime,
+	});
+	const anyModal = modal as unknown as Record<string, unknown>;
+	anyModal.modalEl = root;
+	anyModal.contentEl = content;
+	anyModal.titleEl = title;
+	anyModal.scope = { register: vi.fn() };
+	modal.onOpen();
+	return { modal, content, title, render, onSave };
+}
+
+function rows(content: HTMLElement): HTMLElement[] {
+	return Array.from(content.querySelectorAll<HTMLElement>(".pg-data-row.is-pie:not(.is-head)"));
+}
+
+function values(content: HTMLElement): string[] {
+	return Array.from(content.querySelectorAll<HTMLInputElement>(".pg-pie-label")).map((input) => input.value);
+}
+
+function numbers(content: HTMLElement): string[] {
+	return Array.from(content.querySelectorAll<HTMLInputElement>(".pg-pie-number")).map((input) => input.value);
+}
+
+function undo(content: HTMLElement): HTMLButtonElement {
+	return Array.from(content.querySelectorAll<HTMLButtonElement>(".pg-pie-history")).find((b) => b.textContent === "撤销")!;
+}
+
+function redo(content: HTMLElement): HTMLButtonElement {
+	return Array.from(content.querySelectorAll<HTMLButtonElement>(".pg-pie-history")).find((b) => b.textContent === "重做")!;
+}
+
+beforeEach(() => document.body.replaceChildren());
+
+describe("Pie editor interactions", () => {
+	it("renders sliders, exact number fields, percentages and a disabled history", () => {
+		const { content } = mount();
+		expect(rows(content)).toHaveLength(2);
+		expect(content.querySelectorAll(".pg-pie-slider")).toHaveLength(2);
+		expect(numbers(content)).toEqual(["60", "40"]);
+		expect(Array.from(content.querySelectorAll(".pg-pie-share")).map((el) => el.textContent)).toEqual(["60%", "40%"]);
+		expect(undo(content).disabled).toBe(true);
+		expect(redo(content).disabled).toBe(true);
+	});
+
+	it("renders a DOM thumb and keeps its ratio in sync with the slider", () => {
+		const { content } = mount();
+		const wraps = content.querySelectorAll<HTMLElement>(".pg-pie-slider-wrap");
+		expect(wraps).toHaveLength(2);
+		expect(content.querySelectorAll(".pg-pie-slider-thumb")).toHaveLength(2);
+		expect(wraps[0]!.style.getPropertyValue("--pg-pie-ratio")).toBe("0.5");
+		const slider = content.querySelectorAll<HTMLInputElement>(".pg-pie-slider")[0]!;
+		slider.value = "30";
+		slider.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(wraps[0]!.style.getPropertyValue("--pg-pie-ratio")).toBe("0.25");
+	});
+
+	it("links slider and number input and makes one slider gesture one undo step", () => {
+		const { content } = mount();
+		const slider = content.querySelectorAll<HTMLInputElement>(".pg-pie-slider")[0]!;
+		const number = content.querySelectorAll<HTMLInputElement>(".pg-pie-number")[0]!;
+		slider.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+		slider.value = "30";
+		slider.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(number.value).toBe("30");
+		expect(content.querySelectorAll(".pg-pie-share")[0]!.textContent).toBe("43%");
+		slider.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(undo(content).disabled).toBe(false);
+		undo(content).click();
+		expect(numbers(content)).toEqual(["60", "40"]);
+		expect(redo(content).disabled).toBe(false);
+		redo(content).click();
+		expect(numbers(content)).toEqual(["30", "40"]);
+	});
+
+	it("sorts rows by value and keeps undo/redo as single steps", () => {
+		const { content } = mount(["pie", '    "A" : 10', '    "B" : 80', '    "C" : 30'].join(String.fromCharCode(10)));
+		content.querySelector<HTMLButtonElement>(".pg-pie-sort")!.click();
+		expect(values(content)).toEqual(["B", "C", "A"]);
+		expect(undo(content).disabled).toBe(false);
+		undo(content).click();
+		expect(values(content)).toEqual(["A", "B", "C"]);
+	});
+
+	it("sorts merged duplicate groups together instead of promoting the later duplicate", () => {
+		const { content } = mount(["pie", '    "A" : 10', '    "B" : 30', '    "A" : 999'].join(String.fromCharCode(10)));
+		content.querySelector<HTMLButtonElement>(".pg-pie-sort")!.click();
+		expect(values(content)).toEqual(["B", "A", "A"]);
+		expect(Array.from(content.querySelectorAll(".pg-pie-share")).map((el) => el.textContent)).toEqual(["75%", "25%", "25%"]);
+		undo(content).click();
+		expect(values(content)).toEqual(["A", "B", "A"]);
+	});
+
+	it("moves a row with Alt+ArrowDown as one history step", () => {
+		const { content } = mount();
+		const handle = rows(content)[0]!.querySelector<HTMLButtonElement>(".pg-pie-handle")!;
+		handle.focus();
+		handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
+		expect(values(content)).toEqual(["B", "A"]);
+		expect(undo(content).disabled).toBe(false);
+		undo(content).click();
+		expect(values(content)).toEqual(["A", "B"]);
+	});
+
+	it("reorders by pointer drag as one undo step and keeps the rendered order", () => {
+		const { content } = mount();
+		const first = rows(content)[0]!;
+		const second = rows(content)[1]!;
+		Object.defineProperty(first, "getBoundingClientRect", { value: () => ({ top: 0, height: 20, left: 0, width: 100, right: 100, bottom: 20, x: 0, y: 0, toJSON() {} }) });
+		Object.defineProperty(second, "getBoundingClientRect", { value: () => ({ top: 20, height: 20, left: 0, width: 100, right: 100, bottom: 40, x: 0, y: 20, toJSON() {} }) });
+		document.elementFromPoint = () => second;
+		first.querySelector<HTMLButtonElement>(".pg-pie-handle")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+		window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 10, clientY: 35 }));
+		window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: 10, clientY: 35 }));
+		expect(values(content)).toEqual(["B", "A"]);
+		expect(numbers(content)).toEqual(["40", "60"]);
+		expect(undo(content).disabled).toBe(false);
+		undo(content).click();
+		expect(values(content)).toEqual(["A", "B"]);
+	});
+
+	it("treats a precise number edit as one history step", () => {
+		const { content } = mount();
+		const number = content.querySelectorAll<HTMLInputElement>(".pg-pie-number")[0]!;
+		number.dispatchEvent(new FocusEvent("focus", { bubbles: false }));
+		number.value = "12.5";
+		number.dispatchEvent(new Event("input", { bubbles: true }));
+		number.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(numbers(content)).toEqual(["12.5", "40"]);
+		expect(content.querySelectorAll(".pg-pie-share")[0]!.textContent).toBe("24%");
+		undo(content).click();
+		expect(numbers(content)).toEqual(["60", "40"]);
+	});
+
+	it("restores the original order when Escape cancels a drag without adding history", () => {
+		const { modal, content } = mount();
+		const first = rows(content)[0]!;
+		const second = rows(content)[1]!;
+		Object.defineProperty(first, "getBoundingClientRect", { value: () => ({ top: 0, height: 20, left: 0, width: 100, right: 100, bottom: 20, x: 0, y: 0, toJSON() {} }) });
+		Object.defineProperty(second, "getBoundingClientRect", { value: () => ({ top: 20, height: 20, left: 0, width: 100, right: 100, bottom: 40, x: 0, y: 20, toJSON() {} }) });
+		document.elementFromPoint = () => second;
+		const handle = first.querySelector<HTMLButtonElement>(".pg-pie-handle")!;
+		handle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+		window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 10, clientY: 35 }));
+		expect(rows(content)[0]!.querySelector<HTMLInputElement>(".pg-pie-label")!.value).toBe("B");
+		modal.onEscapeKey(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		expect(values(content)).toEqual(["A", "B"]);
+		expect(undo(content).disabled).toBe(true);
+	});
+
+	it("does not write intermediate slider values while the pointer is held", async () => {
+		vi.useFakeTimers();
+		try {
+			const { content, onSave } = mount(SOURCE, true);
+			const slider = content.querySelectorAll<HTMLInputElement>(".pg-pie-slider")[0]!;
+			slider.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+			slider.value = "50";
+			slider.dispatchEvent(new Event("input", { bubbles: true }));
+			await vi.advanceTimersByTimeAsync(320);
+			expect(onSave).not.toHaveBeenCalled();
+			slider.value = "25";
+			slider.dispatchEvent(new Event("input", { bubbles: true }));
+			await vi.advanceTimersByTimeAsync(320);
+			expect(onSave).not.toHaveBeenCalled();
+			slider.dispatchEvent(new Event("change", { bubbles: true }));
+			await vi.advanceTimersByTimeAsync(300);
+			await Promise.resolve();
+			expect(onSave).toHaveBeenCalledTimes(1);
+			expect(String(onSave.mock.calls[0]?.[0])).toContain('"A" : 25');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps the final slider value when realtime write-back settles", async () => {
+		vi.useFakeTimers();
+		try {
+			const { content, onSave } = mount(SOURCE, true);
+			const slider = content.querySelectorAll<HTMLInputElement>(".pg-pie-slider")[0]!;
+			slider.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+			for (const value of ["50", "30", "25"]) {
+				slider.value = value;
+				slider.dispatchEvent(new Event("input", { bubbles: true }));
+			}
+			slider.dispatchEvent(new Event("change", { bubbles: true }));
+			await vi.advanceTimersByTimeAsync(300);
+			await Promise.resolve();
+			expect(onSave).toHaveBeenCalled();
+			expect(String(onSave.mock.calls.at(-1)?.[0])).toContain('"A" : 25');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps inline titles, comments and unknown lines byte-identical until a value changes", () => {
+		const complex = ["---", "config: {}", "---", "%% 头部注释", 'pie showData title 时间分配', '    "A" : 10', "    %% 紧邻 B", '    "B" : 20', "accTitle: 保留", ""].join(String.fromCharCode(10));
+		const { modal, content } = mount(complex);
+		const currentSource = () => (modal as unknown as { currentSource(): string }).currentSource();
+		expect(currentSource()).toBe(complex);
+		const number = content.querySelectorAll<HTMLInputElement>(".pg-pie-number")[0]!;
+		number.dispatchEvent(new FocusEvent("focus"));
+		number.value = "12";
+		number.dispatchEvent(new Event("input", { bubbles: true }));
+		number.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(currentSource()).toBe(complex.replace('"A" : 10', '"A" : 12'));
+	});
+
+	it("restores the original row objects so undo keeps attached comments and raw formatting", () => {
+		const source = ["pie", "    %% attached to A", '    "A" : 10', '    "B" : 20'].join(String.fromCharCode(10));
+		const { modal, content } = mount(source);
+		const currentSource = () => (modal as unknown as { currentSource(): string }).currentSource();
+		const number = content.querySelectorAll<HTMLInputElement>(".pg-pie-number")[0]!;
+		number.dispatchEvent(new FocusEvent("focus"));
+		number.value = "15";
+		number.dispatchEvent(new Event("input", { bubbles: true }));
+		number.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(currentSource()).toBe(source.replace('"A" : 10', '"A" : 15'));
+		undo(content).click();
+		expect(currentSource()).toBe(source);
+		redo(content).click();
+		expect(currentSource()).toBe(source.replace('"A" : 10', '"A" : 15'));
+	});
+
+	it("restores the exact original source after sorting and undoing", () => {
+		const source = ["pie", "    %% B note", '    "B" : 30', "    %% A note", '    "A:B" : 10'].join(String.fromCharCode(10));
+		const { modal, content } = mount(source);
+		const currentSource = () => (modal as unknown as { currentSource(): string }).currentSource();
+		content.querySelector<HTMLButtonElement>(".pg-pie-sort")!.click();
+		expect(values(content)).toEqual(["B", "A:B"]);
+		undo(content).click();
+		expect(currentSource()).toBe(source);
+		redo(content).click();
+		expect(currentSource()).toContain(["    %% B note", '    "B" : 30', "    %% A note", '    "A:B" : 10'].join(String.fromCharCode(10)));
+	});
+
+	it("shows the all-zero and duplicate-label behavior from the merged render", () => {
+		const zero = mount(["pie", '    "A" : 0', '    "B" : 0'].join(String.fromCharCode(10)));
+		expect(zero.content.querySelector(".pg-pie-note")!.textContent).toContain("暂无可绘制占比");
+		const duplicate = mount(["pie", '    "A" : 10', '    "B" : 30', '    "A" : 999'].join(String.fromCharCode(10)));
+		expect(duplicate.content.querySelectorAll(".pg-pie-merge:not([hidden])")).toHaveLength(2);
+		expect(duplicate.content.querySelector(".pg-pie-note")!.textContent).toContain("同名标签会合并");
+		expect(Array.from(duplicate.content.querySelectorAll(".pg-pie-share")).map((el) => el.textContent)).toEqual(["25%", "75%", "25%"]);
+	});
+});

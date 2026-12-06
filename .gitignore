@@ -1,0 +1,15 @@
+/node_modules/
+/_backup/
+/_probe*
+/scripts/_*.mjs
+/main.js
+/main.js.map
+/coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+/data.json
+/.obsidian/
+/.DS_Store
