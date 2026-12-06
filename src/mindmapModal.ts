@@ -1,16 +1,15 @@
 import { mountSvg } from "./mountSvg";
 import { Modal, Notice, type App } from "obsidian";
-import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { AutoExpander } from "./mindmapAutoExpand";
 import type { Pele } from "./editor/canvas";
-import { DirtyCloseGuard } from "./editor/dirtyClose";
+import { EditorRuntime } from "./editor/runtime";
 import { multilineLabelAction } from "./editor/mindmapLabelShortcuts";
 import { siblingMoveDirection } from "./editor/mindmapShortcuts";
 import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { t } from "./i18n";
 import { showToast } from "./toast";
-import { showExportMenu, type ExportBackground } from "./export";
+import type { ExportBackground } from "./exportTypes";
 import { friendlyError } from "./validate";
 import {
 	MIND_SHAPES,
@@ -112,9 +111,8 @@ export class MindmapModal extends Modal {
 	private readonly collapsed = new Set<string>();
 	private history: string[] = [];
 	private index = -1;
-	private previewTimer: number | null = null;
 	private editSnapshot: string | null = null;
-	private readonly guard: DirtyCloseGuard;
+	private runtime: EditorRuntime | null = null;
 
 	constructor(opts: MindmapOptions) {
 		super(opts.app);
@@ -123,13 +121,9 @@ export class MindmapModal extends Modal {
 		this.tree = parseMindmap(opts.source);
 		this.selected = this.tree.root.id;
 		this.pushHistory();
-		this.guard = new DirtyCloseGuard(
-			opts.app,
-			() => this.dirty,
-			() => this.save(),
-			() => this.forceClose(),
-		);
 		this.autoExpand = new AutoExpander({
+			setTimeoutFn: (callback, ms) => (this.runtime?.win ?? window).setTimeout(callback, ms),
+			clearTimeoutFn: (handle) => (this.runtime?.win ?? window).clearTimeout(handle),
 			isCollapsed: (id) => this.collapsed.has(id),
 			isAllowed: (id) => {
 				const src = this.dragId;
@@ -143,18 +137,22 @@ export class MindmapModal extends Modal {
 		});
 	}
 
-	/** 绕过未保存询问；保存按钮成功后使用。 */
-	private forceClose(): void {
-		super.close();
-	}
-
 	close(): void {
-		this.guard.close();
+		if (this.runtime) this.runtime.requestClose();
+		else super.close();
 	}
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-mindmap");
-		decorateEditorSkin(this.modalEl);
+		this.runtime = new EditorRuntime({
+			app: this.opts.app,
+			modalEl: this.modalEl,
+			closeNative: () => super.close(),
+			isDirty: () => this.dirty,
+			save: () => this.save(),
+			skin: { decorateOnOpen: true, clearOnClose: true },
+		});
+		this.runtime.onDispose(() => this.autoExpand.cancel());
 		this.modalEl.style.width = "min(1100px, 94vw)";
 		this.modalEl.style.height = "min(760px, 88vh)";
 		this.chip = t("思维导图");
@@ -164,9 +162,9 @@ export class MindmapModal extends Modal {
 	}
 
 	onClose(): void {
-		clearEditorAppearance(this.modalEl);
-		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
-		this.previewTimer = null;
+		this.runtime?.dispose();
+		this.runtime = null;
+		this.dragId = null;
 		this.contentEl.empty();
 	}
 
@@ -241,8 +239,9 @@ export class MindmapModal extends Modal {
 				label: t("保存"),
 				primary: true,
 				onClick: () => {
+					const runtime = this.runtime;
 					void this.save().then((ok) => {
-						if (ok) this.guard.forceClose();
+						if (ok) runtime?.closeAfterSave();
 					});
 				},
 			},
@@ -255,18 +254,15 @@ export class MindmapModal extends Modal {
 
 	/** 导出当前树；未保存的修改也会体现在文件里。 */
 	private openExportMenu(event: MouseEvent): void {
-		const svg = this.previewEl.querySelector<SVGSVGElement>("svg.pele");
-		showExportMenu(
+		this.runtime?.openExportMenu(
 			event,
-			{
-				app: this.opts.app,
+			() => ({
 				pele: this.opts.pele,
 				source: serializeMindmap(this.tree),
 				name: this.opts.exportName ?? "diagram",
 				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: svg,
-				scopeEl: this.modalEl,
-			},
+				svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
+			}),
 			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
 		);
 	}
@@ -735,8 +731,11 @@ export class MindmapModal extends Modal {
 	}
 
 	private focusRow(id: string): void {
-		if (!id) return;
-		window.setTimeout(() => {
+		const runtime = this.runtime;
+		if (!id || !runtime) return;
+		const timer = runtime.win.setTimeout(() => {
+			release();
+			if (this.runtime !== runtime) return;
 			const input = this.treeEl.querySelector<HTMLInputElement | HTMLTextAreaElement>(
 				`.pg-mm-row[data-id="${id}"] .pg-mm-input`,
 			);
@@ -744,6 +743,7 @@ export class MindmapModal extends Modal {
 			input.focus();
 			input.select();
 		}, 0);
+		const release = runtime.onDispose(() => runtime.win.clearTimeout(timer));
 	}
 
 	private revertAll(): void {
@@ -800,8 +800,7 @@ export class MindmapModal extends Modal {
 	}
 
 	private schedulePreview(): void {
-		if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
-		this.previewTimer = window.setTimeout(() => this.renderPreviewNow(), 200);
+		this.runtime?.schedulePreview(200, () => this.renderPreviewNow());
 	}
 
 	private renderPreviewNow(): void {
