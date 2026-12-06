@@ -28,18 +28,6 @@ export interface WardleyCanvasController {
 	destroy(): void;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = ""): HTMLElementTagNameMap[K] {
-	const node = document.createElement(tag);
-	if (cls) node.className = cls;
-	return node;
-}
-
-function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, cls = ""): SVGElementTagNameMap[K] {
-	const node = document.createElementNS(SVG_NS, tag);
-	if (cls) node.setAttribute("class", cls);
-	return node;
-}
-
 function clamp(value: number, min: number, max: number): number {
 	return Math.max(min, Math.min(max, value));
 }
@@ -94,6 +82,18 @@ interface DragState {
  * pointercancel and Mod+Z during a drag restore the pre-drag draft.
  */
 export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHost): WardleyCanvasController {
+	const doc = container.ownerDocument;
+	const win = doc.defaultView ?? window;
+	function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = ""): HTMLElementTagNameMap[K] {
+		const node = doc.createElement(tag);
+		if (cls) node.className = cls;
+		return node;
+	}
+	function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, cls = ""): SVGElementTagNameMap[K] {
+		const node = doc.createElementNS(SVG_NS, tag);
+		if (cls) node.setAttribute("class", cls);
+		return node;
+	}
 	const root = el("div", "pg-wardley-canvas");
 	const help = el("p", "pg-wardley-help");
 	help.textContent = t("拖动节点调整可见性与演化；方向键微调，Shift 5；Delete 删除，Enter 打开字段。连线与演进趋势在字段面板编辑。");
@@ -331,11 +331,11 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 		if (!dragging) return;
 		const state = dragging;
 		dragging = null;
-		window.removeEventListener("pointermove", onPointerMove);
-		window.removeEventListener("pointerup", onPointerUp);
-		window.removeEventListener("pointercancel", onPointerCancel);
-		window.removeEventListener("blur", onBlur);
-		window.removeEventListener("keydown", onDragKey, true);
+		win.removeEventListener("pointermove", onPointerMove);
+		win.removeEventListener("pointerup", onPointerUp);
+		win.removeEventListener("pointercancel", onPointerCancel);
+		win.removeEventListener("blur", onBlur);
+		win.removeEventListener("keydown", onDragKey, true);
 		state.element.classList.remove("is-dragging");
 	};
 
@@ -414,15 +414,15 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 			startY: event.clientY,
 			moved: false,
 		};
-		window.addEventListener("pointermove", onPointerMove);
-		window.addEventListener("pointerup", onPointerUp);
-		window.addEventListener("pointercancel", onPointerCancel);
-		window.addEventListener("blur", onBlur);
-		window.addEventListener("keydown", onDragKey, true);
+		win.addEventListener("pointermove", onPointerMove);
+		win.addEventListener("pointerup", onPointerUp);
+		win.addEventListener("pointercancel", onPointerCancel);
+		win.addEventListener("blur", onBlur);
+		win.addEventListener("keydown", onDragKey, true);
 	};
 
 	const onResize = (): void => {
-		paintLinks();
+		if (!disposed) paintLinks();
 	};
 
 	let observer: ResizeObserver | null = null;

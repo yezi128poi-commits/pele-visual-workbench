@@ -58,6 +58,15 @@ export class EditorRuntime {
 		this.previewTimer = null;
 	}
 
+	defer(run: () => void): void {
+		if (this.disposed) return;
+		const timer = this.win.setTimeout(() => {
+			release();
+			if (!this.disposed) run();
+		}, 0);
+		const release = this.onDispose(() => this.win.clearTimeout(timer));
+	}
+
 	/** Release now or at dispose, whichever comes first. */
 	onDispose(cleanup: () => void): () => void {
 		if (this.disposed) {

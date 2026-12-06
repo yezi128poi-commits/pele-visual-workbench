@@ -8,10 +8,12 @@ import {
 	withSaving,
 	type StatusBar,
 } from "./editor/shell";
-import { DirtyCloseGuard } from "./editor/dirtyClose";
+import { consumeEditorEscape } from "./editor/escape";
+import { bindModalResizer } from "./editor/modalResize";
+import { EditorRuntime } from "./editor/runtime";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import { showExportMenu, type ExportBackground } from "./export";
+import type { ExportBackground } from "./export";
 import { friendlyError } from "./validate";
 import { showToast } from "./toast";
 import { t } from "./i18n";
@@ -60,7 +62,7 @@ const NEWLINE = String.fromCharCode(10);
 export class WardleyModal extends Modal {
 	private readonly wardley: WardleyDoc;
 	private draft: WardleyDraft;
-	private readonly guard: DirtyCloseGuard;
+	private runtime: EditorRuntime | null = null;
 	private readonly history = new SnapshotHistory(60);
 	private dirty = false;
 	private baseline = "";
@@ -69,7 +71,6 @@ export class WardleyModal extends Modal {
 	private saveBtn: HTMLButtonElement | null = null;
 	private undoBtn: HTMLButtonElement | null = null;
 	private redoBtn: HTMLButtonElement | null = null;
-	private timer: number | null = null;
 	private seq = 0;
 	private canvas: WardleyCanvasController | null = null;
 	private bodyEl: HTMLElement | null = null;
@@ -83,26 +84,27 @@ export class WardleyModal extends Modal {
 		super(opts.app);
 		this.wardley = parseWardley(opts.source);
 		this.draft = wardleyDraft(this.wardley);
-		this.guard = new DirtyCloseGuard(
-			opts.app,
-			() => this.dirty,
-			() => this.save(),
-			() => this.forceClose(),
-		);
-	}
-
-	private forceClose(): void {
-		super.close();
 	}
 
 	close(): void {
-		this.guard.close();
+		if (this.runtime) this.runtime.requestClose();
+		else super.close();
 	}
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-wardley");
-		this.applySize();
-		this.installResizer();
+		const runtime = new EditorRuntime({
+			app: this.app,
+			modalEl: this.modalEl,
+			closeNative: () => super.close(),
+			isDirty: () => this.dirty,
+			save: () => this.save(),
+			skin: { decorateOnOpen: true, clearOnClose: true },
+		});
+		this.runtime = runtime;
+		this.applySize(runtime.win);
+		this.installResizer(runtime);
+		runtime.onDispose(() => this.canvas?.destroy());
 		this.dirty = false;
 		this.formCollapsed = true;
 		this.contentEl.empty();
@@ -114,9 +116,9 @@ export class WardleyModal extends Modal {
 	}
 
 	onClose(): void {
-		if (this.timer !== null) window.clearTimeout(this.timer);
-		this.timer = null;
-		this.canvas?.destroy();
+		const runtime = this.runtime;
+		this.runtime = null;
+		runtime?.dispose();
 		this.canvas = null;
 		this.bodyEl = null;
 		this.formDrawerEl = null;
@@ -126,12 +128,12 @@ export class WardleyModal extends Modal {
 	}
 
 	onEscapeKey(event: KeyboardEvent): void {
-		if (event.defaultPrevented) return;
-		if (this.canvas?.cancel()) {
+		const consumed = consumeEditorEscape(event, [() => {
+			if (!this.canvas?.cancel()) return false;
 			event.preventDefault();
-			return;
-		}
-		this.close();
+			return true;
+		}]);
+		if (!consumed) this.close();
 	}
 
 	private build(): void {
@@ -191,8 +193,9 @@ export class WardleyModal extends Modal {
 				label: t("保存"),
 				primary: true,
 				onClick: () => {
+					const runtime = this.runtime;
 					void this.save().then((ok) => {
-						if (ok) this.guard.forceClose();
+						if (ok) runtime?.closeAfterSave();
 					});
 				},
 			},
@@ -226,12 +229,12 @@ export class WardleyModal extends Modal {
 
 	private toggleFormDrawer(): void {
 		const willOpen = this.formCollapsed;
-		if (!willOpen && this.formDrawerEl?.contains(document.activeElement)) {
+		if (!willOpen && this.formDrawerEl?.contains(this.modalEl.ownerDocument.activeElement)) {
 			this.drawerBtn?.focus({ preventScroll: true });
 		}
 		this.formCollapsed = !this.formCollapsed;
 		this.syncDrawerState();
-		if (willOpen) window.setTimeout(() => this.focusPending(), 0);
+		if (willOpen) this.runtime?.defer(() => this.focusPending());
 	}
 
 	private syncDrawerState(): void {
@@ -269,7 +272,7 @@ export class WardleyModal extends Modal {
 		const input = multiline
 			? wrap.createEl("textarea", { cls: "pg-input pg-wardley-accdescr" })
 			: wrap.createEl("input", { cls: "pg-input" });
-		if (input instanceof HTMLTextAreaElement) input.rows = 3;
+		if ("rows" in input) input.rows = 3;
 		else input.type = "text";
 		input.value = value;
 		input.addEventListener("input", () => {
@@ -647,7 +650,7 @@ export class WardleyModal extends Modal {
 		this.recordHistory();
 		this.rebuild(nodeId);
 		this.pendingFocus = nodeId;
-		window.setTimeout(() => this.focusPending(), 0);
+		this.runtime?.defer(() => this.focusPending());
 		return true;
 	}
 
@@ -788,9 +791,9 @@ export class WardleyModal extends Modal {
 		this.renderPreviewNow();
 	}
 
-	private applySize(): void {
-		const vw = window.innerWidth;
-		const vh = window.innerHeight;
+	private applySize(win: Window): void {
+		const vw = win.innerWidth;
+		const vh = win.innerHeight;
 		const ratio = this.opts.sizeRatio;
 		const ratioW = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? ratio.width : null;
 		const ratioH = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? ratio.height : null;
@@ -802,37 +805,17 @@ export class WardleyModal extends Modal {
 		this.modalEl.setCssStyles({ width, height });
 	}
 
-	private installResizer(): void {
+	private installResizer(runtime: EditorRuntime): void {
 		const handle = this.modalEl.createDiv({
 			cls: "pg-resizer",
 			attr: { "aria-label": t("拖动调整大小"), title: t("拖动调整大小") },
 		});
-		handle.addEventListener("pointerdown", (evt) => {
-			evt.preventDefault();
-			evt.stopPropagation();
-			const rect = this.modalEl.getBoundingClientRect();
-			const onMove = (e: PointerEvent): void => {
-				const w = Math.min(Math.max(620, rect.width + e.clientX - evt.clientX), window.innerWidth - 48);
-				const h = Math.min(Math.max(420, rect.height + e.clientY - evt.clientY), window.innerHeight - 48);
-				this.modalEl.setCssStyles({ width: Math.round(w) + "px", height: Math.round(h) + "px" });
-			};
-			const onUp = (): void => {
-				window.removeEventListener("pointermove", onMove);
-				window.removeEventListener("pointerup", onUp);
-				document.body.removeClass("pg-resizing");
-				const next = this.modalEl.getBoundingClientRect();
-				this.opts.onResize?.(next.width / window.innerWidth, next.height / window.innerHeight);
-			};
-			document.body.addClass("pg-resizing");
-			window.addEventListener("pointermove", onMove);
-			window.addEventListener("pointerup", onUp);
-		});
+		bindModalResizer(this.modalEl, handle, runtime, this.opts.onResize);
 	}
 
 	private schedulePreview(): void {
 		this.markDirty();
-		if (this.timer !== null) window.clearTimeout(this.timer);
-		this.timer = window.setTimeout(() => this.renderPreviewNow(), 200);
+		this.runtime?.schedulePreview(200, () => this.renderPreviewNow());
 	}
 
 	private renderPreviewNow(): void {
@@ -894,7 +877,9 @@ export class WardleyModal extends Modal {
 			new Notice(t("这一版还渲染不了，先没写回：") + friendlyError(message).split(NEWLINE)[0]);
 			return false;
 		}
+		const runtime = this.runtime;
 		const outcome = await withSaving(this.saveBtn, () => this.opts.onSave(source));
+		if (this.runtime !== runtime) return outcome.ok;
 		if (!outcome.ok) {
 			new Notice(saveFailureMessage(outcome) ?? t("写回失败，这次修改没有写入。"));
 			return false;
@@ -907,18 +892,15 @@ export class WardleyModal extends Modal {
 	}
 
 	private openExportMenu(event: MouseEvent): void {
-		const svg = this.previewEl.querySelector<SVGSVGElement>("svg.pele");
-		showExportMenu(
+		this.runtime?.openExportMenu(
 			event,
-			{
-				app: this.app,
+			() => ({
 				pele: this.opts.pele,
 				source: serializeWardley(this.wardley, this.draft),
 				name: this.opts.exportName ?? "diagram",
 				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: svg,
-				scopeEl: this.modalEl,
-			},
+				svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
+			}),
 			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
 		);
 	}
