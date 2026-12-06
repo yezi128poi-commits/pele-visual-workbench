@@ -9,6 +9,7 @@
 import { leadingEnd } from "./dataModel";
 import type { FormCanvasSpec } from "./editor/formCanvas";
 import { QUADRANT_CANVAS } from "./editor/quadrantCanvas";
+import type { FormValues, Row } from "./formValues";
 import {
 	parseQuadrantTemplate,
 	serializeQuadrant,
@@ -36,6 +37,8 @@ import {
 	type XychartDisplayMode,
 } from "./xychartConfig";
 
+export type { FieldValue, FormValues, Row } from "./formValues";
+
 const NEWLINE = String.fromCharCode(10);
 
 /**
@@ -58,9 +61,6 @@ function startWith(values: FormValues, keyword: string): string[] {
 	if (typeof raw !== "string" || raw === "") return [keyword];
 	return [...raw.split(NEWLINE), keyword];
 }
-
-export type FieldValue = string;
-export type Row = Record<string, string>;
 
 export interface SelectOption {
 	value: string;
@@ -125,8 +125,6 @@ export interface RowsField extends BaseField {
 }
 
 export type FieldDef = TextField | NumberField | DateField | SelectField | RowsField;
-
-export type FormValues = Record<string, string | Row[]>;
 
 export interface FormSpec {
 	id: string;

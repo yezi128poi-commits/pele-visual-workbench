@@ -1,5 +1,5 @@
 import { Menu, Modal, Notice, type App, type MenuItem } from "obsidian";
-import type { ExportContext } from "./export";
+import type { ExportContext } from "./exportTypes";
 import { t } from "./i18n";
 import { captureFromSource, editorScopeOf, withoutSnapshotBackground } from "./snapshot";
 import { clearEditorAppearance, decorateEditorSkin } from "./appearance";

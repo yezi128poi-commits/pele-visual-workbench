@@ -8,12 +8,12 @@
  */
 
 import { Menu, Notice, normalizePath, type App } from "obsidian";
-import type { Pele } from "./editor/canvas";
+import type { ExportBackground, ExportContext } from "./exportTypes";
 import { captureFromSource, editorScopeOf, withSnapshotBackground, withoutSnapshotBackground, type Snapshot } from "./snapshot";
 import { t } from "./i18n";
 import { showExcalidrawMenuItems } from "./excalidrawBridge";
 
-export type ExportBackground = "skin" | "white" | "transparent";
+export type { ExportBackground, ExportContext } from "./exportTypes";
 
 export interface ExportOptions {
 	/** Raster scale for PNG / clipboard. */
@@ -32,20 +32,6 @@ export interface PdfExportOptions {
 export interface ExportDefaults {
 	scale: 1 | 2 | 3 | 4;
 	background: ExportBackground;
-}
-
-export interface ExportContext {
-	app: App;
-	pele: Pele;
-	source: string;
-	/** 文件名主干，通常取笔记名 */
-	name: string;
-	/** 导出目录（vault 相对路径） */
-	folder: string;
-	/** 预览里挂着的 SVG；只用来推断皮肤作用域，不再直接拿它导出。 */
-	svgEl?: SVGSVGElement | null;
-	/** 编辑器弹窗元素；「仅弹窗」皮肤需要在这里取快照。 */
-	scopeEl?: Element | null;
 }
 
 function snapshotOf(ctx: ExportContext): Snapshot {

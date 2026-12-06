@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "check:cycles": "node scripts/check-cycles.mjs",
     "test": "vitest run",
     "fixtures:perf": "node scripts/gen-perf-fixture.mjs"
   },

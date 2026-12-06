@@ -1,9 +1,8 @@
 import { mountSvg } from "./mountSvg";
-import { PluginSettingTab, Setting, type App } from "obsidian";
-import type PeleEditorPlugin from "./main";
+import { PluginSettingTab, Setting, type App, type Plugin } from "obsidian";
 import { setLang, t, type Lang } from "./i18n";
 import { applyAppearance, decorateEditorSkin, SKIN_IDS, type AppearanceSettings, type SkinId } from "./appearance";
-import type { ExportBackground } from "./export";
+import type { ExportBackground } from "./exportTypes";
 import { normalizeHex, type ColorPreset, type ColorSeriesPreset } from "./colorSeries";
 import type { Pele } from "./editor/canvas";
 
@@ -43,10 +42,15 @@ export const DEFAULT_SETTINGS: PeleEditorSettings = {
 	seriesPresets: [],
 };
 
+interface SettingsPlugin extends Plugin {
+	settings: PeleEditorSettings;
+	saveSettings(): Promise<void>;
+}
+
 export class PeleSettingTab extends PluginSettingTab {
 	constructor(
 		app: App,
-		private readonly plugin: PeleEditorPlugin,
+		private readonly plugin: SettingsPlugin,
 	) {
 		super(app, plugin);
 	}

@@ -1,4 +1,4 @@
-import type { FormValues, Row } from "../formSpec";
+import type { FormValues, Row } from "../formValues";
 
 /**
  * Optional direct-manipulation surface mounted above a FormSpec's fields.
