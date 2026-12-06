@@ -1,9 +1,8 @@
 import { mountSvg } from "./mountSvg";
 import { Modal, Notice, setIcon, type App } from "obsidian";
-import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
 import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
-import { DirtyCloseGuard } from "./editor/dirtyClose";
-import { PeleLike } from "./builderModal";
+import { EditorRuntime } from "./editor/runtime";
+import type { PeleLike } from "./builderModal";
 import { SourceSession, type SourceCheck } from "./sourceSession";
 import { decideCommit, saveFailureMessage, type SaveOutcome } from "./editSession";
 import { applySequenceAction, detectKind, sequenceActions } from "./sourceAssist";
@@ -11,7 +10,7 @@ import { AssistModal } from "./assistModal";
 import { friendlyError } from "./validate";
 import { t } from "./i18n";
 import { showToast } from "./toast";
-import { showExportMenu, type ExportBackground } from "./export";
+import type { ExportBackground } from "./exportTypes";
 
 /**
  * 通用“源码 + Pele 实时预览”面板。
@@ -46,36 +45,33 @@ export class SourceModal extends Modal {
 	private preview: HTMLElement | null = null;
 	private previewBody!: HTMLElement;
 	private saveBtn: HTMLButtonElement | null = null;
-	private timer: number | null = null;
 	private previewError = "";
-	private readonly guard: DirtyCloseGuard;
+	private runtime: EditorRuntime | null = null;
 
 	constructor(private readonly opts: SourceModalOptions) {
 		super(opts.app);
 		this.session = new SourceSession(opts.baseline ?? opts.source);
 		this.session.update(opts.source);
-		this.guard = new DirtyCloseGuard(
-			opts.app,
-			() => this.area.value !== this.session.originalText,
-			() => this.save(),
-			() => this.forceClose(),
-		);
-	}
-
-	/** 绕过未保存询问。必须直接调用 super.close()，否则会再次进入 close()。 */
-	private forceClose(): void {
-		super.close();
 	}
 
 	close(): void {
-		this.guard.close();
+		if (this.runtime) this.runtime.requestClose();
+		else super.close();
 	}
 
 	onOpen(): void {
 		const { contentEl, modalEl, titleEl } = this;
 		modalEl.addClass("pg-modal");
 		modalEl.addClass("pg-source-modal");
-		decorateEditorSkin(this.modalEl);
+		const runtime = new EditorRuntime({
+			app: this.opts.app,
+			modalEl,
+			closeNative: () => super.close(),
+			isDirty: () => this.area.value !== this.session.originalText,
+			save: () => this.save(),
+			skin: { decorateOnOpen: true, clearOnClose: true },
+		});
+		this.runtime = runtime;
 		contentEl.addClass("pg-source-content");
 		modalEl.style.width = "min(1120px, 94vw)";
 		modalEl.style.height = "min(760px, 88vh)";
@@ -94,7 +90,10 @@ export class SourceModal extends Modal {
 			attr: { spellcheck: "false", "aria-label": t("Mermaid 源码") },
 		});
 		this.area.value = this.session.text;
-		this.area.addEventListener("input", () => this.schedule());
+		const area = this.area;
+		const onInput = (): void => runtime.schedulePreview(240, () => this.refresh());
+		area.addEventListener("input", onInput);
+		runtime.onDispose(() => area.removeEventListener("input", onInput));
 
 		const right = split.createDiv({ cls: "pg-source-preview-col" });
 		const panel = createPreviewPanel(right);
@@ -110,7 +109,7 @@ export class SourceModal extends Modal {
 				cls: "pg-save",
 				onClick: () => {
 					void this.save().then((ok) => {
-						if (ok) this.guard.forceClose();
+						if (ok) runtime.closeAfterSave();
 					});
 				},
 			},
@@ -121,11 +120,8 @@ export class SourceModal extends Modal {
 	}
 
 	onClose(): void {
-		clearEditorAppearance(this.modalEl);
-		if (this.timer !== null) {
-			window.clearTimeout(this.timer);
-			this.timer = null;
-		}
+		this.runtime?.dispose();
+		this.runtime = null;
 		this.contentEl.empty();
 		this.preview = null;
 		this.saveBtn = null;
@@ -133,18 +129,15 @@ export class SourceModal extends Modal {
 
 	/** 导出当前 textarea 草稿；未保存的修改也会体现在文件里。 */
 	private openExportMenu(event: MouseEvent): void {
-		const svg = this.previewBody.querySelector<SVGSVGElement>("svg.pele");
-		showExportMenu(
+		this.runtime?.openExportMenu(
 			event,
-			{
-				app: this.opts.app,
+			() => ({
 				pele: this.opts.pele,
 				source: this.area.value,
 				name: this.opts.exportName ?? "diagram",
 				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: svg,
-				scopeEl: this.modalEl,
-			},
+				svgEl: this.previewBody.querySelector<SVGSVGElement>("svg.pele"),
+			}),
 			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
 		);
 	}
@@ -182,14 +175,6 @@ export class SourceModal extends Modal {
 			this.refresh();
 			return null;
 		}).open();
-	}
-
-	private schedule(): void {
-		if (this.timer !== null) window.clearTimeout(this.timer);
-		this.timer = window.setTimeout(() => {
-			this.timer = null;
-			this.refresh();
-		}, 240);
 	}
 
 	/** 校验 + 预览 + 状态条 + 脏标记一起刷新。 */
@@ -273,10 +258,7 @@ export class SourceModal extends Modal {
 	private async save(): Promise<boolean> {
 		// 防抖只延迟预览，不决定“保存什么”。保存前必须用当前 textarea 冲刷会话，
 		// 否则“输入后立刻点保存”会写入旧文本，甚至误判未修改而直接关窗。
-		if (this.timer !== null) {
-			window.clearTimeout(this.timer);
-			this.timer = null;
-		}
+		this.runtime?.cancelPreview();
 		const { payload, check } = this.session.flush(this.area.value);
 		// applyCheck 会同步渲染一次；它的返回值就是“能不能画出来”，保存不再重复渲染。
 		const renderable = this.applyCheck(check);

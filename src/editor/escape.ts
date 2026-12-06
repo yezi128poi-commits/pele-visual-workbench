@@ -23,3 +23,11 @@ export function decideEscapeStep(state: EscapeState): EscapeStep {
 	if (state.hasSelection) return "clear-selection";
 	return "close-editor";
 }
+
+export type EscapeLayer = (event: KeyboardEvent) => boolean;
+
+/** Layers own their event handling. The caller owns the final close. */
+export function consumeEditorEscape(event: KeyboardEvent, layers: readonly EscapeLayer[]): boolean {
+	if (event.defaultPrevented) return true;
+	return layers.some((layer) => layer(event));
+}
