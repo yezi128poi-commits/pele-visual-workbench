@@ -1,6 +1,5 @@
 import { mountSvg } from "./mountSvg";
 import { App, Modal, Notice, setIcon, TextComponent } from "obsidian";
-import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
 import {
 	createFooter,
 	createPreviewPanel,
@@ -13,8 +12,9 @@ import { friendlyError } from "./validate";
 import { editableRows, fieldOptions, FormSpec, FormValues, Row, rowsValue, specForKind } from "./formSpec";
 import { t } from "./i18n";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import { DirtyCloseGuard } from "./editor/dirtyClose";
-import { showExportMenu, type ExportBackground } from "./export";
+import { consumeEditorEscape } from "./editor/escape";
+import { EditorRuntime } from "./editor/runtime";
+import type { ExportBackground } from "./exportTypes";
 import { showToast } from "./toast";
 import type { FormCanvasController, FormCanvasHost } from "./editor/formCanvas";
 import { SnapshotHistory } from "./editor/snapshotHistory";
@@ -53,8 +53,7 @@ export class BuilderModal extends Modal {
 	private status!: StatusBar;
 	private dirty = false;
 	private saveBtn: HTMLButtonElement | null = null;
-	private timer: number | null = null;
-	private readonly guard: DirtyCloseGuard;
+	private runtime: EditorRuntime | null = null;
 	private readonly fieldWraps = new Map<string, HTMLElement>();
 	private readonly rowBodies = new Map<string, { body: HTMLElement; field: Extract<FormSpec["fields"][number], { type: "rows" }> }>();
 	private readonly rowsKey: string;
@@ -75,28 +74,26 @@ export class BuilderModal extends Modal {
 		this.rowsKey = opts.spec.fields.find((field) => field.type === "rows")?.key ?? "rows";
 		this.values = { ...defaultsFor(opts.spec), ...(opts.spec.parse?.(opts.source) ?? {}) };
 		this.history = opts.spec.canvas ? new SnapshotHistory(60) : null;
-		this.guard = new DirtyCloseGuard(
-			opts.app,
-			() => this.dirty,
-			() => this.save(),
-			() => this.forceClose(),
-		);
-	}
-
-	/** 绕过未保存询问；保存按钮成功后使用。 */
-	private forceClose(): void {
-		super.close();
 	}
 
 	close(): void {
-		this.guard.close();
+		if (this.runtime) this.runtime.requestClose();
+		else super.close();
 	}
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-builder");
-		decorateEditorSkin(this.modalEl);
-		this.applySize();
-		this.installResizer();
+		const runtime = new EditorRuntime({
+			app: this.opts.app,
+			modalEl: this.modalEl,
+			closeNative: () => super.close(),
+			isDirty: () => this.dirty,
+			save: () => this.save(),
+			skin: { decorateOnOpen: true, clearOnClose: true },
+		});
+		this.runtime = runtime;
+		this.applySize(runtime.win);
+		this.installResizer(runtime);
 		this.dirty = false;
 		// 抽屉状态只属于当前编辑会话：每次打开都先收起字段，优先展示画布和预览。
 		this.formCollapsed = true;
@@ -230,8 +227,9 @@ export class BuilderModal extends Modal {
 				label: t("保存"),
 				primary: true,
 				onClick: () => {
+					const runtime = this.runtime;
 					void this.save().then((ok) => {
-						if (ok) this.guard.forceClose();
+						if (ok) runtime?.closeAfterSave();
 					});
 				},
 			},
@@ -244,9 +242,8 @@ export class BuilderModal extends Modal {
 	}
 
 	onClose(): void {
-		clearEditorAppearance(this.modalEl);
-		if (this.timer !== null) window.clearTimeout(this.timer);
-		this.timer = null;
+		this.runtime?.dispose();
+		this.runtime = null;
 		this.canvas?.destroy();
 		this.canvas = null;
 		this.bodyEl = null;
@@ -259,7 +256,7 @@ export class BuilderModal extends Modal {
 	private toggleFormDrawer(): void {
 		if (!this.spec.canvas?.formDrawer) return;
 		const willOpen = this.formCollapsed;
-		if (!willOpen && this.formDrawerEl?.contains(document.activeElement)) {
+		if (!willOpen && this.formDrawerEl?.contains(this.modalEl.ownerDocument.activeElement)) {
 			this.drawerBtn?.focus({ preventScroll: true });
 		}
 		this.formCollapsed = !this.formCollapsed;
@@ -280,12 +277,12 @@ export class BuilderModal extends Modal {
 	}
 
 	onEscapeKey(event: KeyboardEvent): void {
-		if (event.defaultPrevented) return;
-		if (this.canvas?.cancel()) {
-			event.preventDefault();
-			return;
-		}
-		this.close();
+		const consumed = consumeEditorEscape(event, [(key) => {
+			if (!this.canvas?.cancel()) return false;
+			key.preventDefault();
+			return true;
+		}]);
+		if (!consumed) this.close();
 	}
 
 	/* ------------------------------ rows ------------------------------ */
@@ -433,8 +430,7 @@ export class BuilderModal extends Modal {
 
 	private schedulePreview(): void {
 		this.markDirty();
-		if (this.timer !== null) window.clearTimeout(this.timer);
-		this.timer = window.setTimeout(() => this.renderPreviewNow(), 200);
+		this.runtime?.schedulePreview(200, () => this.renderPreviewNow());
 	}
 
 	private renderPreviewNow(): void {
@@ -498,18 +494,15 @@ export class BuilderModal extends Modal {
 
 	/** 导出当前草稿的实时 SVG；未保存的修改也会体现在文件里。 */
 	private openExportMenu(event: MouseEvent): void {
-		const svg = this.previewEl.querySelector<SVGSVGElement>("svg.pele");
-		showExportMenu(
+		this.runtime?.openExportMenu(
 			event,
-			{
-				app: this.app,
+			() => ({
 				pele: this.opts.pele,
 				source: this.spec.generate(this.values),
 				name: this.opts.exportName ?? "diagram",
 				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: svg,
-				scopeEl: this.modalEl,
-			},
+				svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
+			}),
 			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
 		);
 	}
@@ -648,40 +641,51 @@ export class BuilderModal extends Modal {
 	}
 
 	private isTyping(): boolean {
-		const el = document.activeElement;
-		return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement | null)?.isContentEditable === true;
+		const el = this.modalEl.ownerDocument.activeElement;
+		return el?.localName === "input" || el?.localName === "textarea" || (el as HTMLElement | null)?.isContentEditable === true;
 	}
 
 	/** 按上次记住的比例还原尺寸，没有就用默认值。 */
-	private applySize(): void {
+	private applySize(win: Window): void {
 		const ratio = this.opts.sizeRatio;
-		const width = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? `${Math.round(window.innerWidth * ratio.width)}px` : "min(1120px, 94vw)";
-		const height = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? `${Math.round(window.innerHeight * ratio.height)}px` : "min(760px, 88vh)";
+		const width = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? `${Math.round(win.innerWidth * ratio.width)}px` : "min(1120px, 94vw)";
+		const height = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? `${Math.round(win.innerHeight * ratio.height)}px` : "min(760px, 88vh)";
 		this.modalEl.setCssStyles({ width, height });
 	}
 
 	/** 右下角把手：拖动改大小，松手把比例交回 settings 保存。 */
-	private installResizer(): void {
+	private installResizer(runtime: EditorRuntime): void {
+		const { doc, win } = runtime;
 		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } });
+		runtime.onDispose(() => handle.remove());
+		let releaseResize: (() => void) | undefined;
 		handle.addEventListener("pointerdown", (evt) => {
 			evt.preventDefault();
 			evt.stopPropagation();
+			releaseResize?.();
 			const rect = this.modalEl.getBoundingClientRect();
 			const onMove = (e: PointerEvent): void => {
-				const w = Math.min(Math.max(620, rect.width + e.clientX - evt.clientX), window.innerWidth - 48);
-				const h = Math.min(Math.max(420, rect.height + e.clientY - evt.clientY), window.innerHeight - 48);
+				const w = Math.min(Math.max(620, rect.width + e.clientX - evt.clientX), win.innerWidth - 48);
+				const h = Math.min(Math.max(420, rect.height + e.clientY - evt.clientY), win.innerHeight - 48);
 				this.modalEl.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
 			};
 			const onUp = (): void => {
-				window.removeEventListener("pointermove", onMove);
-				window.removeEventListener("pointerup", onUp);
-				document.body.removeClass("pg-resizing");
+				releaseResize?.();
 				const next = this.modalEl.getBoundingClientRect();
-				this.opts.onResize?.(next.width / window.innerWidth, next.height / window.innerHeight);
+				this.opts.onResize?.(next.width / win.innerWidth, next.height / win.innerHeight);
 			};
-			document.body.addClass("pg-resizing");
-			window.addEventListener("pointermove", onMove);
-			window.addEventListener("pointerup", onUp);
+			const onCancel = (): void => releaseResize?.();
+			releaseResize = runtime.onDispose(() => {
+				win.removeEventListener("pointermove", onMove);
+				win.removeEventListener("pointerup", onUp);
+				win.removeEventListener("pointercancel", onCancel);
+				doc.body.removeClass("pg-resizing");
+				releaseResize = undefined;
+			});
+			doc.body.addClass("pg-resizing");
+			win.addEventListener("pointermove", onMove);
+			win.addEventListener("pointerup", onUp);
+			win.addEventListener("pointercancel", onCancel);
 		});
 	}
 }
