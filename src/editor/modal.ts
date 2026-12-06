@@ -9,8 +9,7 @@ import { saveFailureMessage, type SaveOutcome } from "../editSession";
 import { t } from "../i18n";
 import { normalizeDirection } from "../model";
 import * as ops from "../flow/ops";
-import { showExportMenu, type ExportBackground } from "../export";
-import { clearEditorAppearance, decorateEditorSkin } from "../appearance";
+import type { ExportBackground } from "../export";
 import { HelpModal } from "../helpModal";
 import { EditorStore, type ChangeReason } from "./store";
 import { PeleCanvas, type Hit, type Pele } from "./canvas";
@@ -20,7 +19,8 @@ import { openContextMenu } from "./menus";
 import { placeFixed } from "./floating";
 import { edit, type EditorContext } from "./context";
 import { friendlyError } from "../validate";
-import { DirtyCloseGuard } from "./dirtyClose";
+import { bindModalResizer } from "./modalResize";
+import { EditorRuntime } from "./runtime";
 import type { ColorPreset, ColorSeriesPreset } from "../colorSeries";
 import { showToast } from "../toast";
 import { decideEscapeStep } from "./escape";
@@ -50,7 +50,7 @@ export interface FlowEditorOptions {
 }
 
 export class FlowEditorModal extends Modal {
-	private store: EditorStore;
+	private readonly store: EditorStore;
 	private canvas!: PeleCanvas;
 	private inspector!: Inspector;
 	private drawer!: CodeDrawer;
@@ -70,32 +70,28 @@ export class FlowEditorModal extends Modal {
 	private inspPanAfter: { x: number; y: number } | null = null;
 	private inspZoomAfter: number | null = null;
 	private readonly onWindowResize = (): void => this.applyLayout();
-	private unsubscribe: (() => void) | null = null;
 	private inlineEditor: HTMLInputElement | null = null;
-	private readonly guard: DirtyCloseGuard;
+	private runtime: EditorRuntime | null = null;
 
 	constructor(private readonly opts: FlowEditorOptions) {
 		super(opts.app);
 		this.store = new EditorStore(opts.source);
-		this.guard = new DirtyCloseGuard(
-			opts.app,
-			() => this.store.dirty,
-			() => this.save(),
-			() => this.forceClose(),
-		);
-	}
-
-	/** 绕过未保存询问；必须直接调用 super.close()。 */
-	private forceClose(): void {
-		super.close();
 	}
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal");
-		decorateEditorSkin(this.modalEl);
-		this.applySize();
+		const runtime = new EditorRuntime({
+			app: this.app,
+			modalEl: this.modalEl,
+			closeNative: () => super.close(),
+			isDirty: () => this.store.dirty,
+			save: () => this.save(),
+			skin: { decorateOnOpen: true, clearOnClose: true },
+		});
+		this.runtime = runtime;
+		this.applySize(runtime.win);
 		setEditorTitle(this, t("流程图"));
-		this.installResizer();
+		this.installResizer(runtime);
 		this.buildToolbar();
 		this.status = createStatusBar(this.contentEl);
 		this.buildSafetyBanner();
@@ -143,7 +139,7 @@ export class FlowEditorModal extends Modal {
 				? () => {
 					const draft = this.sourceDraft();
 					// Do not leave two editors for the same block open at once.
-					this.guard.forceClose();
+					runtime.closeAfterSave();
 					this.opts.onOpenSource?.(draft);
 				}
 				: undefined,
@@ -165,33 +161,43 @@ export class FlowEditorModal extends Modal {
 				cls: "pg-save",
 				onClick: () => {
 					void this.save().then((ok) => {
-						if (ok) this.guard.forceClose();
+						if (ok) runtime.closeAfterSave();
 					});
 				},
 			},
 		]);
 		const footButtons = foot.querySelectorAll("button");
 		this.saveBtn = footButtons[1] as HTMLButtonElement;
-		window.addEventListener("resize", this.onWindowResize);
-
-		this.unsubscribe = this.store.subscribe((reason) => this.refresh(reason));
+		runtime.win.addEventListener("resize", this.onWindowResize);
+		runtime.onDispose(() => runtime.win.removeEventListener("resize", this.onWindowResize));
+		runtime.onDispose(this.store.subscribe((reason) => this.refresh(reason)));
+		runtime.onDispose(() => {
+			this.drawer.dispose();
+			this.canvas.dispose();
+			this.inlineEditor?.remove();
+			this.inlineEditor = null;
+		});
 		this.refresh("edit");
-		this.registerKeys();
+		this.registerKeys(runtime);
 	}
 
 	onClose(): void {
-		clearEditorAppearance(this.modalEl);
-		this.unsubscribe?.();
-		window.removeEventListener("resize", this.onWindowResize);
-		this.drawer?.dispose();
-		this.canvas?.dispose();
-		this.inlineEditor?.remove();
+		const runtime = this.runtime;
+		this.runtime = null;
+		runtime?.dispose();
+		this.layout = null;
+		this.drawerZoomBackup = null;
+		this.drawerFitZoom = null;
+		this.inspPanBackup = null;
+		this.inspPanAfter = null;
+		this.inspZoomAfter = null;
 		this.contentEl.empty();
 	}
 
 	/** Closing with unsaved changes asks first (Esc, ×, click outside). */
 	close(): void {
-		this.guard.close();
+		if (this.runtime) this.runtime.requestClose();
+		else super.close();
 	}
 
 	/* -------------------------------- refresh -------------------------------- */
@@ -216,7 +222,7 @@ export class FlowEditorModal extends Modal {
 		// 属性栏已打开时，点击另一个节点/连线或多选：可见区域比整块画布窄，
 		// 只重画选中态不够，必须重新把新的选择挪进面板之外的边界。
 		if (reason === "selection" && this.inspectorEl.hasClass("is-open") && this.layoutMode() !== "wide") {
-			window.setTimeout(() => this.fitSelectionAroundInspector(true, true), 0);
+			this.runtime?.defer(() => this.fitSelectionAroundInspector(true, true));
 		}
 		this.drawer.sync(reason === "selection");
 		this.undoBtn.toggleClass("is-disabled", !this.store.canUndo);
@@ -254,8 +260,8 @@ export class FlowEditorModal extends Modal {
 
 	/** Text inputs commit on change/blur; Ctrl+S must flush the focused field first. */
 	private commitFocusedField(): void {
-		const el = document.activeElement;
-		if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+		const el = this.modalEl.ownerDocument.activeElement as HTMLElement | null;
+		if (!el?.matches("input, textarea")) return;
 		if (!this.contentEl.contains(el)) return;
 		el.blur();
 	}
@@ -272,9 +278,11 @@ export class FlowEditorModal extends Modal {
 		}
 		if (!this.store.dirty) return true;
 		if (this.saving) return false;
+		const runtime = this.runtime;
 		this.saving = true;
 		try {
 			const outcome = await withSaving(this.saveBtn, () => this.opts.onSave(this.store.source));
+			if (this.runtime !== runtime) return outcome.ok;
 			if (!outcome.ok) {
 				new Notice(saveFailureMessage(outcome) ?? t("写回失败，这次修改没有写入。"));
 				return false;
@@ -321,7 +329,7 @@ export class FlowEditorModal extends Modal {
 			btn.addEventListener("click", () => {
 				const draft = this.sourceDraft();
 				// 先关结构编辑器，再开源码面板，避免两个 Modal 叠在一起。
-				this.guard.forceClose();
+				this.runtime?.closeAfterSave();
 				this.opts.onOpenSource?.(draft);
 			});
 		}
@@ -407,10 +415,16 @@ export class FlowEditorModal extends Modal {
 			}
 		});
 		input.addEventListener("blur", () => finish(true));
-		window.requestAnimationFrame(() => {
-			input.focus();
-			input.select();
-		});
+		const runtime = this.runtime;
+		if (runtime) {
+			const frame = runtime.win.requestAnimationFrame(() => {
+				release();
+				if (this.inlineEditor !== input) return;
+				input.focus();
+				input.select();
+			});
+			const release = runtime.onDispose(() => runtime.win.cancelAnimationFrame(frame));
+		}
 	}
 	/* ---------------------------------- UI ---------------------------------- */
 
@@ -453,15 +467,13 @@ export class FlowEditorModal extends Modal {
 		this.inspectorToggle.addClass("pg-inspector-toggle", "is-hidden");
 		this.inspectorToggle.setAttribute("aria-expanded", "false");
 		this.icon(bar, "download", t("导出"), (event) =>
-			showExportMenu(event, {
-				app: this.app,
+			this.runtime?.openExportMenu(event, () => ({
 				pele: this.opts.pele,
 				source: this.store.source,
 				name: this.opts.exportName,
 				folder: this.opts.exportFolder,
 				svgEl: this.canvas?.svgElement ?? null,
-				scopeEl: this.modalEl,
-			}, { scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" }),
+			}), { scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" }),
 		);
 		this.icon(bar, "help-circle", t("快捷键与帮助"), () => new HelpModal(this.app).open());
 	}
@@ -492,8 +504,8 @@ export class FlowEditorModal extends Modal {
 	}
 
 	private isTyping(): boolean {
-		const el = document.activeElement;
-		return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement | null)?.isContentEditable === true;
+		const el = this.modalEl.ownerDocument.activeElement as HTMLElement | null;
+		return el?.matches("input, textarea") === true || el?.isContentEditable === true;
 	}
 
 	/**
@@ -512,8 +524,7 @@ export class FlowEditorModal extends Modal {
 		});
 		event.preventDefault();
 		if (step === "blur-input") {
-			const active = document.activeElement;
-			if (active instanceof HTMLElement) active.blur();
+			(this.modalEl.ownerDocument.activeElement as HTMLElement | null)?.blur();
 			return;
 		}
 		if (step === "close-overlay") {
@@ -528,34 +539,39 @@ export class FlowEditorModal extends Modal {
 	}
 
 	/** Shortcuts go through the modal scope, so they never leak to the note editor. */
-	private registerKeys(): void {
+	private registerKeys(runtime: EditorRuntime): void {
+		const register: typeof this.scope.register = (modifiers, key, callback) => {
+			const binding = this.scope.register(modifiers, key, callback);
+			runtime.onDispose(() => this.scope.unregister(binding));
+			return binding;
+		};
 		// Returning true lets the event through (native text undo inside inputs).
 		const canvasOnly = (fn: () => void) => (): boolean => {
 			if (this.isTyping()) return true;
 			fn();
 			return false;
 		};
-		this.scope.register(["Mod"], "z", canvasOnly(() => this.store.undo()));
-		this.scope.register(["Mod", "Shift"], "z", canvasOnly(() => this.store.redo()));
-		this.scope.register(["Mod"], "y", canvasOnly(() => this.store.redo()));
-		this.scope.register(["Mod"], "s", () => {
+		register(["Mod"], "z", canvasOnly(() => this.store.undo()));
+		register(["Mod", "Shift"], "z", canvasOnly(() => this.store.redo()));
+		register(["Mod"], "y", canvasOnly(() => this.store.redo()));
+		register(["Mod"], "s", () => {
 			void this.save();
 			return false;
 		});
-		this.scope.register(["Mod"], "/", () => {
+		register(["Mod"], "/", () => {
 			this.toggleDrawer();
 			return false;
 		});
-		this.scope.register(["Mod"], "a", canvasOnly(() => this.store.select({ kind: "nodes", ids: this.store.doc.nodes.map((n) => n.id) })));
-		this.scope.register([], "Delete", canvasOnly(() => this.deleteSelection()));
-		this.scope.register([], "Backspace", canvasOnly(() => this.deleteSelection()));
-		this.scope.register([], "Tab", canvasOnly(() => this.addRelative("child")));
-		this.scope.register([], "Enter", canvasOnly(() => {
+		register(["Mod"], "a", canvasOnly(() => this.store.select({ kind: "nodes", ids: this.store.doc.nodes.map((n) => n.id) })));
+		register([], "Delete", canvasOnly(() => this.deleteSelection()));
+		register([], "Backspace", canvasOnly(() => this.deleteSelection()));
+		register([], "Tab", canvasOnly(() => this.addRelative("child")));
+		register([], "Enter", canvasOnly(() => {
 			const s = this.store.selection;
 			if (s.kind === "nodes" && s.ids.length === 1) this.addRelative("sibling");
 			else if (s.kind === "edge" || s.kind === "group") this.editText(s.kind === "edge" ? { kind: "edge", key: s.key } : { kind: "group", id: s.id });
 		}));
-		this.scope.register([], "F2", canvasOnly(() => {
+		register([], "F2", canvasOnly(() => {
 			const s = this.store.selection;
 			if (s.kind === "nodes" && s.ids.length === 1) this.editText({ kind: "node", id: s.ids[0] });
 			else if (s.kind === "edge") this.editText({ kind: "edge", key: s.key });
@@ -567,7 +583,7 @@ export class FlowEditorModal extends Modal {
 
 	/** wide: ≥900（属性栏常驻）｜narrow: 560–899（属性栏覆盖层，默认收起）｜tiny: <560（上下堆叠）。 */
 	private layoutMode(): "wide" | "narrow" | "tiny" {
-		const w = window.innerWidth;
+		const w = (this.runtime?.win ?? window).innerWidth;
 		if (w >= 900) return "wide";
 		if (w >= 560) return "narrow";
 		return "tiny";
@@ -584,7 +600,7 @@ export class FlowEditorModal extends Modal {
 			// 同一断点内窗口变窄/变宽时，属性栏的覆盖区域也变了。状态和用户缩放保留，
 			// 但重新把当前选中对象挪进新的可用边界，否则面板会直接盖住它。
 			if (this.inspectorEl.hasClass("is-open")) {
-				window.setTimeout(() => this.fitSelectionAroundInspector(true, true), 0);
+				this.runtime?.defer(() => this.fitSelectionAroundInspector(true, true));
 			}
 			return;
 		}
@@ -593,7 +609,7 @@ export class FlowEditorModal extends Modal {
 		this.inspectorToggle?.toggleClass("is-hidden", mode === "wide");
 		this.inspectorToggle?.setAttribute("aria-expanded", "false");
 		// 断点切换后画布尺寸真正变了，才重新“适配”。tiny 下不让适配把图缩到看不清：保底 62%。
-		window.setTimeout(() => this.canvas?.zoomFit(4, mode === "tiny" ? 0.55 : 0.2), 0);
+		this.runtime?.defer(() => this.canvas?.zoomFit(4, mode === "tiny" ? 0.55 : 0.2));
 	}
 
 	private toggleInspector(): void {
@@ -601,7 +617,7 @@ export class FlowEditorModal extends Modal {
 		const open = !this.inspectorEl.hasClass("is-open");
 		this.inspectorEl.toggleClass("is-open", open);
 		this.inspectorToggle?.setAttribute("aria-expanded", String(open));
-		window.setTimeout(() => this.fitSelectionAroundInspector(open), 0);
+		this.runtime?.defer(() => this.fitSelectionAroundInspector(open));
 	}
 
 	/**
@@ -652,7 +668,7 @@ export class FlowEditorModal extends Modal {
 		// 抽屉占据画布高度：只在图放不下时缩小并修正平移，不重置用户手动设置的缩放。
 		const mode = this.layoutMode();
 		const minZoom = mode === "tiny" ? 0.55 : 0.2;
-		window.setTimeout(() => {
+		this.runtime?.defer(() => {
 			if (!this.canvas) return;
 			if (open) {
 				// 记住打开前的比例，关抽屉时若用户没手动改过就还原，避免图被永久缩小。
@@ -672,12 +688,12 @@ export class FlowEditorModal extends Modal {
 					this.canvas.setZoomLevel(restore);
 				}
 			}
-		}, 0);
+		});
 	}
 
-	private applySize(): void {
-		const vw = window.innerWidth;
-		const vh = window.innerHeight;
+	private applySize(win: Window): void {
+		const vw = win.innerWidth;
+		const vh = win.innerHeight;
 		const ratio = this.opts.sizeRatio;
 		const ratioW = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? ratio.width : null;
 		const ratioH = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? ratio.height : null;
@@ -689,27 +705,8 @@ export class FlowEditorModal extends Modal {
 	}
 
 	/** Bottom-right grip: drag to resize, remembered as a viewport ratio. */
-	private installResizer(): void {
+	private installResizer(runtime: EditorRuntime): void {
 		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } });
-		handle.addEventListener("pointerdown", (evt) => {
-			evt.preventDefault();
-			evt.stopPropagation();
-			const rect = this.modalEl.getBoundingClientRect();
-			const onMove = (e: PointerEvent): void => {
-				const w = Math.min(Math.max(620, rect.width + e.clientX - evt.clientX), window.innerWidth - 48);
-				const h = Math.min(Math.max(420, rect.height + e.clientY - evt.clientY), window.innerHeight - 48);
-				this.modalEl.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
-			};
-			const onUp = (): void => {
-				window.removeEventListener("pointermove", onMove);
-				window.removeEventListener("pointerup", onUp);
-				document.body.removeClass("pg-resizing");
-				const next = this.modalEl.getBoundingClientRect();
-				this.opts.onResize?.(next.width / window.innerWidth, next.height / window.innerHeight);
-			};
-			document.body.addClass("pg-resizing");
-			window.addEventListener("pointermove", onMove);
-			window.addEventListener("pointerup", onUp);
-		});
+		bindModalResizer(this.modalEl, handle, runtime, (width, height) => this.opts.onResize?.(width, height));
 	}
 }

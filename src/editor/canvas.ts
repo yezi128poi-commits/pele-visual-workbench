@@ -67,6 +67,8 @@ type Gesture =
 
 class PeleCanvasImpl {
   declare private readonly container: HTMLElement;
+  private readonly doc: Document;
+  private readonly win: Window;
   declare private readonly host: CanvasHost;
   declare private readonly pele: Pele;
   declare private readonly stage: HTMLDivElement;
@@ -91,9 +93,14 @@ class PeleCanvasImpl {
   declare private readonly onPointerCancel: () => void;
   declare private readonly onContextMenu: (event: MouseEvent) => void;
   declare private readonly onDoubleClick: (event: MouseEvent) => void;
+  private capturedPointerId: number | null = null;
+  private edgeMenuTimer: number | null = null;
+  private fitTimer: number | null = null;
 
   constructor(container: HTMLElement, host2: CanvasHost, pele: Pele) {
     this.container = container;
+    this.doc = container.ownerDocument;
+    this.win = this.doc.defaultView ?? window;
     this.host = host2;
     this.pele = pele;
     this.svg = null;
@@ -118,7 +125,6 @@ class PeleCanvasImpl {
     };
     /* -------------------------------- gestures ------------------------------- */
     this.onPointerDown = (event) => {
-      var _a, _b;
       if (event.button !== 0) return;
       this.closeEdgeMenu();
       const hit = this.hitAt(event.clientX, event.clientY, event.target);
@@ -135,7 +141,10 @@ class PeleCanvasImpl {
         this.gesture = { kind: "pan", x: event.clientX, y: event.clientY, tx: this.panX, ty: this.panY, moved: false };
         this.pendingClick = hit;
       }
-      if (this.gesture) (_b = (_a = this.stage).setPointerCapture) == null ? void 0 : _b.call(_a, event.pointerId);
+      if (this.gesture && this.stage.setPointerCapture) {
+        this.stage.setPointerCapture(event.pointerId);
+        this.capturedPointerId = event.pointerId;
+      }
       event.preventDefault();
     };
     this.pendingClick = null;
@@ -189,10 +198,10 @@ class PeleCanvasImpl {
       }
     };
     this.onPointerUp = (event) => {
-      var _a, _b, _c, _d, _e;
+      var _c, _d, _e;
       const g = this.gesture;
       this.gesture = null;
-      (_b = (_a = this.stage).releasePointerCapture) == null ? void 0 : _b.call(_a, event.pointerId);
+      this.releaseCapture();
       const click = this.pendingClick;
       this.pendingClick = null;
       if (!g) return;
@@ -229,6 +238,7 @@ class PeleCanvasImpl {
     this.onPointerCancel = () => {
       var _a, _b;
       this.gesture = null;
+      this.releaseCapture();
       this.pendingClick = null;
       this.rubber.addClass("is-hidden");
       this.marquee.addClass("is-hidden");
@@ -246,11 +256,11 @@ class PeleCanvasImpl {
     };
     this.container.addClass("pg-canvas");
     this.stage = this.container.createDiv({ cls: "pg-stage" });
-    this.overlay = document.createElementNS(NS2, "svg");
+    this.overlay = this.doc.createElementNS(NS2, "svg");
     this.overlay.addClass("pg-overlay", "is-hidden");
-    this.rubber = document.createElementNS(NS2, "path");
+    this.rubber = this.doc.createElementNS(NS2, "path");
     this.rubber.addClass("pg-rubber", "is-hidden");
-    this.marquee = document.createElementNS(NS2, "rect");
+    this.marquee = this.doc.createElementNS(NS2, "rect");
     this.marquee.addClass("pg-marquee", "is-hidden");
     this.overlay.append(this.marquee, this.rubber);
     this.stage.appendChild(this.overlay);
@@ -267,10 +277,25 @@ class PeleCanvasImpl {
     return this.svg;
   }
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
+    this.stage.removeEventListener("pointerdown", this.onPointerDown);
+    this.stage.removeEventListener("pointermove", this.onPointerMove);
+    this.stage.removeEventListener("pointerup", this.onPointerUp);
+    this.stage.removeEventListener("pointercancel", this.onPointerCancel);
+    this.stage.removeEventListener("contextmenu", this.onContextMenu);
+    this.stage.removeEventListener("dblclick", this.onDoubleClick);
+    this.onPointerCancel();
     this.closeEdgeMenu();
+    if (this.fitTimer !== null) this.win.clearTimeout(this.fitTimer);
+    this.fitTimer = null;
     this.container.removeEventListener("wheel", this.onWheel);
     this.container.empty();
+  }
+  private releaseCapture(): void {
+    const id = this.capturedPointerId;
+    this.capturedPointerId = null;
+    if (id !== null && this.stage.hasPointerCapture?.(id)) this.stage.releasePointerCapture(id);
   }
   /**
    * Render `source`. Returns false when Pele rejects it; the previous picture
@@ -293,7 +318,7 @@ class PeleCanvasImpl {
     }
     this.stage.removeClass("pg-stale");
     (_a = this.stage.querySelector("svg.pele")) == null ? void 0 : _a.remove();
-    this.stage.insertAdjacentElement("afterbegin", document.importNode(next, true));
+    this.stage.insertAdjacentElement("afterbegin", this.doc.importNode(next, true));
     this.svg = this.stage.querySelector("svg.pele");
     if (!this.svg) return false;
     this.svg.addClass("pg-svg");
@@ -305,15 +330,19 @@ class PeleCanvasImpl {
     this.overlay.setAttribute("width", `${box.width || 1}`);
     this.overlay.setAttribute("height", `${box.height || 1}`);
     this.overlay.removeClass("is-hidden");
-    if (!this.fitted) this.fitWhenSized();
+    if (!this.fitted && this.fitTimer === null) this.fitWhenSized();
     this.applyTransform();
     return true;
   }
   /** First paint: fit large diagrams, never blow small ones up. Waits for the modal to have a size. */
   private fitWhenSized(tries = 0) {
+    if (this.disposed) return;
     const rect = this.container.getBoundingClientRect();
     if ((rect.width < 50 || rect.height < 50) && tries < 30) {
-      window.setTimeout(() => this.fitWhenSized(tries + 1), 50);
+      this.fitTimer = this.win.setTimeout(() => {
+        this.fitTimer = null;
+        this.fitWhenSized(tries + 1);
+      }, 50);
       return;
     }
     this.fitted = true;
@@ -480,7 +509,7 @@ class PeleCanvasImpl {
   /** The single hit test: edge → node → edge geometry fallback → subgraph → blank. */
   private hitAt(clientX: number, clientY: number, target: EventTarget | null): Hit {
     var _a, _b, _c, _d, _e, _f, _g;
-    const el = (_a = target instanceof Element ? target : null) != null ? _a : document.elementFromPoint(clientX, clientY);
+    const el = (_a = target instanceof Element ? target : null) != null ? _a : this.doc.elementFromPoint(clientX, clientY);
     const edgeGroup = (_b = el == null ? void 0 : el.closest) == null ? void 0 : _b.call(el, "g.pele-edge[data-id]");
     if (edgeGroup) {
       const key = this.edgeIds.get((_c = edgeGroup.getAttribute("data-id")) != null ? _c : "");
@@ -528,7 +557,7 @@ class PeleCanvasImpl {
     for (const group of Array.from(this.svg.querySelectorAll("g.pele-edge"))) {
       const d = (_a = group.querySelector("path")) == null ? void 0 : _a.getAttribute("d");
       if (!d) continue;
-      const hit = document.createElementNS(NS2, "path");
+      const hit = this.doc.createElementNS(NS2, "path");
       hit.setAttribute("d", d);
       hit.setAttribute("class", "pg-edge-hit");
       group.appendChild(hit);
@@ -558,7 +587,7 @@ class PeleCanvasImpl {
   private openEdgeMenu(from: string, to: string, x: number, y: number) {
     var _a;
     this.closeEdgeMenu();
-    const menu = ((_a = this.container.closest(".modal")) != null ? _a : document.body).createDiv({ cls: "pg-edge-menu" });
+    const menu = ((_a = this.container.closest(".modal")) != null ? _a : this.doc.body).createDiv({ cls: "pg-edge-menu" });
     menu.createDiv({ cls: "pg-edge-menu-head", text: t("\u5FEB\u901F\u9884\u8BBE") });
     for (const item of EDGE_CHOICES) {
       const button = menu.createEl("button", { cls: "pg-edge-choice" });
@@ -576,7 +605,10 @@ class PeleCanvasImpl {
     const close = (event: PointerEvent) => {
       if (!menu.contains(event.target as Node | null)) this.closeEdgeMenu();
     };
-    window.setTimeout(() => document.addEventListener("pointerdown", close, true), 0);
+    this.edgeMenuTimer = this.win.setTimeout(() => {
+      this.edgeMenuTimer = null;
+      if (!this.disposed && this.edgeMenu === menu) this.doc.addEventListener("pointerdown", close, true);
+    }, 0);
     this.edgeMenuClose = close;
   }
   /** True while the quick-preset menu is mounted (Esc decides the layer before closing it). */
@@ -587,7 +619,9 @@ class PeleCanvasImpl {
   closeEdgeMenu() {
     var _a;
     const open = this.edgeMenu !== null;
-    if (this.edgeMenuClose) document.removeEventListener("pointerdown", this.edgeMenuClose, true);
+    if (this.edgeMenuTimer !== null) this.win.clearTimeout(this.edgeMenuTimer);
+    this.edgeMenuTimer = null;
+    if (this.edgeMenuClose) this.doc.removeEventListener("pointerdown", this.edgeMenuClose, true);
     this.edgeMenuClose = null;
     (_a = this.edgeMenu) == null ? void 0 : _a.remove();
     this.edgeMenu = null;

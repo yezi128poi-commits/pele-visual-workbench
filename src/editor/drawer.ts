@@ -38,14 +38,18 @@ export class CodeDrawer {
 	private area: HTMLTextAreaElement;
 	private focusLine: HTMLElement;
 	private focusSource = "";
+	private readonly win: Window;
 	private typingTimer = 0;
 	private layoutTimer = 0;
+	private positionTimer = 0;
+	private releaseResize: (() => void) | null = null;
 	private resizingDrawer = false;
 	private readonly scrollIntent = new ScrollIntent();
 	private readonly onWindowResize = (): void => {
-		window.setTimeout(() => this.positionFocusLine(), 0);
-		window.clearTimeout(this.layoutTimer);
-		this.layoutTimer = window.setTimeout(() => this.settleFocusLine(), 160);
+		this.win.clearTimeout(this.positionTimer);
+		this.positionTimer = this.win.setTimeout(() => this.positionFocusLine(), 0);
+		this.win.clearTimeout(this.layoutTimer);
+		this.layoutTimer = this.win.setTimeout(() => this.settleFocusLine(), 160);
 	};
 	/** Current Pele verdict; `null` = valid. */
 	error: { line: number | null; message: string } | null = null;
@@ -55,6 +59,7 @@ export class CodeDrawer {
 		statusParent: HTMLElement,
 		private readonly ctx: EditorContext,
 	) {
+		this.win = parent.ownerDocument.defaultView ?? window;
 		this.el = parent.createDiv({ cls: "pg-code-drawer" });
 		const handle = this.el.createDiv({ cls: "pg-drawer-resize" });
 		const stored = readStoredHeight();
@@ -71,11 +76,11 @@ export class CodeDrawer {
 		this.area.addEventListener("touchstart", markUserScroll, { passive: true });
 		this.area.addEventListener("pointerdown", markUserScroll);
 		this.area.addEventListener("keydown", markUserScroll);
-		window.addEventListener("resize", this.onWindowResize);
+		this.win.addEventListener("resize", this.onWindowResize);
 		this.area.addEventListener("input", () => {
 			this.hideFocusLine();
-			window.clearTimeout(this.typingTimer);
-			this.typingTimer = window.setTimeout(() => {
+			this.win.clearTimeout(this.typingTimer);
+			this.typingTimer = this.win.setTimeout(() => {
 				this.typingTimer = 0;
 				ctx.store.loadSource(this.area.value);
 			}, 250);
@@ -83,7 +88,7 @@ export class CodeDrawer {
 		// Leaving the drawer applies whatever is pending immediately.
 		this.area.addEventListener("blur", () => {
 			if (!this.typingTimer) return;
-			window.clearTimeout(this.typingTimer);
+			this.win.clearTimeout(this.typingTimer);
 			this.typingTimer = 0;
 			if (this.area.value !== ctx.store.source) ctx.store.loadSource(this.area.value);
 		});
@@ -100,15 +105,18 @@ export class CodeDrawer {
 	}
 
 	dispose(): void {
-		window.clearTimeout(this.typingTimer);
-		window.clearTimeout(this.layoutTimer);
-		window.removeEventListener("resize", this.onWindowResize);
+		this.win.clearTimeout(this.typingTimer);
+		this.typingTimer = 0;
+		this.win.clearTimeout(this.layoutTimer);
+		this.win.clearTimeout(this.positionTimer);
+		this.win.removeEventListener("resize", this.onWindowResize);
+		this.releaseResize?.();
 	}
 
 	/** Refresh text (unless the user is typing in it), selection highlight and status. */
 	sync(focusSelection = false): void {
 		const { source, anchors } = this.ctx.store.output;
-		const typing = document.activeElement === this.area;
+		const typing = this.area.ownerDocument.activeElement === this.area;
 		if (this.open && !typing && this.area.value !== source) this.area.value = source;
 		this.validate(source);
 		if (!this.open || typing) {
@@ -309,22 +317,27 @@ export class CodeDrawer {
 
 	private startResize(event: PointerEvent, parent: HTMLElement): void {
 		event.preventDefault();
+		this.releaseResize?.();
 		this.resizingDrawer = true;
 		const rect = parent.getBoundingClientRect();
 		const onMove = (move: PointerEvent): void => {
 			const pct = Math.min(88, Math.max(18, ((rect.bottom - move.clientY) / rect.height) * 100));
 			this.el.setCssStyles({ height: `${pct}%` });
 		};
-		const onUp = (): void => {
-			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
-			window.removeEventListener("pointercancel", onUp);
+		const finish = (): void => {
+			this.releaseResize?.();
 			writeStoredHeight(Math.round(parseFloat(this.el.style.height || "46")));
-			this.resizingDrawer = false;
 			this.settleFocusLine();
 		};
-		window.addEventListener("pointermove", onMove);
-		window.addEventListener("pointerup", onUp);
-		window.addEventListener("pointercancel", onUp);
+		this.releaseResize = () => {
+			this.win.removeEventListener("pointermove", onMove);
+			this.win.removeEventListener("pointerup", finish);
+			this.win.removeEventListener("pointercancel", finish);
+			this.resizingDrawer = false;
+			this.releaseResize = null;
+		};
+		this.win.addEventListener("pointermove", onMove);
+		this.win.addEventListener("pointerup", finish);
+		this.win.addEventListener("pointercancel", finish);
 	}
 }
