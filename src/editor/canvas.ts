@@ -1,12 +1,4 @@
-// @ts-nocheck
-/**
- * Pele-native canvas.
- *
- * 0.29.0 note: the implementation below was restored from the 0.28.0 bundle
- * after an accidental overwrite of src/editor/canvas.ts. It is the same runtime
- * code that shipped in 0.28.0; type checking for this file is disabled so a
- * later refactor can re-add precise annotations safely.
- */
+/** Pele-native flowchart canvas. */
 import type { GraphDoc } from "../model";
 import { t } from "../i18n";
 import { placeFixed } from "./floating";
@@ -36,11 +28,11 @@ export interface CanvasHost {
 	onDoubleClick(hit: Hit): void;
 	onZoom?(zoom: number): void;
 }
-var NS2 = "http://www.w3.org/2000/svg";
+const NS2 = "http://www.w3.org/2000/svg";
 var MIN_ZOOM = 0.2;
 var MAX_ZOOM = 4;
 var DRAG_THRESHOLD = 6;
-var EDGE_CHOICES = [
+var EDGE_CHOICES: { label: string; choice: EdgeChoice }[] = [
   { label: t("\u7BAD\u5934"), choice: { style: "solid", arrow: true } },
   { label: t("\u5B9E\u7EBF"), choice: { style: "solid", arrow: false } },
   { label: t("\u865A\u7EBF"), choice: { style: "dashed", arrow: true } },
@@ -49,11 +41,11 @@ var EDGE_CHOICES = [
   { label: t("\u53C9\u7AEF"), choice: { style: "solid", arrow: false, head: "cross" } },
   { label: t("\u5706\u7AEF"), choice: { style: "solid", arrow: false, head: "circle" } }
 ];
-function peleEdgeIds(doc, order) {
+function peleEdgeIds(doc: GraphDoc, order: readonly number[]): Map<string, number> {
   var _a;
   const byKey = new Map(doc.edges.map((e) => [e.key, e]));
-  const seen = /* @__PURE__ */ new Map();
-  const ids = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Map<string, number>();
+  const ids = /* @__PURE__ */ new Map<string, number>();
   for (const key of order) {
     const e = byKey.get(key);
     if (!e) continue;
@@ -64,8 +56,43 @@ function peleEdgeIds(doc, order) {
   }
   return ids;
 }
+type Point = { x: number; y: number };
+type UserRect = Point & { width: number; height: number };
+type ScreenBounds = Pick<DOMRectReadOnly, "left" | "right" | "top" | "bottom">;
+
+type Gesture =
+  | ({ kind: "pan"; tx: number; ty: number; moved: boolean } & Point)
+  | ({ kind: "marquee"; additive: boolean } & Point)
+  | ({ kind: "link"; from: string; moved: boolean; target: string | null; forbidden: string | null } & Point);
+
 class PeleCanvasImpl {
-  constructor(container, host2, pele) {
+  declare private readonly container: HTMLElement;
+  declare private readonly host: CanvasHost;
+  declare private readonly pele: Pele;
+  declare private readonly stage: HTMLDivElement;
+  declare private readonly overlay: SVGSVGElement;
+  declare private readonly rubber: SVGPathElement;
+  declare private readonly marquee: SVGRectElement;
+  declare private svg: SVGSVGElement | null;
+  declare private gesture: Gesture | null;
+  declare private pendingClick: Hit | null;
+  declare private edgeIds: Map<string, number>;
+  declare private edgeMenu: HTMLDivElement | null;
+  declare private edgeMenuClose: ((event: PointerEvent) => void) | null;
+  declare private disposed: boolean;
+  declare private fitted: boolean;
+  declare private zoom: number;
+  declare private panX: number;
+  declare private panY: number;
+  declare private readonly onWheel: (event: WheelEvent) => void;
+  declare private readonly onPointerDown: (event: PointerEvent) => void;
+  declare private readonly onPointerMove: (event: PointerEvent) => void;
+  declare private readonly onPointerUp: (event: PointerEvent) => void;
+  declare private readonly onPointerCancel: () => void;
+  declare private readonly onContextMenu: (event: MouseEvent) => void;
+  declare private readonly onDoubleClick: (event: MouseEvent) => void;
+
+  constructor(container: HTMLElement, host2: CanvasHost, pele: Pele) {
     this.container = container;
     this.host = host2;
     this.pele = pele;
@@ -182,7 +209,7 @@ class PeleCanvasImpl {
         const y1 = Math.min(a.y, b.y);
         const y2 = Math.max(a.y, b.y);
         if (!this.svg || x2 - x1 < 4 || y2 - y1 < 4) return;
-        const hits = [];
+        const hits: string[] = [];
         for (const node2 of Array.from(this.svg.querySelectorAll("g.pele-node[data-id]"))) {
           const box = this.userRect(node2);
           if (!box) continue;
@@ -249,7 +276,7 @@ class PeleCanvasImpl {
    * Render `source`. Returns false when Pele rejects it; the previous picture
    * stays (dimmed) so the user keeps their bearings while typing.
    */
-  render(source, doc, edgeOrder) {
+  render(source: string, doc: GraphDoc, edgeOrder: readonly number[]): boolean {
     var _a;
     if (this.disposed) return false;
     let markup = "";
@@ -283,7 +310,7 @@ class PeleCanvasImpl {
     return true;
   }
   /** First paint: fit large diagrams, never blow small ones up. Waits for the modal to have a size. */
-  fitWhenSized(tries = 0) {
+  private fitWhenSized(tries = 0) {
     const rect = this.container.getBoundingClientRect();
     if ((rect.width < 50 || rect.height < 50) && tries < 30) {
       window.setTimeout(() => this.fitWhenSized(tries + 1), 50);
@@ -293,7 +320,7 @@ class PeleCanvasImpl {
     this.zoomFit(1);
   }
   /** Paint selection rings. Cheap; called on every selection change. */
-  showSelection(nodes, edge2, group) {
+  showSelection(nodes: readonly string[], edge2: number | null, group: string | null) {
     var _a, _b, _c;
     if (!this.svg) return;
     this.svg.querySelectorAll(".pg-selected").forEach((el) => el.removeClass("pg-selected"));
@@ -303,7 +330,7 @@ class PeleCanvasImpl {
     if (group) (_c = this.clusterEl(group)) == null ? void 0 : _c.addClass("pg-selected");
   }
   /** Bring a node into view (after creating it off-screen, for instance). */
-  reveal(id) {
+  reveal(id: string) {
     const el = this.nodeEl(id);
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -314,16 +341,16 @@ class PeleCanvasImpl {
     this.applyTransform();
   }
   /** Screen position of a node's centre (for inline label editing). */
-  nodeRect(id) {
+  nodeRect(id: string): DOMRect | null {
     var _a, _b;
     return (_b = (_a = this.nodeEl(id)) == null ? void 0 : _a.getBoundingClientRect()) != null ? _b : null;
   }
-  edgeRect(key) {
+  edgeRect(key: number): DOMRect | null {
     var _a, _b;
     return (_b = (_a = this.edgeEl(key)) == null ? void 0 : _a.getBoundingClientRect()) != null ? _b : null;
   }
   /* ------------------------------ zoom / pan ------------------------------ */
-  zoomBy(factor, cx, cy) {
+  zoomBy(factor: number, cx?: number, cy?: number) {
     const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, this.zoom * factor));
     if (next === this.zoom) return;
     const rect = this.container.getBoundingClientRect();
@@ -356,13 +383,13 @@ class PeleCanvasImpl {
   get panOffset() {
     return { x: this.panX, y: this.panY };
   }
-  setPanOffset(x, y) {
+  setPanOffset(x: number, y: number) {
     this.panX = x;
     this.panY = y;
     this.applyTransform();
   }
   /** 当前选中元素的屏幕矩形（节点/连线/子图），没有选中时返回 null。 */
-  selectionScreenRect() {
+  private selectionScreenRect(): DOMRect | null {
     if (!this.svg) return null;
     const els = Array.from(this.svg.querySelectorAll(".pg-selected, .pg-edge-selected"));
     if (!els.length) return null;
@@ -385,7 +412,7 @@ class PeleCanvasImpl {
    * 把选中元素挪进“可见区域”（排除属性覆盖层遮住的部分），只在被遮住时平移，不缩不改视图内容。
    * 返回是否发生了平移。
    */
-  bringSelectionInto(bounds, margin = 14) {
+  bringSelectionInto(bounds: ScreenBounds, margin = 14): boolean {
     const sel = this.selectionScreenRect();
     if (!sel) return false;
     const b = bounds;
@@ -406,7 +433,7 @@ class PeleCanvasImpl {
     return true;
   }
   /** 恢复到指定缩放（用于抽屉关闭后还原打开前的比例），并保持内容居中/可见。 */
-  setZoomLevel(next) {
+  setZoomLevel(next: number) {
     if (!this.svg) return;
     const rect = this.container.getBoundingClientRect();
     const box = this.svg.viewBox.baseVal;
@@ -441,7 +468,7 @@ class PeleCanvasImpl {
     else this.panY = Math.min(0, Math.max(rect.height - h, this.panY));
     this.applyTransform();
   }
-  applyTransform() {
+  private applyTransform() {
     var _a, _b;
     if (!this.svg) return;
     const css = `translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`;
@@ -451,7 +478,7 @@ class PeleCanvasImpl {
   }
   /* ------------------------------- hit test ------------------------------- */
   /** The single hit test: edge → node → edge geometry fallback → subgraph → blank. */
-  hitAt(clientX, clientY, target) {
+  private hitAt(clientX: number, clientY: number, target: EventTarget | null): Hit {
     var _a, _b, _c, _d, _e, _f, _g;
     const el = (_a = target instanceof Element ? target : null) != null ? _a : document.elementFromPoint(clientX, clientY);
     const edgeGroup = (_b = el == null ? void 0 : el.closest) == null ? void 0 : _b.call(el, "g.pele-edge[data-id]");
@@ -467,35 +494,35 @@ class PeleCanvasImpl {
     if (cluster) return { kind: "group", id: (_g = cluster.getAttribute("data-id")) != null ? _g : "" };
     return { kind: "blank" };
   }
-  edgeAtPoint(clientX, clientY) {
+  private edgeAtPoint(clientX: number, clientY: number): number | null {
     var _a, _b, _c, _d;
     const ctm = (_a = this.svg) == null ? void 0 : _a.getScreenCTM();
     if (!this.svg || !ctm) return null;
     const point = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
-    for (const path of Array.from(this.svg.querySelectorAll("g.pele-edge path.pg-edge-hit"))) {
+    for (const path of Array.from(this.svg.querySelectorAll<SVGPathElement>("g.pele-edge path.pg-edge-hit"))) {
       if (!((_b = path.isPointInStroke) == null ? void 0 : _b.call(path, point))) continue;
       const key = this.edgeIds.get((_d = (_c = path.closest("g.pele-edge")) == null ? void 0 : _c.getAttribute("data-id")) != null ? _d : "");
       if (key !== void 0) return key;
     }
     return null;
   }
-  nodeEl(id) {
+  private nodeEl(id: string): SVGGElement | null {
     var _a, _b;
-    return (_b = (_a = this.svg) == null ? void 0 : _a.querySelector(`g.pele-node[data-id="${cssEscape(id)}"]`)) != null ? _b : null;
+    return (_b = (_a = this.svg) == null ? void 0 : _a.querySelector<SVGGElement>(`g.pele-node[data-id="${cssEscape(id)}"]`)) != null ? _b : null;
   }
-  edgeEl(key) {
+  private edgeEl(key: number): SVGGElement | null {
     var _a, _b;
     for (const [id, k] of this.edgeIds) {
-      if (k === key) return (_b = (_a = this.svg) == null ? void 0 : _a.querySelector(`g.pele-edge[data-id="${cssEscape(id)}"]`)) != null ? _b : null;
+      if (k === key) return (_b = (_a = this.svg) == null ? void 0 : _a.querySelector<SVGGElement>(`g.pele-edge[data-id="${cssEscape(id)}"]`)) != null ? _b : null;
     }
     return null;
   }
-  clusterEl(id) {
+  private clusterEl(id: string): SVGGElement | null {
     var _a, _b;
-    return (_b = (_a = this.svg) == null ? void 0 : _a.querySelector(`g.pele-cluster[data-id="${cssEscape(id)}"]`)) != null ? _b : null;
+    return (_b = (_a = this.svg) == null ? void 0 : _a.querySelector<SVGGElement>(`g.pele-cluster[data-id="${cssEscape(id)}"]`)) != null ? _b : null;
   }
   /** Pele strokes are hair-thin; add an invisible fat path to every edge. */
-  addEdgeHitAreas() {
+  private addEdgeHitAreas() {
     var _a;
     if (!this.svg) return;
     for (const group of Array.from(this.svg.querySelectorAll("g.pele-edge"))) {
@@ -509,7 +536,7 @@ class PeleCanvasImpl {
   }
   /* ------------------------------- geometry ------------------------------- */
   /** Element box in SVG user units, derived from its screen rect. */
-  userRect(el) {
+  private userRect(el: Element): UserRect | null {
     var _a;
     const ctm = (_a = this.svg) == null ? void 0 : _a.getScreenCTM();
     if (!ctm) return null;
@@ -520,7 +547,7 @@ class PeleCanvasImpl {
     const b = new DOMPoint(rect.right, rect.bottom).matrixTransform(inv);
     return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) };
   }
-  toUser(clientX, clientY) {
+  private toUser(clientX: number, clientY: number): Point {
     var _a;
     const ctm = (_a = this.svg) == null ? void 0 : _a.getScreenCTM();
     if (!ctm) return { x: 0, y: 0 };
@@ -528,7 +555,7 @@ class PeleCanvasImpl {
     return { x: p.x, y: p.y };
   }
   /* ------------------------------ edge picker ------------------------------ */
-  openEdgeMenu(from, to, x, y) {
+  private openEdgeMenu(from: string, to: string, x: number, y: number) {
     var _a;
     this.closeEdgeMenu();
     const menu = ((_a = this.container.closest(".modal")) != null ? _a : document.body).createDiv({ cls: "pg-edge-menu" });
@@ -546,8 +573,8 @@ class PeleCanvasImpl {
     menu.createDiv({ cls: "pg-edge-menu-hint", text: t("\u66F4\u591A\u7EC4\u5408\u53EF\u5728\u53F3\u4FA7\u5C5E\u6027\u9762\u677F\u8C03\u6574") });
     placeFixed(menu, x, y);
     this.edgeMenu = menu;
-    const close = (event) => {
-      if (!menu.contains(event.target)) this.closeEdgeMenu();
+    const close = (event: PointerEvent) => {
+      if (!menu.contains(event.target as Node | null)) this.closeEdgeMenu();
     };
     window.setTimeout(() => document.addEventListener("pointerdown", close, true), 0);
     this.edgeMenuClose = close;
@@ -567,7 +594,7 @@ class PeleCanvasImpl {
     return open;
   }
 }
-function edgePoint(box, to) {
+function edgePoint(box: UserRect, to: Point): Point {
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   const dx = to.x - cx;
@@ -576,44 +603,9 @@ function edgePoint(box, to) {
   const scale = Math.min(Math.abs(box.width / 2 / dx || Infinity), Math.abs(box.height / 2 / dy || Infinity));
   return { x: cx + dx * scale, y: cy + dy * scale };
 }
-function cssEscape(value) {
+function cssEscape(value: string): string {
   var _a;
   return ((_a = window.CSS) == null ? void 0 : _a.escape) ? window.CSS.escape(value) : value.replace(/["\\]/g, "\\$&");
 }
 
-// src/editor/inspector.ts
-var import_obsidian6 = require("obsidian");
-
-
-/**
- * Public surface used by the flow editor. The implementation above came from
- * the 0.28.0 bundle, so its methods are intentionally untyped internally; this
- * interface is the typed contract consumers see.
- */
-export interface PeleCanvas {
-	render(source: string, doc: GraphDoc, edgeOrder: number[]): void;
-	showSelection(ids: string[], edge: number | null, group: string | null): void;
-	reveal(id: string): void;
-	nodeRect(id: string): DOMRect | null;
-	edgeRect(key: number): DOMRect | null;
-	zoomBy(factor: number, cx?: number, cy?: number): void;
-	zoomReset(): void;
-	zoomFit(maxZoom?: number, minZoom?: number): void;
-	adjustToViewport(minZoom: number): void;
-	setZoomLevel(next: number): void;
-	setPanOffset(x: number, y: number): void;
-	bringSelectionInto(
-		bounds: { left: number; top: number; right: number; bottom: number },
-		padding?: number,
-	): void;
-	dispose(): void;
-	closeEdgeMenu(): void;
-	readonly panOffset: { x: number; y: number };
-	readonly zoomLevel: number;
-	readonly svgElement: SVGSVGElement | null;
-	readonly edgeMenuOpen: boolean;
-}
-
-export const PeleCanvas = PeleCanvasImpl as unknown as {
-	new (container: HTMLElement, host: CanvasHost, pele: Pele): PeleCanvas;
-};
+export { PeleCanvasImpl as PeleCanvas };
