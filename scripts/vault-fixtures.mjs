@@ -31,12 +31,12 @@ if (!existsSync(vault)) {
 }
 if (clean) {
 	rmSync(destDir, { recursive: true, force: true });
-	console.log(`removed ${destDir}`);
+	process.stdout.write(`removed ${destDir}\n`);
 	process.exit(0);
 }
 
 mkdirSync(destDir, { recursive: true });
 const files = readdirSync(srcDir).filter((f) => f.endsWith(".md") && f !== "README.md");
 for (const f of files) copyFileSync(join(srcDir, f), join(destDir, f));
-console.log(`synced ${files.length} fixture(s) -> ${destDir}`);
+process.stdout.write(`synced ${files.length} fixture(s) -> ${destDir}\n`);
 

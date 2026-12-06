@@ -8,7 +8,7 @@ beforeEach(() => {
 		callback(0);
 		return 0;
 	});
-	document.body.innerHTML = "";
+	document.body.replaceChildren();
 });
 
 afterEach(() => {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from "vitest";
 import { render } from "pele";
+import { mountSvg } from "../src/mountSvg";
 import { parseFlowchart, serializeFlowchart } from "../src/model";
 import * as ops from "../src/flow/ops";
 
@@ -12,7 +13,7 @@ const SRC = ["flowchart TB", "    A --> B", "    linkStyle 0 stroke:#ff0000,stro
 
 function edgeGroup(source: string): SVGGElement {
 	const host = document.createElement("div");
-	host.innerHTML = render(source).svg;
+	mountSvg(host, render(source).svg);
 	return host.querySelector('g.pele-edge[data-id="L_A_B_0"]') as SVGGElement;
 }
 

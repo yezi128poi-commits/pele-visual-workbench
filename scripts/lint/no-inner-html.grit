@@ -1,0 +1,16 @@
+language js
+
+or {
+	`$node.innerHTML = $value`,
+	`$node["innerHTML"] = $value`,
+	`$node.innerHTML += $value`,
+	`$node["innerHTML"] += $value`,
+	`$node.innerHTML ||= $value`,
+	`$node["innerHTML"] ||= $value`,
+	`$node.innerHTML &&= $value`,
+	`$node["innerHTML"] &&= $value`,
+	`$node.innerHTML ??= $value`,
+	`$node["innerHTML"] ??= $value`
+} as $assignment where {
+	register_diagnostic(span = $assignment, message = "Use mountSvg or DOM methods instead of innerHTML.")
+}

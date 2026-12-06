@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from "vitest";
 import { parse, render, supports } from "pele";
+import { mountSvg } from "../src/mountSvg";
 import {
 	EXPECTED_PELE_METHODS,
 	MIN_OBSIDIAN,
@@ -29,7 +30,7 @@ const XY = ["xychart", '    title "月度产出"', "    x-axis [Jan, Feb, Mar]",
 
 function svg(source: string): HTMLElement {
 	const host = document.createElement("div");
-	host.innerHTML = render(source).svg;
+	mountSvg(host, render(source).svg);
 	return host;
 }
 

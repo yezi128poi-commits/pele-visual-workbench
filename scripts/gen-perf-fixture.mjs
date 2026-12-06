@@ -54,5 +54,5 @@ const body = [
 
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, body, "utf8");
-console.log(`wrote ${out}: ${NODE_COUNT} nodes, ${edges.length} edges, ${body.length} chars`);
+process.stdout.write(`wrote ${out}: ${NODE_COUNT} nodes, ${edges.length} edges, ${body.length} chars\n`);
 

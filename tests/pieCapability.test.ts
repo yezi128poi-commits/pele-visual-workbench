@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from "vitest";
 import { render } from "pele";
+import { mountSvg } from "../src/mountSvg";
 
 beforeAll(() => {
 	Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { value: () => null, configurable: true });
@@ -8,7 +9,7 @@ beforeAll(() => {
 
 function svg(source: string): HTMLElement {
 	const host = document.createElement("div");
-	host.innerHTML = render(source).svg;
+	mountSvg(host, render(source).svg);
 	return host;
 }
 

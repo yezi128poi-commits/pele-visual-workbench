@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from "vitest";
 import { render } from "pele";
+import { mountSvg } from "../src/mountSvg";
 import { captureSvg } from "../src/snapshot";
 
 beforeAll(() => {
@@ -22,7 +23,7 @@ const SOURCE = [
 
 function host(): HTMLElement {
 	const el = document.createElement("div");
-	el.innerHTML = render(SOURCE).svg;
+	mountSvg(el, render(SOURCE).svg);
 	document.body.appendChild(el);
 	return el;
 }
