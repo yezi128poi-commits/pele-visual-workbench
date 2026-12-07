@@ -52,6 +52,13 @@ function hasUnsupportedConfigInline(lines: readonly string[]): boolean {
 	return !supportedRest(restOf(lines[config], "config"));
 }
 
+/** Whether the block-shaped config can safely accept direct pie colour slots. */
+export function canEditPiePalette(leading: readonly string[]): boolean {
+	if (hasUnsupportedConfigInline(leading)) return false;
+	const block = themeBlock([...leading]);
+	return !block || supportedRest(restOf(leading[block.theme], "themeVariables"));
+}
+
 /** 当前 8 个色槽；未设置的槽为 undefined。只读 themeVariables 的直接子项。 */
 export function piePaletteColors(leading: readonly string[]): (string | undefined)[] {
 	const slots: (string | undefined)[] = Array.from({ length: PIE_PALETTE_SLOTS }, () => undefined);
@@ -132,6 +139,61 @@ export function choosePiePalette(leading: readonly string[], requested: string):
 	const next = applyPiePalette(current, requested);
 	const changed = next.length !== current.length || next.some((line, index) => line !== current[index]);
 	return { leading: next, changed, active: piePaletteId(next) };
+}
+
+/** Update one slot in place, or append it under the existing themeVariables block. */
+export function setPiePaletteColor(leading: readonly string[], slot: number, color: string): string[] {
+	if (!Number.isInteger(slot) || slot < 1 || slot > PIE_PALETTE_SLOTS || !/^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(color)) {
+		return [...leading];
+	}
+	if (!canEditPiePalette(leading)) return [...leading];
+	let out = [...leading];
+	if (!frontmatterRange(out)) out = ["---", "---", ...out];
+	let fm = frontmatterRange(out);
+	if (!fm) return [...leading];
+	let config = findTopKey(out, fm.start + 1, fm.end, "config");
+	if (config < 0) {
+		config = contentEnd(out, fm.start + 1, fm.end);
+		out.splice(config, 0, "config:");
+	} else if (restOf(out[config], "config") === "{}") {
+		out[config] = whitespace(out[config]) + "config:";
+	}
+	fm = frontmatterRange(out);
+	if (!fm) return [...leading];
+	let configEnd = blockEnd(out, config, fm.end, indentation(out[config]));
+	let theme = findChildKey(out, config + 1, configEnd, indentation(out[config]), "themeVariables");
+	if (theme < 0) {
+		theme = contentEnd(out, config + 1, configEnd);
+		out.splice(theme, 0, whitespace(out[config]) + "  themeVariables:");
+	} else if (restOf(out[theme], "themeVariables") === "{}") {
+		out[theme] = whitespace(out[theme]) + "themeVariables:";
+	}
+	fm = frontmatterRange(out);
+	if (!fm) return [...leading];
+	configEnd = blockEnd(out, config, fm.end, indentation(out[config]));
+	const themeEnd = blockEnd(out, theme, fm.end, indentation(out[theme]));
+	const childIndent = directChildIndent(out, theme + 1, themeEnd, indentation(out[theme]));
+	const entryIndent = childIndent >= 0 ? whitespace(out.slice(theme + 1, themeEnd).find((line) => indentation(line) === childIndent) ?? "") : whitespace(out[theme]) + "  ";
+	const key = "pie" + slot;
+	const entry = new RegExp("^(\\s*" + key + "\\s*:\\s*)(.*?)(\\s+#.*)?$");
+	for (let index = Math.min(themeEnd, configEnd) - 1; index > theme; index -= 1) {
+		if (indentation(out[index]) !== childIndent || childIndent < 0) continue;
+		const match = entry.exec(out[index]);
+		if (!match) continue;
+		const value = match[2].trimEnd();
+		const valueSpacing = match[2].slice(value.length);
+		const quote = value.startsWith("\"") && value.endsWith("\"")
+			? '"'
+			: value.startsWith("'") && value.endsWith("'")
+				? "'"
+				: "";
+		out[index] = match[1] + quote + color + quote + valueSpacing + (match[3] ?? "");
+		return out;
+	}
+	const end = blockEnd(out, theme, fm.end, indentation(out[theme]));
+	const at = contentEnd(out, theme + 1, end);
+	out.splice(at, 0, entryIndent + key + ': "' + color + '"');
+	return out;
 }
 
 /** 写入一个方案的 8 个 pieN；theme 会删除 pie1–pie8。 */

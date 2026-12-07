@@ -6,12 +6,35 @@ import {
 	PIE_PALETTE_SLOTS,
 	PIE_PALETTE_THEME,
 	applyPiePalette,
+	canEditPiePalette,
 	choosePiePalette,
 	piePaletteColors,
 	piePaletteId,
+	setPiePaletteColor,
 } from "../src/piePalette";
 
 describe("pie palette presets", () => {
+	it("updates one existing slot while preserving indentation and its trailing comment", () => {
+		const leading = ["---", "config:", "  themeVariables:", '    pie1: "#111111"  # manual color', '    pieOuterStrokeWidth: "5px"', "---"];
+		const out = setPiePaletteColor(leading, 1, "#aabbcc");
+		expect(out).toEqual(["---", "config:", "  themeVariables:", '    pie1: "#aabbcc"  # manual color', '    pieOuterStrokeWidth: "5px"', "---"]);
+		expect(canEditPiePalette(leading)).toBe(true);
+	});
+
+	it("inserts a missing slot using the existing child indentation", () => {
+		const leading = ["---", "config:", "  themeVariables:", '    pieOuterStrokeWidth: "5px"', "---"];
+		expect(setPiePaletteColor(leading, 2, "#abcdef")).toEqual([
+			"---", "config:", "  themeVariables:", '    pieOuterStrokeWidth: "5px"', '    pie2: "#abcdef"', "---",
+		]);
+	});
+
+	it("rejects invalid colors and inline config without changing source", () => {
+		const leading = ["---", 'config: {themeVariables: {pie1: "#111111"}}', "---"];
+		expect(setPiePaletteColor(leading, 1, "red")).toEqual(leading);
+		expect(setPiePaletteColor(leading, 1, "#abcdef")).toEqual(leading);
+		expect(canEditPiePalette(leading)).toBe(false);
+	});
+
 	it("has eight colors per preset", () => {
 		for (const preset of PIE_PALETTE_PRESETS) expect(preset.colors).toHaveLength(PIE_PALETTE_SLOTS);
 	});

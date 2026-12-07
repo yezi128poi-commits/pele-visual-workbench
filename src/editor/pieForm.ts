@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import { parsePie, parsePieValue, pieRenderInfo, pieSliceIndexForRow, serializePie, type PieDoc, type PieRow } from "../dataModel";
-import { PIE_PALETTE_CUSTOM, PIE_PALETTE_PRESETS, PIE_PALETTE_THEME, choosePiePalette, piePaletteId } from "../piePalette";
+import { PIE_PALETTE_CUSTOM, PIE_PALETTE_PRESETS, PIE_PALETTE_THEME, canEditPiePalette, choosePiePalette, piePaletteColors, piePaletteId, setPiePaletteColor } from "../piePalette";
 import type { EditorRuntime } from "./runtime";
 import type { StatusBar } from "./shell";
 import { SnapshotHistory } from "./snapshotHistory";
@@ -515,28 +515,94 @@ export class PieForm {
 			...PIE_PALETTE_PRESETS.map((preset) => ({ id: preset.id, name: t(preset.name) })),
 		];
 		if (current === PIE_PALETTE_CUSTOM) options.push({ id: PIE_PALETTE_CUSTOM, name: t("自定义（保留现有）") });
-		for (const option of options) select.createEl("option", { value: option.id, text: option.name });
+		for (const option of options) select.createEl("option", { attr: { value: option.id }, text: option.name });
 		select.value = current;
+		const customize = field.createEl("button", { cls: "pg-pie-palette-customize", attr: { type: "button" }, text: t("自定义颜色") });
+		const editable = canEditPiePalette(this.pie.leading ?? []);
+		customize.disabled = !editable;
+		const paletteControls = parent.createDiv({ cls: "pg-pie-palette-controls" });
+		const defaultPreset = PIE_PALETTE_PRESETS[0];
+		const initialPreset = PIE_PALETTE_PRESETS.find((preset) => preset.id === current) ?? defaultPreset;
+		const renderColorControls = (): void => {
+			paletteControls.replaceChildren();
+			const colors = piePaletteColors(this.pie.leading ?? []);
+			const preset = PIE_PALETTE_PRESETS.find((item) => item.id === select.value) ?? initialPreset;
+			for (let index = 0; index < 8; index += 1) {
+				const slot = index + 1;
+				const value = colors[index] ?? preset.colors[index];
+				const control = paletteControls.createDiv({ cls: "pg-pie-color-slot" });
+				const label = control.createEl("label", { text: `pie${slot}` });
+				const picker = control.createEl("input", { type: "color", attr: { "aria-label": t("色槽") + ` ${slot}` } });
+				const text = control.createEl("input", { cls: "pg-pie-color-hex", type: "text", attr: { "aria-label": t("色值") + ` ${slot}`, maxlength: "7", spellcheck: "false" } });
+				picker.value = /^#[\da-f]{6}$/i.test(value) ? value : "#000000";
+				text.value = value;
+				picker.disabled = !editable || select.value === PIE_PALETTE_THEME;
+				text.disabled = picker.disabled;
+				label.addEventListener("click", () => picker.click());
+				picker.addEventListener("input", () => {
+					text.value = picker.value;
+					this.updatePiePaletteSlot(slot, picker.value, false, syncCustomOption);
+				});
+				picker.addEventListener("change", () => this.updatePiePaletteSlot(slot, picker.value, true, syncCustomOption));
+				text.addEventListener("input", () => {
+					if (!/^#[\da-f]{6}$/i.test(text.value)) return;
+					picker.value = text.value;
+					this.updatePiePaletteSlot(slot, text.value, false, syncCustomOption);
+				});
+				text.addEventListener("change", () => {
+					if (/^#[\da-f]{6}$/i.test(text.value)) this.updatePiePaletteSlot(slot, text.value, true, syncCustomOption);
+					else text.value = picker.value;
+				});
+			}
+		};
 		// 下拉必须回显草稿实际状态：内联配置写不进去时不能停在未生效的方案上。
 		const syncCustomOption = (active: string): void => {
 			const custom = Array.from(select.options).find((option) => option.value === PIE_PALETTE_CUSTOM);
 			if (active === PIE_PALETTE_CUSTOM && !custom) {
-				select.createEl("option", { value: PIE_PALETTE_CUSTOM, text: t("自定义（保留现有）") });
+				select.createEl("option", { attr: { value: PIE_PALETTE_CUSTOM }, text: t("自定义（保留现有）") });
 			} else if (active !== PIE_PALETTE_CUSTOM && custom) {
 				custom.remove();
 			}
 			select.value = active;
 		};
 		select.addEventListener("change", () => {
+			if (select.value === PIE_PALETTE_CUSTOM) {
+				select.value = piePaletteId(this.pie.leading ?? []);
+				return;
+			}
 			const choice = choosePiePalette(this.pie.leading ?? [], select.value);
 			this.pie.leading = choice.leading;
 			syncCustomOption(choice.active);
+			renderColorControls();
 			if (choice.changed) this.actions.touch();
 		});
+		customize.addEventListener("click", () => {
+			const colors = piePaletteColors(this.pie.leading ?? []);
+			const preset = PIE_PALETTE_PRESETS.find((item) => item.id === select.value) ?? initialPreset;
+			let leading = [...(this.pie.leading ?? [])];
+			for (let index = 0; index < 8; index += 1) leading = setPiePaletteColor(leading, index + 1, colors[index] ?? preset.colors[index]);
+			this.pie.leading = leading;
+			syncCustomOption(PIE_PALETTE_CUSTOM);
+			renderColorControls();
+			this.actions.touch();
+		});
+		renderColorControls();
 		parent.createDiv({
 			cls: "pg-data-hint pg-pie-palette-hint",
 			text: t("8 个色槽按扇区顺序使用，第 9 个扇区回到第 1 色；只写 config.themeVariables.pie1–pie8，其他 frontmatter 保留。方案颜色固定，不随皮肤变化。"),
 		});
+	}
+
+	private updatePiePaletteSlot(slot: number, color: string, writeBack: boolean, syncCustomOption: (active: string) => void): void {
+		const leading = setPiePaletteColor(this.pie.leading ?? [], slot, color);
+		const current = this.pie.leading ?? [];
+		if (leading.length === current.length && leading.every((line, index) => line === current[index])) {
+			if (writeBack) this.actions.touch();
+			return;
+		}
+		this.pie.leading = leading;
+		syncCustomOption(PIE_PALETTE_CUSTOM);
+		this.actions.touch(writeBack);
 	}
 
 	private deleteButton(line: HTMLElement, onDelete: () => void): void {

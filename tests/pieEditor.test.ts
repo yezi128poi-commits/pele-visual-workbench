@@ -70,6 +70,56 @@ describe("Pie editor interactions", () => {
 		expect(redo(content).disabled).toBe(true);
 	});
 
+	it("copies the selected preset into editable custom color slots", () => {
+		const { modal, content } = mount();
+		const currentSource = () => (modal as unknown as { currentSource(): string }).currentSource();
+		const select = content.querySelector<HTMLSelectElement>(".pg-pie-palette-select")!;
+		select.value = "cool";
+		select.dispatchEvent(new Event("change", { bubbles: true }));
+		content.querySelector<HTMLButtonElement>(".pg-pie-palette-customize")!.click();
+		expect(select.value).toBe("custom");
+		expect(content.querySelectorAll(".pg-pie-color-slot")).toHaveLength(8);
+		expect((content.querySelector<HTMLInputElement>('.pg-pie-color-hex[aria-label="色值 1"]'))?.value).toBe("#2f6f8f");
+		expect(currentSource()).toContain('pie8: "#');
+	});
+
+	it("updates one custom slot and restores theme-following mode", () => {
+		const { modal, content } = mount();
+		const currentSource = () => (modal as unknown as { currentSource(): string }).currentSource();
+		content.querySelector<HTMLButtonElement>(".pg-pie-palette-customize")!.click();
+		const color = content.querySelector<HTMLInputElement>('.pg-pie-color-hex[aria-label="色值 2"]')!;
+		color.value = "#abcdef";
+		color.dispatchEvent(new Event("input", { bubbles: true }));
+		color.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(currentSource()).toContain('pie2: "#abcdef"');
+		const select = content.querySelector<HTMLSelectElement>(".pg-pie-palette-select")!;
+		select.value = "theme";
+		select.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(select.value).toBe("theme");
+		expect(currentSource()).not.toContain("pie1:");
+		expect(currentSource()).not.toContain("pie2:");
+	});
+
+	it("does not write color-picker input frames until change commits", async () => {
+		vi.useFakeTimers();
+		try {
+			const { content, onSave } = mount(SOURCE, true);
+			content.querySelector<HTMLButtonElement>(".pg-pie-palette-customize")!.click();
+			const picker = content.querySelector<HTMLInputElement>('.pg-pie-color-slot:nth-child(1) input[type="color"]')!;
+			picker.value = "#112233";
+			picker.dispatchEvent(new Event("input", { bubbles: true }));
+			await vi.advanceTimersByTimeAsync(320);
+			expect(onSave).not.toHaveBeenCalled();
+			picker.dispatchEvent(new Event("change", { bubbles: true }));
+			await vi.advanceTimersByTimeAsync(300);
+			await Promise.resolve();
+			expect(onSave).toHaveBeenCalledTimes(1);
+			expect(String(onSave.mock.calls[0]?.[0])).toContain('pie1: "#112233"');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("renders a DOM thumb and keeps its ratio in sync with the slider", () => {
 		const { content } = mount();
 		const wraps = content.querySelectorAll<HTMLElement>(".pg-pie-slider-wrap");
