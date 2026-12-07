@@ -1,0 +1,80 @@
+/* --------------------------- note entry points --------------------------- */
+
+.cm-embed-block.cm-lang-mermaid,
+.markdown-rendered .mermaid {
+	position: relative;
+}
+
+.pg-embed-edit,
+.mermaid .pg-edit-badge {
+	position: absolute;
+	top: 6px;
+	left: 6px;
+	z-index: 5;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	height: 26px;
+	min-width: 26px;
+	padding: 0 6px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pg-radius);
+	background: var(--background-primary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	opacity: 0;
+	cursor: pointer;
+	transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.cm-embed-block.cm-lang-mermaid:hover .pg-embed-edit,
+.mermaid:hover .pg-edit-badge,
+.pg-embed-edit:focus-visible,
+.pg-edit-badge:focus-visible {
+	opacity: 1;
+}
+
+.pg-embed-edit:hover,
+.mermaid .pg-edit-badge:hover {
+	color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+}
+
+.pg-embed-edit svg {
+	width: 15px;
+	height: 15px;
+}
+
+/* Touch screens have no hover: keep the button visible. */
+@media (hover: none) {
+	.pg-embed-edit,
+	.mermaid .pg-edit-badge {
+		opacity: 0.8;
+		height: 32px;
+		min-width: 32px;
+	}
+}
+
+.pg-block-edit {
+	display: inline-flex;
+	align-items: center;
+	height: 20px;
+	margin: 2px 0;
+	padding: 0 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pg-radius);
+	background: var(--background-primary);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.pg-block-edit:hover {
+	color: var(--text-normal);
+	border-color: var(--interactive-accent);
+}
+
+.pg-block-edit svg {
+	width: 12px;
+	height: 12px;
+}

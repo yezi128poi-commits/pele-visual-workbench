@@ -1,0 +1,109 @@
+
+/* ---------------------------- user journey ---------------------------- */
+.pg-journey .modal-content {
+	gap: 8px;
+}
+
+.pg-journey-body {
+	overflow: hidden;
+}
+
+.pg-journey-body.has-form-drawer {
+	grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+	grid-template-rows: minmax(300px, 1fr);
+}
+
+.pg-journey-body.has-form-drawer.is-form-open {
+	grid-template-rows: minmax(0, 1fr) minmax(150px, 26%);
+}
+
+.pg-journey-body > .pg-builder-preview {
+	box-sizing: border-box;
+	max-height: 100%;
+}
+
+.pg-journey-body.has-form-drawer .pg-builder-canvas {
+	min-height: 300px;
+}
+
+.pg-journey-form {
+	gap: 12px;
+}
+
+.pg-journey-accdescr {
+	min-height: 64px;
+	resize: vertical;
+}
+
+.pg-journey-toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.pg-journey-toolbar .pg-hint {
+	flex: 1 1 100%;
+	margin: 0;
+}
+
+.pg-journey-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	background: var(--background-secondary);
+}
+
+.pg-journey-section-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.pg-journey-section-head .pg-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.pg-journey-task {
+	display: grid;
+	grid-template-columns: minmax(0, 1.2fr) 64px minmax(0, 0.9fr) 28px;
+	align-items: center;
+	gap: 8px;
+}
+
+.pg-journey-task .pg-input {
+	min-width: 0;
+}
+
+.pg-journey-task .pg-icon {
+	justify-self: end;
+}
+
+.pg-journey-add-unfiled {
+	align-self: flex-start;
+}
+
+@media (max-width: 860px) {
+	.pg-journey-form {
+		overflow: auto;
+		padding-right: 6px;
+	}
+	.pg-journey-body > .pg-builder-preview {
+		min-height: 0;
+		max-height: none;
+	}
+	.pg-journey-task {
+		grid-template-columns: minmax(0, 1fr) 64px 28px;
+	}
+	.pg-journey-task .pg-journey-actors {
+		grid-column: 1 / 3;
+	}
+	.pg-journey-task .pg-icon {
+		grid-column: 3;
+		grid-row: 1 / 3;
+	}
+}

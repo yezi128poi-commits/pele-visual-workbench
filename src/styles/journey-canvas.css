@@ -1,0 +1,281 @@
+
+/* Journey 语义画布：每条分段一条泳道，卡片高度就是 1–5 评分。 */
+.pg-journey-canvas-host {
+	min-height: 0;
+}
+
+.pg-journey-canvas {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.pg-journey-help {
+	margin: 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-journey-live {
+	margin: 0;
+	min-height: 16px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-journey-scroll {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	justify-content: center;
+	justify-content: safe center;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-panel);
+}
+
+.pg-journey-board {
+	position: relative;
+	display: flex;
+	flex: 0 0 auto;
+	gap: 10px;
+	min-width: max-content;
+	min-height: 0;
+	padding: 10px;
+	box-sizing: border-box;
+}
+
+.pg-journey-trend {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	pointer-events: none;
+	overflow: visible;
+}
+
+.pg-journey-lane {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	gap: 6px;
+	min-height: 0;
+	padding: 8px;
+	box-sizing: border-box;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-surface);
+}
+
+.pg-journey-lane[data-unfiled="true"] {
+	border-style: dashed;
+}
+
+.pg-journey-lane-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 28px;
+}
+
+.pg-journey-lane-name {
+	overflow: hidden;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pg-journey-lane-count {
+	min-width: 18px;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	text-align: center;
+}
+
+.pg-journey-lane-add {
+	margin-left: auto;
+}
+
+.pg-journey-lane-plot {
+	position: relative;
+	flex: 0 0 auto;
+	height: clamp(216px, 23vh, 232px);
+	min-height: 0;
+	margin: 16px 6px 10px 0;
+	border-left: 1px solid var(--pg-border);
+	background-image: repeating-linear-gradient(
+		to bottom,
+		transparent 0,
+		transparent calc(25% - 1px),
+		var(--pg-border) calc(25% - 1px),
+		var(--pg-border) 25%
+	);
+}
+
+.pg-journey-tick {
+	position: absolute;
+	left: -22px;
+	width: 16px;
+	color: var(--text-faint);
+	font-size: 10px;
+	line-height: 1;
+	text-align: right;
+	transform: translateY(-50%);
+}
+
+.pg-journey-card {
+	position: absolute;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 110px;
+	min-height: 52px;
+	padding: 5px 8px;
+	box-sizing: border-box;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--background-primary);
+	color: var(--text-normal);
+	text-align: left;
+	transform: translateY(-50%);
+	cursor: grab;
+	box-shadow: var(--pg-shadow-card);
+}
+
+.pg-journey-card:hover {
+	border-color: var(--pg-color-info);
+}
+
+.pg-journey-card:focus-visible {
+	outline: 2px solid var(--pg-color-info);
+	outline-offset: 2px;
+}
+
+.pg-journey-card.is-dragging {
+	opacity: 0.45;
+	cursor: grabbing;
+}
+
+.pg-journey-card-score {
+	position: absolute;
+	top: 4px;
+	right: 6px;
+	color: var(--pg-color-info);
+	font-size: 10px;
+	font-weight: 700;
+}
+
+.pg-journey-card-name {
+	overflow: hidden;
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+	line-height: 1.25;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pg-journey-card-actors {
+	overflow: hidden;
+	color: var(--text-muted);
+	font-size: 10px;
+	line-height: 1.2;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pg-journey-empty {
+	position: absolute;
+	inset: 12px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px dashed var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: transparent;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+}
+
+.pg-journey-insert {
+	position: absolute;
+	z-index: 4;
+	width: 2px;
+	border-radius: 0;
+	background: var(--pg-color-info);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pg-color-info) 18%, transparent);
+	pointer-events: none;
+}
+
+.pg-journey-ghost {
+	position: fixed;
+	z-index: 9999;
+	width: 110px;
+	opacity: 0.9;
+	pointer-events: none;
+	transform: none;
+}
+
+.pg-journey-guide {
+	position: absolute;
+	z-index: 1;
+	height: 0;
+	border-top: 1px dashed color-mix(in srgb, var(--pg-color-info) 62%, transparent);
+	pointer-events: none;
+}
+
+.pg-journey-pan {
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	pointer-events: none;
+}
+
+.pg-journey-pan-btn {
+	position: absolute;
+	top: 58%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 46px;
+	padding: 0;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: color-mix(in srgb, var(--background-primary) 88%, transparent);
+	color: var(--text-muted);
+	font-size: 18px;
+	line-height: 1;
+	box-shadow: var(--pg-shadow-card);
+	cursor: pointer;
+	pointer-events: auto;
+	transform: translateY(-50%);
+}
+
+.pg-journey-pan-btn:hover {
+	border-color: var(--pg-color-info);
+	color: var(--text-normal);
+}
+
+.pg-journey-pan-btn[hidden] {
+	display: none;
+}
+
+.pg-journey-pan-left {
+	left: 8px;
+}
+
+.pg-journey-pan-right {
+	right: 8px;
+}

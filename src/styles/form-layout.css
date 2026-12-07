@@ -1,0 +1,85 @@
+
+@media (prefers-reduced-motion: reduce) {
+	.pg-quad-dot {
+		transition: none;
+	}
+}
+
+@media (max-width: 860px) {
+	/* 窄窗：画布、预览、字段抽屉依次堆叠；收起时只留画布 + 预览。
+	   预览留出接近方形的高，避免 500 宽的 Pele SVG 被压成细条；
+	   展开时抽屉至少 260px，宁可让 body 纵向滚动也不把字段挤没。 */
+	.pg-builder-body.has-form-drawer {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(240px, 1fr) minmax(180px, 38vh);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.pg-builder-body.has-form-drawer.is-form-open {
+		grid-template-rows: minmax(220px, 1fr) minmax(288px, 32vh) minmax(260px, 40vh);
+	}
+	.pg-builder-body.has-form-drawer .pg-builder-canvas {
+		grid-column: 1;
+		grid-row: 1;
+	}
+	.pg-builder-body.has-form-drawer .pg-builder-preview {
+		grid-column: 1;
+		grid-row: 2;
+	}
+	.pg-builder-body.has-form-drawer .pg-builder-form-drawer {
+		grid-column: 1;
+		grid-row: 3;
+		max-height: 44vh;
+	}
+	.pg-builder-body.has-form-drawer .pg-builder-canvas .pg-quad-plane,
+	.pg-quad-plane {
+		height: auto;
+		min-height: 160px;
+	}
+	/* Journey 画布比 Quadrant 高：窄窗优先保留画布，抽屉展开时整体纵向滚动。 */
+	.pg-journey-body.has-form-drawer {
+		grid-template-rows: minmax(360px, 1fr) minmax(150px, 20vh);
+		overflow-y: auto;
+	}
+	.pg-journey-body.has-form-drawer.is-form-open {
+		grid-template-rows: minmax(430px, 1fr) minmax(150px, 20vh) minmax(240px, 36vh);
+	}
+}
+
+@media (max-width: 860px) {
+	.pg-builder-body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.pg-builder .pg-preview {
+		min-height: 200px;
+	}
+}
+.pg-data-row input { box-sizing: border-box; width: 100%; min-width: 0; }
+.pg-builder-preview {
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+.pg-builder-preview > .pg-preview {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+.pg-builder-body.has-canvas .pg-builder-preview .pg-preview { min-height: 0; }
+/* Pele 给 SVG 同时写了 width/height 属性；窄窗里只限宽会让 500×500 的
+   象限图溢出预览高度。这里同时限高，保持 viewBox 比例并居中。 */
+.pg-builder-preview .pg-preview-body svg {
+	width: auto;
+	height: auto;
+	max-width: 100%;
+	max-height: 100%;
+}
+@media (min-width: 861px) {
+  .pg-builder-body { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; }
+}
+
+/* 饼图/甘特表单窗现在有固定高度，让表格与预览分摊剩余空间而不是溢出。 */
+.pg-data-modal .modal-content { overflow: hidden; }
+.pg-data-table { flex: 1 1 auto; min-height: 120px; max-height: none; }
+.pg-data-preview { flex: 0 1 auto; max-height: 40%; }

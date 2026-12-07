@@ -1,0 +1,135 @@
+
+.pg-builder-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 16px;
+	padding: 0 16px;
+}
+
+.pg-builder-form {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	overflow: auto;
+	padding-right: 6px;
+}
+
+.pg-builder .pg-preview {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.pg-rows {
+	gap: 8px;
+}
+
+.pg-rows-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.pg-rows-table,
+.pg-rows-body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+/* 象限直接操作画布：画布与预览并排；字段/点位表是画布下方的可收起抽屉。 */
+.pg-builder-body.has-canvas:not(.has-form-drawer) {
+	grid-template-rows: auto minmax(0, 1fr);
+}
+
+.pg-builder-body.has-canvas:not(.has-form-drawer) .pg-builder-canvas {
+	grid-column: 1 / -1;
+}
+
+.pg-builder-body.has-form-drawer {
+	grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
+}
+
+.pg-builder-body.has-form-drawer.is-form-open {
+	grid-template-rows: minmax(220px, 1fr) minmax(220px, 42%);
+}
+
+.pg-builder-body.has-form-drawer .pg-builder-canvas {
+	grid-column: 1;
+	grid-row: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.pg-builder-body.has-form-drawer .pg-builder-preview {
+	grid-column: 2;
+	grid-row: 1 / -1;
+}
+
+.pg-builder-body.has-form-drawer .pg-builder-form-drawer {
+	grid-column: 1;
+	grid-row: 2;
+	min-height: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	padding-top: 10px;
+	border-top: 1px solid var(--pg-border);
+}
+
+.pg-builder-body.has-form-drawer .pg-builder-form-drawer[hidden] {
+	display: none;
+}
+
+.pg-builder-drawer-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 0 2px 8px;
+}
+
+.pg-builder-canvas {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-panel);
+	min-width: 0;
+}
+
+.pg-builder-body.has-form-drawer .pg-builder-canvas .pg-quad {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.pg-builder-body.has-form-drawer .pg-builder-canvas .pg-quad-plane {
+	flex: 1 1 auto;
+	height: auto;
+	min-height: 180px;
+}
+
+.pg-builder-canvas-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.pg-builder-canvas-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+
+.pg-builder-canvas-actions button:disabled {
+	opacity: 0.35;
+	cursor: default;
+}

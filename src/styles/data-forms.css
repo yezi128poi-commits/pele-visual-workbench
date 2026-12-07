@@ -1,0 +1,532 @@
+
+/* ---------- 表单类编辑器（pie / gantt / timeline / kanban / quadrant） ---------- */
+/* 间距口径：标签 → 输入框 6px，字段之间 14px，行表格 8px；与画布属性面板一致。 */
+.pg-data-modal .modal-content,
+.pg-builder .modal-content {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-height: 0;
+}
+
+.pg-data-head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px;
+	align-items: flex-end;
+	margin: 0 16px;
+}
+
+.pg-data-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.pg-data-label,
+.pg-label {
+	margin: 0 0 6px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.pg-data-input {
+	min-width: 220px;
+	height: 30px;
+}
+
+.pg-data-input,
+.pg-data-cell,
+.pg-input {
+	box-sizing: border-box;
+	width: 100%;
+}
+
+.pg-gantt-format {
+	position: relative;
+	min-width: 260px;
+}
+
+.pg-gantt-format-box {
+	position: relative;
+}
+
+.pg-gantt-format-input {
+	padding-right: 30px;
+}
+
+.pg-gantt-format-toggle {
+	position: absolute;
+	top: 1px;
+	right: 2px;
+	width: 26px;
+	height: 28px;
+	padding: 0;
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	color: var(--text-muted);
+}
+
+.pg-gantt-format-toggle:hover {
+	background: var(--background-modifier-hover);
+}
+
+.pg-gantt-format-menu {
+	display: none;
+	position: absolute;
+	z-index: 60;
+	top: calc(100% + 4px);
+	left: 0;
+	right: 0;
+	padding: 4px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pg-radius);
+	box-shadow: var(--shadow-s);
+}
+
+.pg-gantt-format.is-open .pg-gantt-format-menu {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+/* Native <select> popups are OS-rendered and cannot be animated. The two
+   custom menus fade/slide in instead of appearing instantly. */
+@keyframes pg-menu-in {
+	from { opacity: 0; transform: translateY(-6px); }
+	to { opacity: 1; transform: none; }
+}
+
+.pg-gantt-format.is-open .pg-gantt-format-menu,
+.pg-edge-menu {
+	transform-origin: top center;
+	animation: pg-menu-in 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.theme-dark .pg-gantt-format-menu,
+body.theme-dark .pg-edge-menu {
+	box-shadow:
+		0 4px 16px rgb(0 0 0 / 40%),
+		0 2px 6px rgb(0 0 0 / 32%);
+}
+
+.pg-gantt-format-option {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	height: auto;
+	min-height: 28px;
+	padding: 4px 8px;
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	text-align: left;
+}
+
+.pg-gantt-format-option:hover,
+.pg-gantt-format-option.is-selected {
+	background: var(--background-modifier-hover);
+}
+
+.pg-gantt-format-value {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+	white-space: nowrap;
+}
+
+.pg-gantt-format-desc {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	text-align: right;
+	white-space: nowrap;
+}
+
+.pg-data-table {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0 16px;
+	max-height: 46vh;
+	overflow: auto;
+}
+
+.pg-data-row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)) 32px;
+	gap: 8px;
+	align-items: center;
+}
+
+.pg-data-row.has-reorder {
+	grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)) 56px 32px;
+}
+
+.pg-data-row .pg-data-cell {
+	min-width: 0;
+}
+
+.pg-data-move {
+	display: flex;
+	gap: 2px;
+	padding: 0 2px;
+}
+
+.pg-data-move .pg-mini {
+	padding: 2px 3px;
+}
+
+.pg-data-row.is-head .pg-data-col {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.pg-data-spacer {
+	max-width: 34px;
+}
+
+.pg-data-del {
+	padding: 0 6px;
+	color: var(--text-muted);
+}
+
+.pg-data-hint {
+	margin: 0 16px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+}
+
+.pg-gantt-quick {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: flex-end;
+	margin: 0 16px;
+	padding: 8px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pg-radius);
+	background: var(--background-secondary);
+}
+
+.pg-gantt-quick-title {
+	align-self: center;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	color: var(--text-muted);
+}
+
+.pg-gantt-quick-field {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.pg-gantt-quick-label {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+
+.pg-gantt-quick-input {
+	width: 84px;
+	height: 26px;
+}
+
+.pg-gantt-quick button {
+	height: 26px;
+}
+
+.pg-data-row.is-gantt {
+	grid-template-columns: minmax(120px, 1.3fr) 88px 64px minmax(110px, 1fr) minmax(100px, 0.9fr) 88px 32px;
+}
+
+.pg-data-row.is-gantt .pg-data-tag {
+	height: 30px;
+	padding: 0 6px;
+	overflow: hidden;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* 标签是集合：行内复选面板挂在任务行下方，避免下拉/浮层被表格滚动区裁切。 */
+.pg-tag-editor {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+	margin: -2px 0 2px;
+	padding: 8px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pg-radius);
+	background: var(--background-secondary);
+}
+
+.pg-tag-option {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+}
+
+.pg-tag-option input {
+	margin: 0;
+}
+
+.pg-tag-editor-done {
+	margin-left: auto;
+	height: 24px;
+	padding: 0 8px;
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-pie-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 8px;
+	margin: 0 16px;
+}
+
+.pg-pie-toolbar-hint {
+	flex: 1 1 220px;
+	min-width: 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.4;
+}
+
+.pg-pie-toolbar .pg-pie-history,
+.pg-pie-toolbar .pg-pie-sort {
+	height: 28px;
+	padding: 0 8px;
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-pie-note {
+	margin: 0 16px;
+	padding: 6px 9px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pg-radius);
+	color: var(--text-muted);
+	background: var(--background-secondary);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+}
+
+.pg-pie-note.is-warn {
+	border-color: var(--text-warning);
+	color: var(--text-warning);
+}
+
+.pg-data-row.is-pie {
+	grid-template-columns: 22px minmax(78px, 1.1fr) minmax(124px, 1.8fr) 54px 20px 32px;
+}
+
+.pg-pie-handle {
+	height: 30px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--text-faint);
+	cursor: grab;
+	letter-spacing: -1px;
+	touch-action: none;
+}
+
+.pg-pie-handle:active {
+	cursor: grabbing;
+}
+
+.pg-data-row.is-dragging {
+	opacity: 0.72;
+}
+
+.pg-data-row.is-dragging .pg-pie-handle {
+	border-radius: 4px;
+	box-shadow: 0 0 0 2px var(--pg-color-info);
+}
+
+.pg-pie-name {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.pg-pie-merge {
+	flex: 0 0 auto;
+	padding: 1px 4px;
+	border-radius: 8px;
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
+	font-size: 10px;
+	line-height: 1.4;
+}
+
+.pg-pie-value-cell {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.pg-pie-value-cell .pg-pie-number {
+	width: 66px;
+	flex: 0 0 66px;
+	min-width: 0;
+}
+
+/* 轨道、进度和 thumb 全部由 wrapper/普通 DOM 绘制；原生 range 透明覆盖在上面，
+   只负责指针映射、键盘和可访问性，避免各宿主对 ::-webkit-slider-thumb 的解析差异。 */
+.pg-pie-slider-wrap {
+	--pg-pie-thumb: 14px;
+	--pg-pie-ratio: 0;
+	position: relative;
+	flex: 1 1 38px;
+	min-width: 38px;
+	height: 20px;
+	cursor: pointer;
+}
+
+.pg-pie-slider-wrap::before,
+.pg-pie-slider-wrap::after {
+	content: "";
+	position: absolute;
+	left: calc(var(--pg-pie-thumb) / 2);
+	top: 50%;
+	height: 4px;
+	margin-top: -2px;
+	border-radius: 4px;
+	pointer-events: none;
+}
+
+.pg-pie-slider-wrap::before {
+	right: calc(var(--pg-pie-thumb) / 2);
+	background: var(--background-modifier-border);
+}
+
+.pg-pie-slider-wrap::after {
+	width: calc((100% - var(--pg-pie-thumb)) * var(--pg-pie-ratio));
+	background: var(--pg-color-info);
+}
+
+.pg-pie-slider-thumb {
+	position: absolute;
+	left: calc((100% - var(--pg-pie-thumb)) * var(--pg-pie-ratio));
+	top: 50%;
+	z-index: 1;
+	width: var(--pg-pie-thumb);
+	height: var(--pg-pie-thumb);
+	margin-top: calc(var(--pg-pie-thumb) / -2);
+	border: 2px solid var(--background-primary);
+	border-radius: 50%;
+	background: var(--pg-color-info);
+	box-shadow: 0 1px 3px rgb(0 0 0 / 22%);
+	pointer-events: none;
+}
+
+.pg-pie-value-cell .pg-pie-slider {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	display: block;
+	width: 100%;
+	height: 20px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.pg-pie-slider-wrap:has(.pg-pie-slider:focus-visible) {
+	outline: 2px solid var(--pg-color-info);
+	outline-offset: 2px;
+	border-radius: var(--pg-radius);
+}
+
+.pg-pie-share {
+	text-align: right;
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+}
+
+.pg-pie-swatch {
+	width: 14px;
+	height: 14px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 4px;
+}
+
+@media (max-width: 640px) {
+	.pg-data-row.is-pie {
+		grid-template-columns: 20px minmax(64px, 1fr) minmax(108px, 1.5fr) 46px 16px 28px;
+		gap: 6px;
+	}
+	.pg-pie-value-cell .pg-pie-number { width: 58px; flex: 0 0 58px; }
+}
+
+.pg-data-modal .pg-data-table { min-height: 156px; }
+
+@media (max-width: 860px) {
+	.pg-data-modal .pg-data-table { max-height: 34vh; }
+	.pg-data-modal .pg-preview { max-height: 38vh; min-height: 0; flex: 1 1 auto; }
+}
+
+.pg-data-modal .pg-preview-body svg {
+	width: auto;
+	height: auto;
+	max-width: 100%;
+	max-height: 100%;
+}
+
+.pg-data-row.is-warn .pg-data-cell {
+	border-color: var(--text-error);
+}
+
+.pg-data-row.is-warn .pg-input {
+	border-color: var(--text-error);
+}
+
+.pg-data-actions {
+	display: flex;
+	gap: 8px;
+	margin: 0 16px;
+}
+
+.pg-pie-palette {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 10px;
+	margin: 0 16px;
+}
+
+.pg-pie-palette .pg-data-label {
+	margin: 0;
+	white-space: nowrap;
+}
+
+.pg-pie-palette-select {
+	width: auto;
+	min-width: 180px;
+	max-width: 280px;
+}
+
+.pg-pie-palette-hint {
+	margin-top: -4px;
+}
+
+.pg-data-modal .pg-preview {
+	margin: 0 16px;
+	max-height: 34vh;
+}

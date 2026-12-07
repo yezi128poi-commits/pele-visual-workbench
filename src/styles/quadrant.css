@@ -1,0 +1,192 @@
+
+.pg-quad {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.pg-quad-help {
+	margin: 0;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+	color: var(--pg-text-muted);
+}
+
+.pg-quad-plane {
+	position: relative;
+	width: 100%;
+	height: clamp(190px, 28vh, 280px);
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-surface);
+	overflow: hidden;
+	touch-action: none;
+}
+
+.pg-quad-plot {
+	position: absolute;
+	inset: 30px 26px 28px 34px;
+	border-left: 1px solid var(--pg-border);
+	border-bottom: 1px solid var(--pg-border);
+	background-image:
+		linear-gradient(to right, color-mix(in srgb, var(--pg-border) 55%, transparent) 1px, transparent 1px),
+		linear-gradient(to bottom, color-mix(in srgb, var(--pg-border) 55%, transparent) 1px, transparent 1px);
+	background-size: 25% 25%;
+}
+
+.pg-quad-plot::before,
+.pg-quad-plot::after {
+	content: "";
+	position: absolute;
+	background: var(--pg-border);
+	pointer-events: none;
+}
+
+.pg-quad-plot::before {
+	left: 0;
+	right: 0;
+	top: 50%;
+	height: 1px;
+}
+
+.pg-quad-plot::after {
+	top: 0;
+	bottom: 0;
+	left: 50%;
+	width: 1px;
+}
+
+.pg-quad-quadrant {
+	position: absolute;
+	max-width: 46%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	color: var(--pg-text-faint);
+	pointer-events: none;
+}
+
+.pg-quad-quadrant.is-q2 { top: 5px; left: 7px; }
+.pg-quad-quadrant.is-q1 { top: 5px; right: 7px; text-align: right; }
+.pg-quad-quadrant.is-q3 { bottom: 5px; left: 7px; }
+.pg-quad-quadrant.is-q4 { bottom: 5px; right: 7px; text-align: right; }
+
+.pg-quad-axis {
+	position: absolute;
+	max-width: 42%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	color: var(--pg-text-faint);
+	pointer-events: none;
+}
+
+.pg-quad-axis.is-x-low { left: 34px; bottom: 7px; }
+.pg-quad-axis.is-x-high { right: 26px; bottom: 7px; text-align: right; }
+.pg-quad-axis.is-y-low { left: 6px; bottom: 28px; }
+.pg-quad-axis.is-y-high { left: 6px; top: 30px; }
+
+.pg-quad-points {
+	position: absolute;
+	inset: 0;
+}
+
+.pg-quad-empty {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	width: min(260px, 78%);
+	padding: 10px 12px;
+	border: 1px dashed var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: color-mix(in srgb, var(--pg-surface) 92%, transparent);
+	transform: translate(-50%, -50%);
+	text-align: center;
+}
+
+.pg-quad-empty[hidden] {
+	display: none;
+}
+
+.pg-quad-empty-text {
+	margin: 0;
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--pg-text-muted);
+}
+
+.pg-quad-point {
+	position: absolute;
+	width: 0;
+	height: 0;
+	--pg-quad-dot-size: 16px;
+}
+
+.pg-quad-dot {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: var(--pg-quad-dot-size);
+	height: var(--pg-quad-dot-size);
+	margin: 0;
+	padding: 0;
+	border-style: solid;
+	border-radius: 50%;
+	transform: translate(-50%, -50%);
+	cursor: grab;
+	touch-action: none;
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--pg-text) 12%, transparent);
+	transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.pg-quad-dot:hover {
+	transform: translate(-50%, -50%) scale(1.1);
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--pg-text) 22%, transparent), 0 2px 8px rgb(0 0 0 / 12%);
+}
+
+.pg-quad-dot.is-moving {
+	transform: translate(-50%, -50%) scale(1.06);
+	transition: none;
+	cursor: grabbing;
+}
+
+.pg-quad-dot:focus-visible {
+	outline: 2px solid var(--pg-color-info);
+	outline-offset: 2px;
+}
+
+.pg-quad-point-label {
+	position: absolute;
+	left: 0;
+	top: calc(var(--pg-quad-dot-size) / 2 + 4px);
+	transform: translateX(-50%);
+	max-width: 120px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	line-height: 1.2;
+	color: var(--pg-text-muted);
+	pointer-events: none;
+}
+
+.pg-quad-live {
+	margin: 0;
+	min-height: 1.2em;
+	font-size: 11px;
+	color: var(--pg-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pg-quad-dot {
+		transition: none;
+	}
+}

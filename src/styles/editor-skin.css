@@ -1,0 +1,238 @@
+
+/* Fixed shapes stay fixed even when the skin changes the global radius. */
+.pg-chip {
+	border-radius: 9999px !important;
+}
+
+.pg-color-preset,
+.pg-color-swatch {
+	border-radius: 50% !important;
+}
+
+.pg-zoombar,
+.pg-zoom {
+	border-radius: 6px !important;
+}
+
+/* Editor-shell sync: only Pele containers opt in; body and note content never do. */
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync] {
+	--background-primary: var(--pg-surface);
+	--background-primary-alt: var(--pg-panel);
+	--background-secondary: var(--pg-panel);
+	--background-secondary-alt: var(--pg-panel);
+	--background-modifier-form-field: var(--pg-surface);
+	--background-modifier-border: var(--pg-border);
+	--background-modifier-border-hover: var(--pg-border);
+	--background-modifier-hover: var(--pg-gray-100);
+	--interactive-normal: var(--pg-panel);
+	--interactive-hover: var(--pg-gray-100);
+	--interactive-accent: var(--pg-color-info);
+	--interactive-accent-hover: var(--pg-color-info);
+	--text-normal: var(--pg-text);
+	--text-muted: var(--pg-text-muted);
+	--text-accent: var(--pg-color-info);
+	--text-accent-hover: var(--pg-color-info);
+	background: var(--pg-surface);
+	color: var(--pg-text);
+	border-color: var(--pg-border);
+}
+
+body.theme-light :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync="paper"] {
+	--pg-surface: #fdfbf7;
+	--pg-panel: #f4eedf;
+	--pg-text: #3d3830;
+	--pg-text-muted: #8c8172;
+	--pg-border: #dbcfb5;
+	--pg-color-info: #a67c52;
+	--pg-gray-50: #fbf8f2;
+	--pg-gray-100: #f9f3e8;
+	--pg-gray-200: #f2e9d4;
+	--pg-gray-400: #e0d3b8;
+	--pg-gray-500: #d4c4a0;
+	--pg-gray-600: #c7b58d;
+	--pg-gray-900: #a69068;
+	--pg-radius: 4px;
+}
+
+body.theme-dark :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync="paper"] {
+	--pg-surface: #2d2b29;
+	--pg-panel: #383531;
+	--pg-text: #e8e3da;
+	--pg-text-muted: #888075;
+	--pg-border: #4b453d;
+	--pg-color-info: #d4a373;
+	--pg-gray-50: #34312e;
+	--pg-gray-100: #3b3835;
+	--pg-gray-200: #46433f;
+	--pg-gray-400: #5b564f;
+	--pg-gray-500: #6b655c;
+	--pg-gray-600: #7a7368;
+	--pg-gray-900: #92897a;
+	--pg-radius: 4px;
+}
+
+body.theme-light :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync="ink"] {
+	--pg-surface: #ffffff;
+	--pg-panel: #f8f8f8;
+	--pg-text: #000000;
+	--pg-text-muted: #666666;
+	--pg-border: #111111;
+	--pg-color-info: #000000;
+	--pg-gray-50: #fbfbfb;
+	--pg-gray-100: #f0f0f0;
+	--pg-gray-200: #e0e0e0;
+	--pg-gray-400: #c2c2c2;
+	--pg-gray-500: #b3b3b3;
+	--pg-gray-600: #a3a3a3;
+	--pg-gray-900: #666666;
+	--pg-radius: 0px;
+}
+
+body.theme-dark :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync="ink"] {
+	--pg-surface: #161616;
+	--pg-panel: #222222;
+	--pg-text: #ffffff;
+	--pg-text-muted: #999999;
+	--pg-border: #555555;
+	--pg-color-info: #ffffff;
+	--pg-gray-50: #1d1d1d;
+	--pg-gray-100: #333333;
+	--pg-gray-200: #4d4d4d;
+	--pg-gray-400: #777777;
+	--pg-gray-500: #888888;
+	--pg-gray-600: #999999;
+	--pg-gray-900: #cccccc;
+	--pg-radius: 0px;
+}
+
+body.theme-light :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync="slate"] {
+	--pg-surface: #3a4048;
+	--pg-panel: #454d55;
+	--pg-text: #e0e6ed;
+	--pg-text-muted: #8e98a3;
+	--pg-border: #505a65;
+	--pg-color-info: #40c4ff;
+	--pg-gray-50: #454c54;
+	--pg-gray-100: #4e5760;
+	--pg-gray-200: #5a6570;
+	--pg-gray-400: #707f8d;
+	--pg-gray-500: #798a9a;
+	--pg-gray-600: #8294a5;
+	--pg-gray-900: #9aaec2;
+	--pg-radius: 6px;
+}
+
+body.theme-dark :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync="slate"] {
+	--pg-surface: #202328;
+	--pg-panel: #2a2e35;
+	--pg-text: #cfd8e1;
+	--pg-text-muted: #7a848d;
+	--pg-border: #353c44;
+	--pg-color-info: #0091ea;
+	--pg-gray-50: #292c32;
+	--pg-gray-100: #31363d;
+	--pg-gray-200: #3d444d;
+	--pg-gray-400: #515a65;
+	--pg-gray-500: #5b646f;
+	--pg-gray-600: #646f7b;
+	--pg-gray-900: #7e8a96;
+	--pg-radius: 6px;
+}
+
+body.theme-light :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync="warm"] {
+	--pg-surface: #f4ebd9;
+	--pg-panel: #e8dcc8;
+	--pg-text: #4a4338;
+	--pg-text-muted: #8d8374;
+	--pg-border: #d2c4a8;
+	--pg-color-info: #d87040;
+	--pg-gray-50: #f0e7d4;
+	--pg-gray-100: #e8dcc8;
+	--pg-gray-200: #d8c6a5;
+	--pg-gray-400: #b8a07a;
+	--pg-gray-500: #a68a5d;
+	--pg-gray-600: #947442;
+	--pg-gray-900: #5e4b2e;
+	--pg-radius: 8px;
+}
+
+body.theme-dark :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync="warm"] {
+	--pg-surface: #36332e;
+	--pg-panel: #454038;
+	--pg-text: #e5e0d5;
+	--pg-text-muted: #8b8276;
+	--pg-border: #5a5245;
+	--pg-color-info: #e09f7d;
+	--pg-gray-50: #3e3a33;
+	--pg-gray-100: #454038;
+	--pg-gray-200: #534c42;
+	--pg-gray-400: #6e6557;
+	--pg-gray-500: #7e7364;
+	--pg-gray-600: #8b7f6f;
+	--pg-gray-900: #b2a594;
+	--pg-radius: 8px;
+}
+
+.pg-skin-preview {
+	margin: 10px 0 18px;
+	padding: 12px;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-surface);
+	color: var(--pg-text);
+}
+
+.pg-skin-preview-title {
+	margin-bottom: 8px;
+	font-size: var(--font-ui-smaller);
+	color: var(--pg-text-muted);
+}
+
+.pg-skin-preview-body {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: stretch;
+}
+
+.pg-skin-preview-controls {
+	display: flex;
+	flex: 1 1 180px;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 180px;
+}
+
+.pg-skin-preview-controls input,
+.pg-skin-preview-controls button {
+	width: 100%;
+}
+
+.pg-skin-preview-panel,
+.pg-skin-preview-chart {
+	flex: 1 1 200px;
+	padding: 10px;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-panel);
+}
+
+.pg-skin-preview-panel p {
+	margin: 4px 0 0;
+	font-size: var(--font-ui-smaller);
+	color: var(--pg-text-muted);
+}
+
+.pg-skin-preview-chart {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 108px;
+	overflow: hidden;
+}
+
+.pg-skin-preview-chart svg {
+	max-width: 100%;
+	max-height: 132px;
+	pointer-events: none;
+}

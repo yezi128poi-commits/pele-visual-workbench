@@ -1,0 +1,509 @@
+
+/* -------------------------------- toolbar -------------------------------- */
+
+.pg-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	flex: 0 0 auto;
+	flex-wrap: wrap;
+}
+
+.pg-icon.is-disabled {
+	opacity: 0.35;
+	pointer-events: none;
+}
+
+.pg-sep {
+	width: 1px;
+	height: 18px;
+	margin: 0 6px;
+	background: var(--background-modifier-border);
+}
+
+.pg-spacer {
+	flex: 1 1 auto;
+}
+
+.pg-dir {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.pg-dir-select {
+	height: 28px;
+	font-size: var(--font-ui-small);
+}
+
+.pg-save,
+.pg-cancel {
+	height: 30px;
+	padding: 0 14px;
+	margin-left: 6px;
+	border-radius: var(--pg-radius);
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.pg-cancel {
+	background: transparent;
+	color: var(--text-muted);
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: none;
+}
+
+.pg-cancel:hover {
+	color: var(--text-normal);
+	background: var(--background-modifier-hover);
+}
+
+.pg-save:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.pg-save.is-dirty::after {
+	content: " ●";
+}
+/* --------------------------------- layout -------------------------------- */
+
+.pg-main {
+	flex: 1 1 auto;
+	display: flex;
+	min-height: 0;
+}
+
+.pg-left {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	position: relative;
+}
+
+/* --------------------------------- canvas -------------------------------- */
+
+.pg-canvas-wrap {
+	flex: 1 1 auto;
+	min-height: 120px;
+	position: relative;
+	overflow: hidden;
+	background-color: var(--background-primary);
+	background-image: radial-gradient(circle at 1px 1px, var(--background-modifier-border) 1px, transparent 0);
+	background-size: 20px 20px;
+	touch-action: none;
+}
+
+.pg-canvas {
+	cursor: grab;
+}
+
+.pg-canvas:active {
+	cursor: grabbing;
+}
+
+/* The stage is a fixed origin; zoom / pan are CSS transforms on the SVG and overlay. */
+.pg-stage {
+	position: absolute;
+	inset: 0;
+}
+
+.pg-stage svg.pg-svg,
+.pg-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	max-width: none;
+	transform-origin: 0 0;
+}
+
+.pg-stage svg.pg-svg {
+	height: auto;
+}
+
+.pg-overlay {
+	pointer-events: none;
+	overflow: visible;
+}
+
+.pg-overlay.is-hidden,
+.pg-marquee.is-hidden,
+.pg-rubber.is-hidden {
+	display: none;
+}
+
+.pg-stage.pg-stale svg.pg-svg {
+	opacity: 0.4;
+	filter: grayscale(0.6);
+}
+
+.pg-stage g.pele-node {
+	cursor: pointer;
+}
+
+.pg-stage g.pele-node:hover {
+	filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.16));
+}
+
+/* SVG 子元素上的 CSS outline 在 Chromium 里不可靠，改用无模糊的四向投影，
+   视觉上等价于 2px 外描边，同时不覆盖 Pele 画出的真实填充/边框颜色。 */
+.pg-stage g.pele-node.pg-selected > :is(rect, path, polygon, circle, ellipse),
+.pg-stage g.pele-cluster.pg-selected > rect {
+	filter:
+		drop-shadow(2px 0 0 var(--pg-selection-ring))
+		drop-shadow(-2px 0 0 var(--pg-selection-ring))
+		drop-shadow(0 2px 0 var(--pg-selection-ring))
+		drop-shadow(0 -2px 0 var(--pg-selection-ring));
+}
+
+/* 连线目标态：同色外描边 + 轻微呼吸，和“选中态”的常亮描边区分。 */
+.pg-stage g.pele-node.pg-connect-target > :is(rect, path, polygon, circle, ellipse) {
+	filter:
+		drop-shadow(3px 0 0 var(--pg-connect-ring))
+		drop-shadow(-3px 0 0 var(--pg-connect-ring))
+		drop-shadow(0 3px 0 var(--pg-connect-ring))
+		drop-shadow(0 -3px 0 var(--pg-connect-ring));
+	animation: pg-target-pulse 1.05s ease-in-out infinite;
+}
+
+@keyframes pg-target-pulse {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.72; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pg-stage g.pele-node.pg-connect-target { animation: none; }
+}
+
+.pg-edge-hit {
+	fill: none;
+	stroke: transparent;
+	stroke-width: 18px;
+	pointer-events: stroke;
+	cursor: pointer;
+}
+
+.pg-stage g.pele-edge:hover path:not(.pg-edge-hit) {
+	stroke-width: 2.4px;
+}
+
+/* 选中只加光晕 / 线宽，不覆盖连线本色（颜色编辑后仍能看见实际颜色）。 */
+.pg-stage g.pele-edge.pg-edge-selected > path:not(.pg-edge-hit):not(.pele-marker) {
+	stroke-width: 3.2px;
+	filter:
+		drop-shadow(1.2px 0 0 var(--pg-selection-ring))
+		drop-shadow(-1.2px 0 0 var(--pg-selection-ring))
+		drop-shadow(0 1.2px 0 var(--pg-selection-ring))
+		drop-shadow(0 -1.2px 0 var(--pg-selection-ring));
+}
+
+/* Retina displays show a 2px four-way shadow as noticeably heavy; keep the
+   same visual weight at 1.5px (nodes) / 1px (edges). 1dppx keeps the base. */
+@media (min-resolution: 2dppx) {
+	.pg-stage g.pele-node.pg-selected > :is(rect, path, polygon, circle, ellipse),
+	.pg-stage g.pele-cluster.pg-selected > rect {
+		filter:
+			drop-shadow(1.5px 0 0 var(--pg-selection-ring))
+			drop-shadow(-1.5px 0 0 var(--pg-selection-ring))
+			drop-shadow(0 1.5px 0 var(--pg-selection-ring))
+			drop-shadow(0 -1.5px 0 var(--pg-selection-ring));
+	}
+
+	.pg-stage g.pele-edge.pg-edge-selected > path:not(.pg-edge-hit):not(.pele-marker) {
+		filter:
+			drop-shadow(1px 0 0 var(--pg-selection-ring))
+			drop-shadow(-1px 0 0 var(--pg-selection-ring))
+			drop-shadow(0 1px 0 var(--pg-selection-ring))
+			drop-shadow(0 -1px 0 var(--pg-selection-ring));
+	}
+}
+
+/* 拖到源节点自身：connect() 会拒绝 self-loop，用错误色禁止环明确反馈。 */
+.pg-stage.is-drop-forbidden,
+.pg-stage g.pele-node.pg-drop-forbidden > :is(rect, path, polygon, circle, ellipse) {
+	cursor: not-allowed;
+}
+
+.pg-stage g.pele-node.pg-drop-forbidden > :is(rect, path, polygon, circle, ellipse) {
+	filter:
+		drop-shadow(2px 0 0 var(--pg-color-error))
+		drop-shadow(-2px 0 0 var(--pg-color-error))
+		drop-shadow(0 2px 0 var(--pg-color-error))
+		drop-shadow(0 -2px 0 var(--pg-color-error));
+}
+
+@media (min-resolution: 2dppx) {
+	.pg-stage g.pele-node.pg-drop-forbidden > :is(rect, path, polygon, circle, ellipse) {
+		filter:
+			drop-shadow(1.5px 0 0 var(--pg-color-error))
+			drop-shadow(-1.5px 0 0 var(--pg-color-error))
+			drop-shadow(0 1.5px 0 var(--pg-color-error))
+			drop-shadow(0 -1.5px 0 var(--pg-color-error));
+	}
+}
+
+.pg-stage g.pele-cluster-label,
+.pg-stage g.pele-cluster > text {
+	cursor: text;
+}
+
+.pg-rubber {
+	fill: none;
+	stroke: var(--interactive-accent);
+	stroke-width: 2px;
+	stroke-dasharray: 6 4;
+}
+
+.pg-marquee {
+	fill: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+	stroke: var(--interactive-accent);
+	stroke-width: 1px;
+	stroke-dasharray: 4 3;
+}
+
+.pg-zoombar {
+	position: absolute;
+	right: 12px;
+	bottom: 12px;
+	display: flex;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pg-radius);
+	background: var(--background-primary);
+	box-shadow: var(--shadow-s);
+	z-index: 5;
+}
+
+.pg-zoom {
+	min-width: 30px;
+	height: 26px;
+	padding: 0 8px;
+	font-size: var(--font-ui-smaller);
+	background: transparent;
+	box-shadow: none;
+}
+
+.pg-zoom-value {
+	min-width: 52px;
+	font-variant-numeric: tabular-nums;
+}
+/* ------------------------------- inspector ------------------------------- */
+
+.pg-inspector {
+	flex: 0 0 272px;
+	padding: 10px 10px 24px;
+	border-left: 1px solid var(--pg-border);
+	background: var(--pg-panel);
+	overflow-y: auto;
+	scroll-behavior: smooth;
+	overscroll-behavior: contain;
+	font-size: var(--font-ui-small);
+	color: var(--pg-text);
+}
+
+/* Figma/Linear 风格的分组卡片：每块属性独立成卡，避免长面板一片灰。 */
+.pg-inspector-section {
+	margin: 0 0 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-surface);
+	box-shadow: var(--pg-shadow-card);
+}
+
+.pg-inspector-section:last-child {
+	margin-bottom: 0;
+}
+
+.pg-inspector-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.pg-inspector-head h4 {
+	margin: 0;
+	color: var(--pg-text);
+	font-size: var(--font-ui-medium);
+}
+
+.pg-inspector .pg-label,
+.pg-inspector .pg-hint,
+.pg-inspector .pg-tips {
+	color: var(--pg-text-muted);
+}
+
+.pg-inspector .pg-id {
+	color: var(--pg-text-faint);
+}
+
+/* Focus ring is intentionally visible on keyboard navigation only. */
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) :is(
+	button,
+	input,
+	select,
+	textarea
+):focus-visible {
+	outline: 2px solid var(--pg-focus-ring);
+	outline-offset: 2px;
+}
+
+.pg-modal .pg-input,
+.pg-tpl-modal .pg-input,
+.pg-data-modal .pg-input {
+	border-radius: var(--pg-radius);
+}
+
+/* ---------------------- control radius & states (0.15.1) ------------------
+   0.15.1 Phase 2a: every plugin control uses the same 6px radius; buttons get
+   explicit hover / active / disabled states. Segmented cells keep 0 because the
+   wrapper clips them, and colour chips keep their circle shape. */
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) :is(
+	button:not(.pg-seg),
+	input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+	select,
+	textarea:not(.pg-code)
+) {
+	border-radius: var(--pg-radius);
+}
+
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button:not(.pg-seg) {
+	transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, filter 120ms ease;
+}
+
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button.pg-seg:not(:disabled) {
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button.pg-seg:not(:disabled):hover {
+	background-color: var(--pg-gray-100);
+}
+
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button.pg-seg:not(:disabled):active {
+	background-color: var(--pg-gray-200);
+}
+
+/* Quiet hover affordance for text fields. Focus still wins: the selector
+   excludes :focus, and the focus-visible ring is declared separately. */
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal) :is(input, textarea, select):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.pg-code):not(:disabled):hover:not(:focus) {
+	border-color: var(--pg-gray-400);
+	transition: border-color 120ms ease;
+}
+
+/* Neutral controls: a quiet neutral tint on hover, a stronger one while pressed.
+   Coloured swatches/presets and primary accent buttons are excluded so their
+   own colour stays visible. */
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button:not(.pg-seg):not(.mod-cta):not(.is-accent):not(.pg-appearance-swatch):not(.pg-color-preset):not(.pg-preset-apply):not(.pg-swatch):not(:disabled):not(.is-disabled):hover {
+	background-color: var(--pg-gray-100);
+}
+
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button:not(.pg-seg):not(.mod-cta):not(.is-accent):not(.pg-appearance-swatch):not(.pg-color-preset):not(.pg-preset-apply):not(.pg-swatch):not(:disabled):not(.is-disabled):active {
+	background-color: var(--pg-gray-200);
+}
+
+/* While a write is in flight the primary button cannot be pressed again; a
+   small spinner replaces the need for a second click. */
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button.mod-cta.is-saving {
+	pointer-events: none;
+	position: relative;
+}
+
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button.mod-cta.is-saving::after {
+	content: "";
+	display: inline-block;
+	width: 11px;
+	height: 11px;
+	margin-left: 7px;
+	border: 2px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	vertical-align: middle;
+	animation: pg-spin 0.65s linear infinite;
+}
+
+@keyframes pg-spin {
+	to { transform: rotate(360deg); }
+}
+
+@keyframes pg-spin-slow {
+	to { transform: rotate(360deg); }
+}
+
+/* Primary buttons keep their accent fill; only brightness changes. */
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button.mod-cta:not(:disabled):hover {
+	filter: brightness(0.96);
+}
+
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button.mod-cta:not(:disabled):active {
+	filter: brightness(0.9);
+}
+
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+	filter: none;
+}
+
+/* `.is-disabled` is the custom toolbar state (the buttons stay focusable). */
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button.is-disabled {
+	cursor: not-allowed;
+}
+
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview) button.is-disabled:hover {
+	background-color: transparent;
+}
+
+/* Entry buttons and floating menus live outside the modal roots. */
+.pg-embed-edit,
+.mermaid .pg-edit-badge,
+.pg-block-edit,
+.pg-edge-choice,
+.pg-edge-menu,
+.pg-inline-edit,
+.pg-gantt-format-menu {
+	border-radius: var(--pg-radius);
+}
+
+.pg-id {
+	color: var(--text-faint);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pg-field {
+	margin: 10px 0;
+}
+
+.pg-label {
+	margin: 10px 0 4px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: 600;
+}
+
+.pg-field > .pg-label {
+	margin-top: 0;
+}
+
+.pg-input {
+	width: 100%;
+}
+
+.pg-hint {
+	margin: 6px 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.5;
+}

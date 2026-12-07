@@ -1,0 +1,307 @@
+
+
+/* Wardley 语义画布：0–100 的演化 × 可见性平面，精确字段在下方抽屉。 */
+.pg-wardley-canvas-host {
+	min-height: 0;
+}
+
+.pg-wardley-canvas {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.pg-wardley-help,
+.pg-wardley-live {
+	margin: 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-wardley-live {
+	min-height: 16px;
+}
+
+.pg-wardley-viewport {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-panel);
+}
+
+.pg-wardley-plot {
+	position: relative;
+	min-width: 560px;
+	height: clamp(320px, 48vh, 620px);
+	max-height: calc(100% - 42px);
+	margin: 14px 22px 28px 34px;
+	background-image:
+		linear-gradient(to right, var(--pg-border) 1px, transparent 1px),
+		linear-gradient(to bottom, var(--pg-border) 1px, transparent 1px);
+	background-size: 10% 10%;
+}
+
+.pg-wardley-bands,
+.pg-wardley-links,
+.pg-wardley-link-labels,
+.pg-wardley-notes,
+.pg-wardley-nodes {
+	position: absolute;
+	inset: 0;
+}
+
+.pg-wardley-bands { z-index: 0; }
+.pg-wardley-links { z-index: 1; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.pg-wardley-link-labels { z-index: 2; pointer-events: none; }
+.pg-wardley-notes { z-index: 3; pointer-events: none; }
+.pg-wardley-nodes { z-index: 4; }
+
+.pg-wardley-band {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	border-right: 1px dashed var(--pg-border);
+	background: transparent;
+}
+
+.pg-wardley-band:nth-child(odd) {
+	background: color-mix(in srgb, var(--pg-surface) 52%, transparent);
+}
+
+.pg-wardley-band-name {
+	position: absolute;
+	top: 6px;
+	left: 8px;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+}
+
+.pg-wardley-link {
+	stroke: var(--text-faint);
+	stroke-width: 1;
+}
+
+.pg-wardley-evolve {
+	stroke: var(--pg-color-info);
+	stroke-width: 1.25;
+	opacity: 0.8;
+}
+
+.pg-wardley-link-label {
+	position: absolute;
+	padding: 1px 4px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--background-primary) 88%, transparent);
+	color: var(--text-muted);
+	font-size: 10px;
+	transform: translate(-50%, -50%);
+	white-space: nowrap;
+}
+
+.pg-wardley-note {
+	position: absolute;
+	width: 12px;
+	height: 12px;
+	box-sizing: border-box;
+	border: 1px solid var(--text-faint);
+	border-radius: 0;
+	background: var(--background-primary);
+	color: transparent;
+	font-size: 0;
+	transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.pg-wardley-node {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 150px;
+	padding: 5px 8px;
+	box-sizing: border-box;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--background-primary);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.25;
+	text-align: left;
+	transform: translate(-50%, -50%);
+	cursor: grab;
+	box-shadow: var(--pg-shadow-card);
+}
+
+.pg-wardley-node:hover {
+	border-color: var(--pg-color-info);
+}
+
+.pg-wardley-node:focus-visible {
+	outline: 2px solid var(--pg-color-info);
+	outline-offset: 2px;
+}
+
+.pg-wardley-node.is-selected {
+	border-color: var(--pg-color-info);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--pg-color-info) 35%, transparent);
+}
+
+.pg-wardley-node.is-dragging {
+	opacity: 0.5;
+	cursor: grabbing;
+}
+
+.pg-wardley-node.is-anchor {
+	border-radius: 999px;
+	font-weight: 600;
+}
+
+.pg-wardley-node-dot {
+	flex: 0 0 auto;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--pg-color-info);
+}
+
+.pg-wardley-node-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pg-wardley-axis {
+	position: absolute;
+	color: var(--text-faint);
+	font-size: 10px;
+	white-space: nowrap;
+}
+
+.pg-wardley-axis-y {
+	left: -30px;
+	top: 50%;
+	transform: translateY(-50%) rotate(-90deg);
+	transform-origin: center;
+}
+
+.pg-wardley-axis-x {
+	bottom: -20px;
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+.pg-wardley-body {
+	overflow: hidden;
+}
+
+.pg-wardley-body.has-form-drawer {
+	grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+	grid-template-rows: minmax(300px, 1fr);
+}
+
+.pg-wardley-body.has-form-drawer.is-form-open {
+	grid-template-rows: minmax(0, 1fr) minmax(180px, 30%);
+}
+
+.pg-wardley-body.has-form-drawer .pg-builder-canvas {
+	min-height: 300px;
+}
+
+.pg-wardley-body > .pg-builder-preview {
+	box-sizing: border-box;
+	max-height: 100%;
+}
+
+.pg-wardley-form {
+	gap: 12px;
+}
+
+.pg-wardley-accdescr {
+	min-height: 64px;
+	resize: vertical;
+}
+
+.pg-wardley-section-title {
+	margin: 10px 0 0;
+	padding-top: 8px;
+	border-top: 1px solid var(--pg-border);
+	font-size: var(--font-ui-small);
+}
+
+.pg-wardley-stage,
+.pg-wardley-card,
+.pg-wardley-link-row,
+.pg-wardley-evolve-row,
+.pg-wardley-note-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 8px;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-surface);
+}
+
+.pg-wardley-card {
+	align-items: stretch;
+	flex-direction: column;
+}
+
+.pg-wardley-card-head,
+.pg-wardley-coords,
+.pg-wardley-options {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.pg-wardley-card-head .pg-wardley-node-name-input {
+	flex: 1 1 140px;
+}
+
+.pg-wardley-coords .pg-field,
+.pg-wardley-options .pg-field {
+	flex: 1 1 90px;
+}
+
+.pg-wardley-link-row .pg-wardley-link-from,
+.pg-wardley-link-row .pg-wardley-link-to {
+	flex: 1 1 110px;
+}
+
+.pg-wardley-link-row .pg-wardley-link-label-input {
+	flex: 1 1 120px;
+}
+
+.pg-wardley-check {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-wardley-note-row .pg-wardley-note-text {
+	flex: 1 1 160px;
+}
+
+@media (max-width: 860px) {
+	.pg-wardley-body.has-form-drawer {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(360px, 1fr) minmax(160px, 22vh);
+		overflow-y: auto;
+	}
+	.pg-wardley-body.has-form-drawer.is-form-open {
+		grid-template-rows: minmax(380px, 1fr) minmax(150px, 20vh) minmax(280px, 38vh);
+	}
+	.pg-wardley-plot {
+		min-width: 520px;
+		height: clamp(300px, 42vh, 520px);
+	}
+}

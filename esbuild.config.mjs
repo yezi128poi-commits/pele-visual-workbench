@@ -1,8 +1,32 @@
 import esbuild from "esbuild";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import process from "node:process";
 
 const prod = process.argv[2] === "production";
+
+// Keep the original cascade order, including the late layout and skin overrides.
+const styleFiles = [
+  "editor-shell.css",
+  "flowchart.css",
+  "chart-appearance.css",
+  "code-drawer.css",
+  "floating-ui.css",
+  "note-entry.css",
+  "templates-help.css",
+  "data-forms.css",
+  "builder.css",
+  "journey-canvas.css",
+  "quadrant.css",
+  "journey-form.css",
+  "form-layout.css",
+  "flowchart-layout.css",
+  "mindmap.css",
+  "source.css",
+  "toast.css",
+  "excalidraw.css",
+  "editor-skin.css",
+  "wardley.css",
+];
 
 if (prod) {
   const [pkg, manifest] = await Promise.all(
@@ -17,6 +41,10 @@ if (prod) {
   }
 }
 
+const styles = await Promise.all(
+  styleFiles.map((file) => readFile(new URL(`src/styles/${file}`, import.meta.url))),
+);
+
 await esbuild.build({
   entryPoints: ["src/main.ts"],
   bundle: true,
@@ -30,3 +58,5 @@ await esbuild.build({
   outfile: "main.js",
   logLevel: "info",
 });
+
+await writeFile(new URL("styles.css", import.meta.url), Buffer.concat(styles));

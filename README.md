@@ -2,7 +2,7 @@
 
 Obsidian 插件。画布不是自己画的图，而是 **Pele 渲染出来的原生 SVG**——所见即所得，因为编辑器和笔记用的是同一个渲染器。
 
-**当前版本 0.33.0（2026-12-06），仅桌面端**，最低 Obsidian 1.15.0。插件 id 已从 `pele-editor` 迁移为 `pele-visual-workbench`，显示名「Pele 可视化工作台」。测试：`npx vitest run` **766 例 / 71 文件**（Node >=20，实测 26.14.0）；类型检查干净。0.33.0 新增 Wardley 核心版：阶段、锚点、组件、基础连线、evolve、note 进入专属画布与默认收起字段抽屉；坐标按 `[visibility, evolution]` 写回，只改一轴保留另一轴原 token，1.0/0.01/1.04 语义与源码写法保真；改名同步 link/evolve 引用，`+'label'>` 箭头标签改值不回退；pipeline/annotations/forces 等高级语法带行号退回源码。0.32.1 修 Journey 画布的评分对齐与空档、横向滚动重置、左右平移/边缘滚动、拖动 ghost 吸附与插入线，以及弹窗拖拽缩放：卡片严格贴 5/4/3/2/1 评分线，拖动/撤销/重做保持横向 scrollLeft，画布左右各有平移按钮，弹窗可拖右下角缩放并记忆比例；默认宽窗高度下限 800px，抽屉展开时 1 档不被裁切。0.32.0 新增 User journey 语义画布与源码重排：分段从左到右、评分 5 上 1 下、趋势线；可拖动卡片改评分/跨段、键盘完整操作；字段与任务抽屉默认收起；同段排序、跨段移动、移入空分段/未分段都能正确写回，注释随任务移动，删除分段按原顺序并入前一段。0.31.0 新增 User journey 专属编辑器：按分段列出任务，可编辑标题、无障碍标题/描述、分段名、任务名、1–5 整数评分与参与者；空分段、无分段任务、无参与者、中文与多参与者都保留；未编辑保存逐字节不变，只改实际修改行，frontmatter/注释/CRLF/行序保真；0/6/2.5/负数/非数字、名称含 `:`/`#`/`;`、额外冒号、未知指令、重复 header、未闭合 accDescr、混合行尾一律带行号退回源码，不静默 clamp。0.30.2 重做 Pie 滑块视觉：原生 range 的 `::-webkit-slider-thumb` 在 Obsidian 宿主不按自定义样式渲染，改为显式 DOM 轨道 + 进度 + thumb，透明 input 只负责指针/键盘/可访问性；进度按 `(100% - 14px) × ratio` 与 thumb 圆心逐像素对齐，拖动/撤销/保存保真不变。0.30.1 按复审修 Pie 的保真与滑块：撤销复用原始行对象与附属注释；整行注释、引号内冒号、行尾注释按字符位置解析，只有整行 `%%` 才算注释；独立标题与零数据行内标题逐字节往返；滑块改为“轨道 + 进度条”wrapper，进度终点与 thumb 圆心对齐；实时模式按住滑块只改草稿，松手 `change` 才写最终值。0.30.0 完成 Pie 阶段二：每个数据行新增数值输入与滑块联动、实时占比和色块；支持拖动排序、Alt+↑/↓ 键盘排序、按数值排序，一次滑动或一次排序只记一个撤销步，拖动中 Esc 恢复原顺序。占比按合并后的扇区计算；总量超过 100 按相对量显示，全零显示「暂无可绘制占比」且源码保留零值，同名标签按 Pele 行为合并并明确提示。Pie 序列化改为行保真：未编辑保存逐字节不变，只改数值只改目标行，排序只移动数据行及紧随的注释。0.29.2 的 Quadrant 空图零点位、0.29.1 的字段抽屉、0.29.0 的点位画布、0.28.0 的 mindmap root ⇄ id、0.25.0 的设为根、0.24.0 的形状下拉、0.23.0 的多行 Markdown 标签、0.22.0 的编辑器外观同步、0.21.2 的色序列收口仍保留。UI 设计基础层见 [docs/DESIGN.md](docs/DESIGN.md)，当前架构与契约见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，历史宿主验收见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+**当前版本 0.33.0（2026-12-06），仅桌面端**，最低 Obsidian 1.15.0。插件 id 已从 `pele-editor` 迁移为 `pele-visual-workbench`，显示名「Pele 可视化工作台」。测试：`npm test` **780 例 / 73 文件**（Node >=20，实测 26.14.0）；类型检查干净。0.33.0 新增 Wardley 核心版：阶段、锚点、组件、基础连线、evolve、note 进入专属画布与默认收起字段抽屉；坐标按 `[visibility, evolution]` 写回，只改一轴保留另一轴原 token，1.0/0.01/1.04 语义与源码写法保真；改名同步 link/evolve 引用，`+'label'>` 箭头标签改值不回退；pipeline/annotations/forces 等高级语法带行号退回源码。0.32.1 修 Journey 画布的评分对齐与空档、横向滚动重置、左右平移/边缘滚动、拖动 ghost 吸附与插入线，以及弹窗拖拽缩放：卡片严格贴 5/4/3/2/1 评分线，拖动/撤销/重做保持横向 scrollLeft，画布左右各有平移按钮，弹窗可拖右下角缩放并记忆比例；默认宽窗高度下限 800px，抽屉展开时 1 档不被裁切。0.32.0 新增 User journey 语义画布与源码重排：分段从左到右、评分 5 上 1 下、趋势线；可拖动卡片改评分/跨段、键盘完整操作；字段与任务抽屉默认收起；同段排序、跨段移动、移入空分段/未分段都能正确写回，注释随任务移动，删除分段按原顺序并入前一段。0.31.0 新增 User journey 专属编辑器：按分段列出任务，可编辑标题、无障碍标题/描述、分段名、任务名、1–5 整数评分与参与者；空分段、无分段任务、无参与者、中文与多参与者都保留；未编辑保存逐字节不变，只改实际修改行，frontmatter/注释/CRLF/行序保真；0/6/2.5/负数/非数字、名称含 `:`/`#`/`;`、额外冒号、未知指令、重复 header、未闭合 accDescr、混合行尾一律带行号退回源码，不静默 clamp。0.30.2 重做 Pie 滑块视觉：原生 range 的 `::-webkit-slider-thumb` 在 Obsidian 宿主不按自定义样式渲染，改为显式 DOM 轨道 + 进度 + thumb，透明 input 只负责指针/键盘/可访问性；进度按 `(100% - 14px) × ratio` 与 thumb 圆心逐像素对齐，拖动/撤销/保存保真不变。0.30.1 按复审修 Pie 的保真与滑块：撤销复用原始行对象与附属注释；整行注释、引号内冒号、行尾注释按字符位置解析，只有整行 `%%` 才算注释；独立标题与零数据行内标题逐字节往返；滑块改为“轨道 + 进度条”wrapper，进度终点与 thumb 圆心对齐；实时模式按住滑块只改草稿，松手 `change` 才写最终值。0.30.0 完成 Pie 阶段二：每个数据行新增数值输入与滑块联动、实时占比和色块；支持拖动排序、Alt+↑/↓ 键盘排序、按数值排序，一次滑动或一次排序只记一个撤销步，拖动中 Esc 恢复原顺序。占比按合并后的扇区计算；总量超过 100 按相对量显示，全零显示「暂无可绘制占比」且源码保留零值，同名标签按 Pele 行为合并并明确提示。Pie 序列化改为行保真：未编辑保存逐字节不变，只改数值只改目标行，排序只移动数据行及紧随的注释。0.29.2 的 Quadrant 空图零点位、0.29.1 的字段抽屉、0.29.0 的点位画布、0.28.0 的 mindmap root ⇄ id、0.25.0 的设为根、0.24.0 的形状下拉、0.23.0 的多行 Markdown 标签、0.22.0 的编辑器外观同步、0.21.2 的色序列收口仍保留。UI 设计基础层见 [docs/DESIGN.md](docs/DESIGN.md)，当前架构与契约见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，历史宿主验收见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
 ## 用法
 
@@ -42,6 +42,8 @@ src/mindmapModal.ts   mindmap 大纲编辑器：树、行内改名、行尾形�
 src/editor/mindmapShortcuts.ts  mindmap 键盘判定：只认单独 Alt+ArrowUp/Down，排除 Ctrl/Meta/Shift/repeat
 src/editor/mindmapLabelShortcuts.ts  多行标签键盘语义：Enter 换行、Ctrl/Cmd+Enter 提交、Tab 切焦点、输入法组词不触发
 src/editor/            编辑器外壳：canvas / connectTarget / store / inspector / drawer / focusLineScroll / menus / shell / dirtyClose / edgePreview / color
+src/editor/runtime.ts  公共弹窗运行时，管理皮肤、关闭确认、预览防抖和资源清理
+src/dataEditors.ts     Pie / Gantt 弹窗入口，表单分别位于 src/editor/pieForm.ts 和 src/editor/ganttForm.ts
 src/flow/              流程图操作与语法辅助
 src/appearance.ts      外观层：5 套皮肤 token、零特异性 svg.pele 规则、app/editor 范围、syncEditor 与弹窗 data-skin-sync 生命周期
 src/settings.ts        设置与默认值：外观、编辑器同步开关/预览、导出倍率/背景、颜色/色序列预设、语言、导出目录
@@ -74,7 +76,8 @@ src/sourceModal.ts     统一源码面板：草稿、校验、渲染闸门、保
 src/toast.ts           保存成功 Toast：body 级 host、aria-live、自动消失、reduced-motion
 src/contract.ts        Pele/Obsidian 契约常量与 SVG 选择器
 src/main.ts            插件入口：命令、功能区、右键菜单、唯一分发点 openBlock、Pele 加载
-styles.css             视觉层：UI token（--pg-*）、选中环、属性面板卡片；皮肤仍走 --pele-*
+src/styles/            按功能分段的样式源文件
+styles.css             构建按显式顺序合并生成的 Obsidian 样式文件
 ```
 
 对外依赖的公共契约集中在 `src/contract.ts`：
@@ -140,8 +143,9 @@ npm ci --legacy-peer-deps
 npx tsc --noEmit -skipLibCheck   # 类型
 npm run check:cycles             # 模块循环依赖
 npm run lint                     # Biome 静态检查
-npx vitest run                   # 766 例 / 71 文件
-npm run build                    # tsc + esbuild → main.js
+npm test                         # 780 例 / 73 文件
+npm run dev                      # 开发构建 → main.js 和 styles.css
+npm run build                    # tsc + 生产构建 → main.js 和 styles.css
 ```
 
 产物 `main.js` / `manifest.json` / `styles.css` 复制到测试库 `E:\test\.obsidian\plugins\pele-visual-workbench\` 后 reload。**不要覆盖用户工作库** `D:\NoteALL\笔记`；宿主契约探针见 `scripts/obsidian-pele-probe.js` 与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#本地验证)。

@@ -1,0 +1,275 @@
+/* Pele structure editor. Sections: modal · toolbar · layout · canvas · inspector ·
+   status & drawer · floating UI · note entry points · templates · help · data · builder */
+
+/* --------------------------------- modal --------------------------------- */
+
+.pg-modal {
+	max-width: 98vw;
+	max-height: 96vh;
+	padding: 0;
+	overflow: hidden;
+}
+
+.pg-modal .modal-title {
+	padding: 12px 16px 0;
+}
+
+.pg-modal .modal-content {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	padding: 0;
+	overflow: hidden;
+}
+
+.pg-resizer {
+	position: absolute;
+	right: 2px;
+	bottom: 2px;
+	width: 16px;
+	height: 16px;
+	cursor: nwse-resize;
+	border-right: 2px solid var(--background-modifier-border);
+	border-bottom: 2px solid var(--background-modifier-border);
+	border-bottom-right-radius: 4px;
+	z-index: 40;
+}
+
+.pg-resizer:hover {
+	border-color: var(--interactive-accent);
+}
+
+body.pg-resizing {
+	cursor: nwse-resize;
+	user-select: none;
+}
+
+/* --------------------------- design tokens (UI) --------------------------
+   Obsidian only loads the plugin's styles.css, so the UI token layer lives here
+   rather than in a separate file that would need an extra build/copy step.
+   These tokens cover editor chrome only; the five diagram skins keep their own
+   --pele-* palette. Names are --pg-* to avoid colliding with themes. */
+
+:root {
+	/* semantic accents: base for rings / fills, -text for readable text */
+	--pg-color-info: #3b82f6;
+	--pg-focus-ring: #2196f3;
+	--pg-color-info-text: #1d4ed8;
+	--pg-color-success: #10b981;
+	--pg-color-success-text: #047857;
+	--pg-color-warning: #f59e0b;
+	--pg-color-warning-text: #b45309;
+	--pg-color-error: #ef4444;
+	--pg-color-error-text: #b91c1c;
+
+	/* neutral scale: light */
+	--pg-gray-50: #fafafa;
+	--pg-gray-100: #f5f5f5;
+	--pg-gray-200: #e5e5e5;
+	--pg-gray-400: #a3a3a3;
+	--pg-gray-500: #737373;
+	--pg-gray-600: #525252;
+	--pg-gray-900: #171717;
+	--pg-surface: #ffffff;
+	--pg-panel: #fafafa;
+	--pg-text: #171717;
+	--pg-text-muted: #525252;
+	--pg-text-faint: #737373;
+	--pg-border: #e5e5e5;
+	--pg-selection-ring: #3b82f6;
+	--pg-connect-ring: #3b82f6;
+	--pg-radius: 6px;
+	--pg-shadow-card: 0 1px 2px rgb(0 0 0 / 5%);
+	--pg-shadow-overlay: -4px 0 24px rgb(0 0 0 / 12%);
+	--pg-shadow-toast: 0 10px 30px rgb(0 0 0 / 14%);
+}
+
+body.theme-dark {
+	--pg-color-info: #60a5fa;
+	--pg-focus-ring: #64b5f6;
+	--pg-color-info-text: #93c5fd;
+	--pg-color-success: #34d399;
+	--pg-color-success-text: #6ee7b7;
+	--pg-color-warning: #fbbf24;
+	--pg-color-warning-text: #fcd34d;
+	--pg-color-error: #f87171;
+	--pg-color-error-text: #fca5a5;
+
+	--pg-gray-50: #18181b;
+	--pg-gray-100: #27272a;
+	--pg-gray-200: #3f3f46;
+	--pg-gray-400: #71717a;
+	--pg-gray-500: #a1a1aa;
+	--pg-gray-600: #aaaaaa;
+	--pg-gray-900: #fafafa;
+	--pg-surface: #1f1f23;
+	--pg-panel: #18181b;
+	--pg-text: #fafafa;
+	--pg-text-muted: #aaaaaa;
+	--pg-text-faint: #aaaaaa;
+	--pg-border: #3f3f46;
+	--pg-selection-ring: #60a5fa;
+	--pg-connect-ring: #60a5fa;
+	--pg-shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
+	--pg-shadow-overlay: -4px 0 24px rgb(0 0 0 / 50%);
+	--pg-shadow-toast: 0 10px 30px rgb(0 0 0 / 55%);
+}
+
+/* --------------------------- shared shell --------------------------------- */
+/* 流程图 / 表单 / 通用表单共用：标题标签、状态条、预览框、底部操作区。 */
+
+.pg-modal .modal-title {
+	display: flex;
+	align-items: center;
+}
+
+.pg-chip {
+	margin-left: 8px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+	letter-spacing: 0;
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
+}
+
+.pg-status {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 16px 8px;
+	padding: 4px 10px;
+	border-radius: var(--pg-radius);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.4;
+}
+
+.pg-status.is-ok {
+	color: var(--pg-color-success-text);
+	background: color-mix(in srgb, var(--pg-color-success) 12%, transparent);
+}
+
+.pg-status.is-warn {
+	color: var(--pg-color-warning-text);
+	background: color-mix(in srgb, var(--pg-color-warning) 12%, transparent);
+}
+
+.pg-status.is-error {
+	color: var(--pg-color-error-text);
+	background: color-mix(in srgb, var(--pg-color-error) 12%, transparent);
+}
+
+.pg-status-icon {
+	display: inline-flex;
+	align-items: center;
+}
+
+.pg-status-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+
+/* 结构编辑器的“部分支持”提示：解释风险并提供源码出口。 */
+.pg-safety-banner {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin: 0 16px 8px;
+	padding: 8px 10px;
+	border-left: 3px solid var(--pg-color-warning);
+	border-radius: var(--pg-radius);
+	background: color-mix(in srgb, var(--pg-color-warning) 12%, transparent);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+}
+
+.pg-safety-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.pg-safety-text strong {
+	color: var(--pg-color-warning-text);
+}
+
+.pg-safety-reason,
+.pg-safety-sample {
+	margin: 4px 0 0;
+	color: var(--text-muted);
+}
+
+.pg-safety-sample {
+	font-family: var(--font-monospace);
+	overflow-wrap: anywhere;
+}
+
+.pg-safety-action {
+	flex: 0 0 auto;
+	align-self: center;
+}
+
+.pg-preview {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pg-radius);
+	overflow: hidden;
+	background: var(--background-primary);
+}
+
+.pg-preview-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.pg-preview-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+	padding: 10px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.pg-preview-body svg {
+	max-width: 100%;
+	height: auto;
+}
+
+.pg-preview-error {
+	margin: 0;
+	color: var(--text-error);
+	font-size: var(--font-ui-smaller);
+	white-space: pre-wrap;
+}
+
+.pg-footer {
+	flex: 0 0 auto;
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 10px 16px;
+	border-top: 1px solid var(--background-modifier-border);
+	background: var(--background-primary);
+}
+
+.pg-footer button {
+	height: 30px;
+	padding: 0 14px;
+}
+
+.pg-lead {
+	margin: 0 16px 8px;
+}

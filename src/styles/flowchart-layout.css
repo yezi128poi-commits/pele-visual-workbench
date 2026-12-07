@@ -1,0 +1,72 @@
+
+/* ------------------- 窄窗布局（按模式分组，一处定义） -------------------
+   断点由 src/editor/modal.ts 的 layoutMode() 计算并加类：
+   ≥900 常驻属性栏（上面 .pg-inspector 基础样式）；560–899 右侧覆盖层；
+   <560 底部覆盖层。覆盖层一律瞬时显隐——窗口被遮挡时 Chromium 会冻结
+   transform 过渡，动画会停在半开位置（0.11.8 结论）。 */
+.pg-modal .pg-main { position: relative; }
+
+/* 窄窗（560–899）：属性栏从右侧浮出，默认收起，画布保持整宽 */
+.pg-modal.is-narrow .pg-inspector {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	flex: 0 0 auto;
+	width: min(300px, 78%);
+	max-width: 78%;
+	transform: translateX(102%);
+	visibility: hidden;
+	pointer-events: none;
+	transition: none;
+	z-index: 20;
+	box-shadow: var(--pg-shadow-overlay);
+}
+.pg-modal.is-narrow .pg-inspector.is-open {
+	transform: none;
+	visibility: visible;
+	pointer-events: auto;
+}
+.pg-modal.is-narrow .pg-toolbar { flex-wrap: wrap; gap: 2px; }
+.pg-modal.is-narrow .pg-toolbar .pg-icon { width: 28px; min-width: 28px; height: 28px; padding: 0; }
+.pg-modal.is-narrow .pg-footer button { height: 28px; padding: 0 12px; }
+.pg-modal.is-narrow .pg-dir-label { display: none; }
+.pg-modal.is-narrow .pg-dir-select { max-width: 112px; }
+.pg-modal.is-narrow .pg-zoombar { right: 10px; bottom: 10px; max-width: calc(100% - 20px); }
+.pg-modal.is-narrow .pg-zoombar .pg-zoom { padding: 0 6px; min-width: 26px; }
+.pg-modal.is-narrow .pg-status-host,
+.pg-modal.is-narrow .pg-code-drawer { width: 100%; }
+
+/* 极窄（<560）：属性栏改为底部浮层，画布保持整高 */
+.pg-modal.is-tiny .pg-main { flex-direction: column; }
+.pg-modal.is-tiny .pg-left { flex: 1 1 auto; min-height: 0; }
+.pg-modal.is-tiny .pg-inspector {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	width: auto;
+	max-width: none;
+	max-height: 62%;
+	flex: 0 0 auto;
+	transform: translateY(102%);
+	visibility: hidden;
+	pointer-events: none;
+	transition: none;
+	z-index: 20;
+	box-shadow: var(--pg-shadow-overlay);
+	border-top: 1px solid var(--pg-border);
+}
+.pg-modal.is-tiny .pg-inspector.is-open {
+	transform: none;
+	visibility: visible;
+	pointer-events: auto;
+}
+.pg-modal.is-tiny.drawer-open .pg-inspector { display: none; }
+.pg-modal.is-tiny .pg-zoombar { right: 8px; bottom: 8px; max-width: calc(100% - 16px); }
+.pg-modal.is-tiny .pg-status-host,
+.pg-modal.is-tiny .pg-code-drawer { width: 100%; }
+
+/* 属性开关：仅覆盖层模式出现（<900）；展开时高亮 */
+.pg-inspector-toggle.is-hidden { display: none; }
+.pg-inspector-toggle[aria-expanded="true"] { color: var(--interactive-accent); }

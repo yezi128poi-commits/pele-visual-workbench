@@ -1,0 +1,128 @@
+/* ---------------------------- status & drawer ---------------------------- */
+
+.pg-status-host {
+	flex: 0 0 auto;
+}
+
+/* 状态条只在抽屉打开时显示细节；顶部 .pg-status 始终给一行摘要。 */
+.pg-modal:not(.drawer-open) .pg-syntax-warn {
+	display: none;
+}
+
+.pg-syntax-warn {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 12px;
+	border-top: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	min-height: 28px;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.pg-syntax-warn code {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+}
+
+.pg-syntax-warn-title {
+	font-weight: 600;
+}
+
+.pg-syntax-hint {
+	margin-left: auto;
+	color: var(--text-faint);
+}
+
+.pg-syntax-icon {
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+
+.pg-syntax-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+.pg-syntax-warn.is-ok .pg-syntax-icon,
+.pg-syntax-warn.is-ok .pg-syntax-warn-title {
+	color: var(--color-green, #2f9e44);
+}
+
+.pg-syntax-warn.is-info .pg-syntax-icon,
+.pg-syntax-warn.is-info .pg-syntax-warn-title {
+	color: var(--color-orange, #e67700);
+}
+
+.pg-syntax-warn.is-error {
+	background: color-mix(in srgb, var(--text-error) 10%, transparent);
+}
+
+.pg-syntax-warn.is-error .pg-syntax-icon,
+.pg-syntax-warn.is-error .pg-syntax-warn-title {
+	color: var(--text-error);
+}
+
+.pg-code-drawer {
+	display: none;
+	position: relative;
+	flex: 0 0 auto;
+	height: 40%;
+	border-top: 1px solid var(--background-modifier-border);
+	background: var(--background-primary-alt);
+	overflow: hidden;
+}
+
+.pg-code-drawer.is-open {
+	display: flex;
+	flex-direction: column;
+}
+
+.pg-drawer-resize {
+	height: 6px;
+	cursor: ns-resize;
+	flex: 0 0 auto;
+}
+
+.pg-drawer-resize:hover {
+	background: var(--interactive-accent);
+}
+
+.pg-code {
+	flex: 1 1 auto;
+	width: 100%;
+	resize: none;
+	border: none;
+	border-radius: 0;
+	padding: 8px 12px;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+	line-height: 1.55;
+	background: transparent;
+	tab-size: 4;
+	position: relative;
+	z-index: 1;
+}
+
+/* 未聚焦时原生选区不可见，用一层淡色带标出源码定位范围。 */
+.pg-code-focus-line {
+	display: none;
+	position: absolute;
+	z-index: 0;
+	pointer-events: none;
+	border-left: 3px solid var(--pg-color-info);
+	border-radius: var(--pg-radius);
+	background: color-mix(in srgb, var(--pg-color-info) 15%, transparent);
+}
+@keyframes pg-focus-line-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+.pg-code-focus-line.is-visible {
+	display: block;
+	animation: pg-focus-line-in 140ms ease-out;
+}
