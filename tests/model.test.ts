@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFlowchart, serializeFlowchart } from "../src/model";
+import { isFlowchartSource, parseFlowchart, serializeFlowchart, serializeWithAnchors } from "../src/model";
 import { addChild, cloneNode, connect, packSubgraph, removeEdges, removeNodes, renameNode, reverseEdge, setNodeStyle } from "../src/flow/ops";
 
 const SRC = `flowchart TB
@@ -12,6 +12,58 @@ const SRC = `flowchart TB
 `;
 
 describe("parse / serialize", () => {
+	it("detects flowchart headers only after a leading, closed frontmatter block", () => {
+		expect(isFlowchartSource("\n%% setup\n---\ntitle: Demo\n---\n%% diagram\ngraph LR")).toBe(true);
+		expect(isFlowchartSource("---\ntitle: Demo\nflowchart LR\n  A --> B")).toBe(false);
+		expect(isFlowchartSource("sequenceDiagram\n---\ntitle: Demo\n---\nflowchart LR")).toBe(false);
+	});
+
+	it.each(["\n", "\r\n"])("round-trips the official flowchart and patches only the renamed node (%j)", (eol) => {
+		const source = [
+			"---",
+			"config:",
+			"  theme: default",
+			"  look: classic",
+			"  layout: dagre",
+			"---",
+			"flowchart LR",
+			"  subgraph Client",
+			"    UI[Web app]",
+			"    Cache[(Local cache)]",
+			"  end",
+			"  subgraph Services",
+			"    API[API gateway]",
+			"    Auth[Auth service]",
+			"    Orders[Order service]",
+			"  end",
+			"  subgraph Storage",
+			"    DB[(Orders DB)]",
+			"  end",
+			"  UI --> API",
+			"  UI --> Cache",
+			"  API --> Auth",
+			"  API --> Orders",
+			"  Orders --> DB",
+			"  Auth -. token .-> UI",
+		].join(eol);
+		const doc = parseFlowchart(source);
+		expect(doc.unknown).toEqual([]);
+		expect(serializeWithAnchors(doc).source).toBe(source);
+		expect(renameNode(doc, "UI", "Client portal")).toBe(true);
+		const result = serializeWithAnchors(doc);
+		expect(result.source).toBe(source.replace("UI[Web app]", "UI[Client portal]"));
+		const anchor = result.anchors["node:UI"];
+		expect(result.source.slice(anchor.start, anchor.end)).toBe("    UI[Client portal]");
+	});
+
+	it("keeps YAML scalars and delimiter whitespace verbatim after editing a node", () => {
+		const source = ["---  \r", "title: |", "  graph TB  \r", "  ---", "  %% pele:color", "--- \r", "flowchart LR", "  A[Old]", ""].join("\n");
+		const doc = parseFlowchart(source);
+		expect(doc.direction).toBe("LR");
+		expect(renameNode(doc, "A", "New")).toBe(true);
+		expect(serializeWithAnchors(doc).source).toBe(source.replace("A[Old]", "A[New]"));
+	});
+
 	it("keeps nodes, edges and raw style lines", () => {
 		const doc = parseFlowchart(SRC);
 		expect(doc.direction).toBe("TB");

@@ -49,6 +49,29 @@ describe("mindmap model", () => {
 		expect(isMindmapSource("flowchart TB" + NL + "  A --> B")).toBe(false);
 	});
 
+	it("keeps frontmatter and its multiline text intact when editing a node", () => {
+		const source = [
+			"%% setup",
+			"---",
+			"title: |",
+			"  mindmap",
+			"  ---  ",
+			"---",
+			"",
+			"%% diagram",
+			"mindmap  ",
+			"  root((Root))",
+			"    child[Old]",
+			"",
+		].join("\r\n");
+		expect(isMindmapSource(source)).toBe(true);
+		const doc = parseMindmap(source);
+		expect(doc.root.label).toBe("Root");
+		expect(serializeMindmap(doc)).toBe(source);
+		expect(renameNode(doc, doc.root.children[0].id, "New")).toBe(true);
+		expect(serializeMindmap(doc)).toBe(source.replace("child[Old]", "child[New]"));
+	});
+
 	it("parses tree shape and keeps labels", () => {
 		const doc = parseMindmap(SAMPLE);
 		expect(doc.root.label).toBe("知识体系");

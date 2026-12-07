@@ -13,6 +13,7 @@
 import type { GraphDoc, NodeStyle, SerializeResult } from "../model";
 import { styleToMermaid } from "../model";
 import { normalizeHex, normalizeStops, seriesColors, seriesColorsFromStops } from "../colorSeries";
+import { diagramPrologue } from "../yamlBlock";
 
 export const APPEARANCE_BEGIN = "%% pele-editor appearance begin";
 export const APPEARANCE_END = "%% pele-editor appearance end";
@@ -153,7 +154,8 @@ function blockLines(state: AppearanceState, doc?: GraphDoc): string[] {
 /** Parse and strip the managed block. Missing / malformed markers are reported, never repaired here. */
 export function parseAppearance(source: string): AppearanceParse {
 	const lines = source.split("\n");
-	const begin = lines.findIndex((line) => line.trim() === APPEARANCE_BEGIN);
+	const { frontmatter } = diagramPrologue(lines);
+	const begin = lines.findIndex((line, index) => index > (frontmatter?.end ?? -1) && line.trim() === APPEARANCE_BEGIN);
 	if (begin === -1) return { graphSource: source, state: null, issue: null, present: false, lineCount: 0 };
 	const end = lines.findIndex((line, index) => index > begin && line.trim() === APPEARANCE_END);
 	if (end === -1) {
@@ -213,16 +215,19 @@ export function composeAppearance(result: SerializeResult, state: AppearanceStat
 	if (state.series) normalized.series = { ...state.series, ids: state.series.ids.filter((id) => entries[id]) };
 	const lines = blockLines(normalized, doc);
 	const body = result.source.split("\n");
-	let at = body.findIndex((line) => HEADER_RE.test(line.trim()));
+	const { frontmatter } = diagramPrologue(body);
+	let at = body.findIndex((line, index) => index > (frontmatter?.end ?? -1) && HEADER_RE.test(line.trim()));
 	if (at === -1) at = 0;
+	const eol = body[at]?.endsWith("\r") ? "\r\n" : "\n";
+	const block = lines.join(eol) + (eol === "\r\n" ? "\r" : "");
 	const offset = body.slice(0, at + 1).join("\n").length + 1;
 	// One newline already separated the header from the body, so content after
 	// the header moves by the block length plus the single newline added after it.
-	const shift = lines.join("\n").length + 1;
+	const shift = block.length + 1;
 	const source =
 		body.slice(0, at + 1).join("\n") +
 		"\n" +
-		lines.join("\n") +
+		block +
 		(body.length > at + 1 ? "\n" + body.slice(at + 1).join("\n") : "");
 	const anchors: SerializeResult["anchors"] = {};
 	for (const [key, range] of Object.entries(result.anchors)) {

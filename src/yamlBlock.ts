@@ -10,6 +10,11 @@ export interface FrontmatterRange {
 	end: number;
 }
 
+interface DiagramPrologue {
+	header: number;
+	frontmatter: FrontmatterRange | null;
+}
+
 export function blank(line: string): boolean {
 	return line.trim() === "";
 }
@@ -22,19 +27,32 @@ export function whitespace(line: string): string {
 	return line.match(/^\s*/)?.[0] ?? "";
 }
 
-export function frontmatterRange(lines: readonly string[]): FrontmatterRange | null {
+export function frontmatterRange(lines: readonly string[], from = 0): FrontmatterRange | null {
 	let start = -1;
-	for (let i = 0; i < lines.length; i += 1) {
+	for (let i = from; i < lines.length; i += 1) {
 		if (lines[i].trim() === "---") {
 			start = i;
 			break;
 		}
 	}
 	if (start < 0) return null;
+	const indent = indentation(lines[start].replace(/^\uFEFF/, ""));
 	for (let i = start + 1; i < lines.length; i += 1) {
-		if (lines[i].trim() === "---") return { start, end: i };
+		if (lines[i].trim() === "---" && indentation(lines[i]) === indent) return { start, end: i };
 	}
 	return null;
+}
+
+/** Locate the diagram header after leading blanks, comments and one delimited YAML block. */
+export function diagramPrologue(lines: readonly string[]): DiagramPrologue {
+	const skipTrivia = (from: number): number => {
+		let i = from;
+		while (i < lines.length && (blank(lines[i]) || lines[i].trimStart().startsWith("%%"))) i += 1;
+		return i;
+	};
+	const first = skipTrivia(0);
+	const frontmatter = lines[first]?.trim() === "---" ? frontmatterRange(lines, first) : null;
+	return { header: frontmatter ? skipTrivia(frontmatter.end + 1) : first, frontmatter };
 }
 
 /** 内容末尾（最后一个非空行之后），插入新键时保留尾部空行。 */

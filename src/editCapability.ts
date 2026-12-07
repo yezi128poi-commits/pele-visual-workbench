@@ -59,7 +59,7 @@ function unknownOfFlowchart(source: string): UnknownSyntax[] {
 	const doc = parseFlowchart(source);
 	if (doc.unknown.length === 0) return [];
 	const lines = doc.src?.lines ?? [];
-	let cursor = 0;
+	let cursor = lines.findIndex((line) => line.kind === "header") + 1;
 	return doc.unknown.map((text) => {
 		while (cursor < lines.length) {
 			const line = lines[cursor++];

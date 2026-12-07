@@ -10,6 +10,8 @@
  * 多个顶层节点不再静默重组，而是抛 `MindmapMultiRootError`，由入口退回源码编辑。
  */
 
+import { diagramPrologue } from "./yamlBlock";
+
 export const MINDMAP_NEWLINE = String.fromCharCode(10);
 
 /** 取源码里第一种换行符；没有换行时按 LF 处理。 */
@@ -74,8 +76,10 @@ export interface MindNode {
 export interface MindDoc {
 	/** 原文使用的换行符（`\n` 或 `\r\n`），序列化时原样复用。 */
 	eol: string;
-	/** `mindmap` 关键字**之前**的注释与空行（必须原样先输出）。 */
+	/** `mindmap` 关键字之前的 frontmatter、注释与空行。 */
 	prologue: string[];
+	/** 原始 `mindmap` 声明行。 */
+	keyword?: string;
 	/** `mindmap` 关键字之后、第一个节点之前的注释与空行。 */
 	header: string[];
 	root: MindNode;
@@ -240,8 +244,8 @@ export function setNodeShape(node: MindNode, shape: MindShape): boolean {
 }
 
 export function isMindmapSource(source: string): boolean {
-	const first = source.split(/\r?\n/).find((line) => line.trim() && !line.trim().startsWith("%%"));
-	return !!first && /^mindmap\b/.test(first.trim());
+	const lines = source.split(/\r?\n/);
+	return /^mindmap\b/.test(lines[diagramPrologue(lines).header]?.trim() ?? "");
 }
 
 function shiftLine(line: string, from: string, to: string): string {
@@ -259,14 +263,15 @@ function shiftSubtree(node: MindNode, from: string, to: string): void {
 export function parseMindmap(source: string): MindDoc {
 	const eol = detectEol(source);
 	const lines = source.split(/\r?\n/);
+	const { frontmatter } = diagramPrologue(lines);
 	const prologue: string[] = [];
+	let keyword: string | undefined;
 	const header: string[] = [];
 	const pending: string[] = [];
 	const tops: MindNode[] = [];
 	const stack: Array<{ node: MindNode; size: number }> = [];
 	let unit = "";
 	let seenNode = false;
-	let seenKeyword = false;
 
 	const takePending = (): string[] => {
 		if (!pending.length) return [];
@@ -282,12 +287,11 @@ export function parseMindmap(source: string): MindDoc {
 		const indent = indentMatch ? indentMatch[0] : "";
 		const content = line.slice(indent.length);
 
-		if (!seenKeyword) {
-			if (!seenNode && /^mindmap\b/.test(content)) {
-				seenKeyword = true;
+		if (keyword === undefined) {
+			if (index > (frontmatter?.end ?? -1) && /^mindmap\b/.test(line.trimStart())) {
+				keyword = line;
 				continue;
 			}
-			// 关键字之前的注释与空行必须留在原位置。
 			prologue.push(line);
 			continue;
 		}
@@ -340,6 +344,7 @@ export function parseMindmap(source: string): MindDoc {
 	}
 
 	const trailing = pending.slice();
+	if (tops.length > 1) throw new MindmapMultiRootError(tops.length);
 	if (!tops.length) {
 		const root: MindNode = {
 			id: nextId(),
@@ -353,10 +358,18 @@ export function parseMindmap(source: string): MindDoc {
 			directives: [],
 			children: [],
 		};
-		return { eol, prologue, header, root, unit: unit || "  ", trailing };
+		tops.push(root);
 	}
-	if (tops.length > 1) throw new MindmapMultiRootError(tops.length);
-	return { eol, prologue, header, root: tops[0], unit: unit || "  ", trailing };
+	const doc = { eol, prologue, keyword, header, root: tops[0], unit: unit || "  ", trailing };
+	if (frontmatter) {
+		const saved = serializeMindmap(doc);
+		if (saved !== source) {
+			const savedLines = saved.split(MINDMAP_NEWLINE);
+			const line = source.split(MINDMAP_NEWLINE).findIndex((text, i) => text !== savedLines[i]);
+			throw new MindmapUnsupportedError(`第${(line < 0 ? lines.length : line) + 1}行：这个带 frontmatter 的思维导图无法原样往返，请直接编辑源码。`);
+		}
+	}
+	return doc;
 }
 
 function lineOf(node: MindNode): string {
@@ -364,7 +377,7 @@ function lineOf(node: MindNode): string {
 }
 
 export function serializeMindmap(doc: MindDoc): string {
-	const lines: string[] = [...doc.prologue, "mindmap", ...doc.header];
+	const lines: string[] = [...doc.prologue, doc.keyword ?? "mindmap", ...doc.header];
 	const walk = (node: MindNode): void => {
 		lines.push(...node.leading);
 		lines.push(lineOf(node));

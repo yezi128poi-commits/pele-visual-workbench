@@ -110,6 +110,33 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 		expect(capabilityFor(flow)).toMatchObject({ editor: "flowchart", mode: "structure" });
 	});
 
+	it.each([
+		["flowchart", ["flowchart LR", "  A --> B"]],
+		["mindmap", ["mindmap", "  root((Root))"]],
+	])("带 frontmatter 的 %s 进入结构编辑", (editor, body) => {
+		const source = ["---", "config:", "  theme: default", "---", "", "%% 注释", ...body].join("\n");
+		expect(capabilityFor(source)).toMatchObject({ editor, mode: "structure", safety: "full", unknown: [] });
+	});
+
+	it("未闭合的 frontmatter 留在源码入口", () => {
+		expect(editModeOf("---\ntitle: Demo\nflowchart LR\n  A --> B")).toBe("source");
+		expect(editModeOf("---\ntitle: Demo\nmindmap\n  root")).toBe("source");
+	});
+
+	it("不安全的 frontmatter Mindmap 提供回退原因与对应行号", () => {
+		const source = ["---", "title: Demo", "---", "mindmap", "", "  %% 注释", "  root"].join("\n");
+		const cap = capabilityFor(source);
+		expect(cap).toMatchObject({ editor: "mindmap", safety: "partial" });
+		expect(cap.reason).toContain("第5行");
+		expect(cap.reason).toContain("无法原样往返");
+	});
+
+	it("Flowchart 部分支持的行号指向图体，不命中 YAML 多行文本", () => {
+		const advanced = 'A@{ shape: rect, label: "甲" } --> B';
+		const source = ["---", "description: |", `  ${advanced}`, "---", "flowchart TB", `  ${advanced}`].join("\n");
+		expect(capabilityFor(source).unknown).toEqual([{ text: advanced, line: 6 }]);
+	});
+
 	it("象限图的点样式现在进表单，只有未覆盖的 class/未知样式退回源码", () => {
 		const styled = [
 			"quadrantChart",

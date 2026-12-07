@@ -10,6 +10,7 @@
  */
 
 import { t } from "./i18n";
+import { diagramPrologue } from "./yamlBlock";
 import {
 	delimsOf,
 	opText,
@@ -188,12 +189,8 @@ export function normalizeDirection(value: string): string {
 }
 
 export function isFlowchartSource(source: string): boolean {
-	for (const line of source.split(NL)) {
-		const trimmed = line.trim();
-		if (!trimmed || trimmed.startsWith("%%")) continue;
-		return /^(flowchart|graph)\b/i.test(trimmed);
-	}
-	return false;
+	const lines = source.split(NL);
+	return /^(flowchart|graph)\b/i.test(lines[diagramPrologue(lines).header]?.trim() ?? "");
 }
 
 function emptyDoc(): GraphDoc {
@@ -351,6 +348,8 @@ function edgeFromOp(key: number, from: string, to: string, op: EdgeOp): GraphEdg
 export function parseFlowchart(source: string): GraphDoc {
 	const doc = emptyDoc();
 	const lines: SrcLine[] = [];
+	const rows = source.split(NL);
+	const { frontmatter, header: headerRow } = diagramPrologue(rows);
 	let row = 0;
 	const emit = (line: Omit<SrcLine, "row">): void => {
 		lines.push({ ...line, row } as SrcLine);
@@ -414,11 +413,15 @@ export function parseFlowchart(source: string): GraphDoc {
 		if (unknown) doc.unknown.push(raw.trim());
 	};
 
-	for (const [index, rawLine] of source.split(NL).entries()) {
+	for (const [index, rawLine] of rows.entries()) {
 		row = index;
-		const line = rawLine.replace(/\s+$/, "");
+		const line = rawLine.replace(/\r$/, "");
 		const trimmed = line.trim();
-		const indent = /^\s*/.exec(line)?.[0] ?? "";
+		const indent = /^[ \t]*/.exec(line)?.[0] ?? "";
+		if (frontmatter && index < headerRow) {
+			emit({ text: line, indent, kind: "keep" });
+			continue;
+		}
 		const group = stack[stack.length - 1]?.group.id;
 		const marked = colorMark;
 		colorMark = false;
@@ -691,6 +694,9 @@ export interface SerializeResult {
 }
 
 function finalize(lines: OutLine[], doc?: GraphDoc): SerializeResult {
+	const originalRows = doc?.src?.text.split(NL) ?? [];
+	const { frontmatter, header } = diagramPrologue(originalRows);
+	const eol = originalRows[frontmatter ? header : 0]?.endsWith("\r") ? "\r\n" : NL;
 	const edgeOrder: number[] = [];
 	for (const l of lines) if (l.edges) edgeOrder.push(...l.edges);
 	// Managed colours are appended last so they override hand-written linkStyle lines.
@@ -704,7 +710,7 @@ function finalize(lines: OutLine[], doc?: GraphDoc): SerializeResult {
 					const idx = order.indexOf(e.key);
 					if (idx < 0) return null;
 					const style = withStroke(e.sourceStyle ?? "", e.color!);
-					return `    %% pele:color\n    linkStyle ${idx} ${style}`;
+					return `    %% pele:color${eol}    linkStyle ${idx} ${style}`;
 				},
 			});
 		}
@@ -716,16 +722,20 @@ function finalize(lines: OutLine[], doc?: GraphDoc): SerializeResult {
 	}
 	const anchors: SerializeResult["anchors"] = {};
 	const mentionAnchors: SerializeResult["anchors"] = {};
+	const source: string[] = [];
 	let offset = 0;
-	for (const { text, line } of texts) {
+	for (const [index, { text, line }] of texts.entries()) {
 		const range = { start: offset, end: offset + text.length };
 		for (const id of line.defs ?? []) anchors[`node:${id}`] ??= range;
 		for (const id of line.mentions ?? []) mentionAnchors[`node:${id}`] ??= range;
 		for (const key of line.edges ?? []) anchors[`edge:${key}`] ??= range;
-		offset += text.length + 1;
+		const separator = frontmatter && index < header ? (originalRows[index].endsWith("\r") ? "\r\n" : NL) : eol;
+		source.push(text);
+		if (index < texts.length - 1) source.push(separator);
+		offset += text.length + separator.length;
 	}
 	for (const [k, v] of Object.entries(mentionAnchors)) anchors[k] ??= v;
-	return { source: texts.map((t) => t.text).join(NL), anchors, edgeOrder };
+	return { source: source.join(""), anchors, edgeOrder };
 }
 
 function remapLinkIdx(idx: number[] | null, origOrder: number[], order: number[]): number[] | null | "default" {

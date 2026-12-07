@@ -24,6 +24,17 @@ function stateWith(entries: AppearanceState["entries"]): AppearanceState {
 }
 
 describe("flow appearance block", () => {
+	it("ignores appearance markers and header-like text inside YAML scalars", () => {
+		const prologue = ["---", "title: |", "  flowchart LR", `  ${APPEARANCE_BEGIN}`, `  ${APPEARANCE_END}`, "---", ""].join("\r\n");
+		const source = prologue + SOURCE.replace(/\n/g, "\r\n");
+		const doc = parseFlowchart(source);
+		const state = stateWith({ A: { fill: "#e7f5ff" } });
+		expect(parseAppearance(source)).toMatchObject({ present: false, graphSource: source });
+		const composed = composeAppearance(serializeWithAnchors(doc), state, doc);
+		expect(composed.source.startsWith(prologue + "flowchart TB\r\n" + APPEARANCE_BEGIN + "\r\n")).toBe(true);
+		expect(parseAppearance(composed.source)).toMatchObject({ graphSource: source, issue: null });
+	});
+
 	it("composes after the header and round-trips through parseAppearance", () => {
 		const doc = parseFlowchart(SOURCE);
 		const base = serializeWithAnchors(doc);
