@@ -24,9 +24,10 @@ import { isFlowchartSource, parseFlowchart } from "./model";
 import { unsupportedQuadrantSyntax } from "./quadrantModel";
 import { unsupportedXychartSyntax } from "./xychartModel";
 import { parseWardley, WardleyUnsupportedError } from "./wardleyModel";
+import { KanbanUnsupportedError, parseKanban } from "./kanbanModel";
 
 /** 点击铅笔后实际会打开的编辑器。 */
-export type EditorKind = "flowchart" | "mindmap" | "builder" | "data" | "journey" | "wardley" | "none";
+export type EditorKind = "flowchart" | "mindmap" | "builder" | "data" | "journey" | "wardley" | "kanban" | "none";
 
 /** 给用户看的编辑方式。 */
 export type EditMode = "structure" | "form" | "source";
@@ -107,7 +108,6 @@ const FORM_ADVANCED_SYNTAX: Record<string, RegExp[]> = {
 	// TD/LR 由时间线表单的“方向”字段承载；其他方向写法、可访问性指令和内部注释
 	// 仍没有安全往返，继续退回源码。
 	timeline: [/^timeline\s+(?!(?:LR|TD)\s*$)\S/i, /^accTitle\b/i, /^accDescr\b/i, /^%%/],
-	kanban: [/@\{/, /:::/, /^accTitle\b/i, /^accDescr\b/i],
 };
 
 /** Lines after the diagram keyword, ignoring %% comments and frontmatter. */
@@ -161,6 +161,18 @@ export function capabilityFor(source: string): Capability {
 			const unknown = error instanceof WardleyUnsupportedError
 				? [{ text: error.text, line: error.line }]
 				: [];
+			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
+		}
+	}
+	if (kind === "kanban") {
+		try {
+			parseKanban(source);
+			return { editor: "kanban", mode: "structure", kind, safety: "full", unknown: [], reason: "" };
+		} catch (error) {
+			const reason = error instanceof KanbanUnsupportedError
+				? `第${error.line}行：${error.reason}`
+				: "看板解析失败：" + (error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0];
+			const unknown = error instanceof KanbanUnsupportedError ? [{ text: error.text, line: error.line }] : [];
 			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
 		}
 	}

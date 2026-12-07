@@ -26,6 +26,7 @@ const styleFiles = [
   "excalidraw.css",
   "editor-skin.css",
   "wardley.css",
+  "kanban.css",
 ];
 
 if (prod) {

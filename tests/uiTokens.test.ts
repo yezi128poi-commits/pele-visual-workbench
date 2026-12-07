@@ -85,8 +85,8 @@ describe("UI design tokens", () => {
 			.map((m) => m[1])
 			.filter((value) => !["4px", "6px", "8px", "999px"].includes(value));
 		expect(rawPx).toEqual([]);
-		// Four pill controls, the Journey lane count badge and the Wardley anchor node.
-		expect(css.match(/border-radius: 999px;/g)).toHaveLength(6);
+		// Four pill controls, Journey and Kanban count badges, and the Wardley anchor node.
+		expect(css.match(/border-radius: 999px;/g)).toHaveLength(7);
 		expect(css).toContain(".pg-chip {\n\tborder-radius: 9999px !important;");
 	});
 

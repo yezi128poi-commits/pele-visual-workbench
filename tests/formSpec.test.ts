@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-	KANBAN_SPEC,
 	FormValues,
 	QUADRANT_SPEC,
 	TIMELINE_SPEC,
@@ -132,58 +131,11 @@ describe("timeline spec", () => {
 
 	it("every generated spec output parses in Pele", async () => {
 		const { parse } = await import("pele");
-		for (const spec of [TIMELINE_SPEC, KANBAN_SPEC, QUADRANT_SPEC, XYCHART_SPEC]) {
+		for (const spec of [TIMELINE_SPEC, QUADRANT_SPEC, XYCHART_SPEC]) {
 			const defaults: Record<string, unknown> = {};
 			for (const field of spec.fields) defaults[field.key] = field.type === "rows" ? field.default ?? [] : field.default ?? "";
 			expect(() => parse(spec.generate(defaults as never)), spec.id).not.toThrow();
 		}
-	});
-});
-
-describe("kanban spec", () => {
-	it("groups cards by column and keeps first-seen order", () => {
-		const source = KANBAN_SPEC.generate({
-			rows: [
-				{ column: "待办", card: "甲" },
-				{ column: "进行中", card: "乙" },
-				{ column: "待办", card: "丙" },
-			],
-		});
-		const lines = source.split(String.fromCharCode(10));
-		expect(lines[0]).toBe("kanban");
-		expect(lines[1]).toContain("col1[待办]");
-		expect(source).toContain("甲");
-		expect(source).toContain("丙");
-		expect(source).toContain("col2[进行中]");
-		expect(source).toContain("乙");
-		expect(source.indexOf("col2[进行中]")).toBeGreaterThan(source.indexOf("甲"));
-	});
-
-	it("parses columns and cards", () => {
-		const source = ["kanban", "    col1[待办]", "        a[写文档]", "    col2[已完成]", "        b[发布]"].join(
-			String.fromCharCode(10),
-		);
-		const parsed = KANBAN_SPEC.parse?.(source) ?? {};
-		expect(rowsValue(parsed, "rows")).toEqual([
-			{ column: "待办", card: "写文档" },
-			{ column: "已完成", card: "发布" },
-		]);
-	});
-
-	it("parses gallery bare-text cards", () => {
-		const source = ["kanban", "    todo[待写]", "      选题池", "      大纲", "    doing[写作中]", "      初稿"].join(
-			String.fromCharCode(10),
-		);
-		const parsed = KANBAN_SPEC.parse?.(source) ?? {};
-		expect(rowsValue(parsed, "rows")).toEqual([
-			{ column: "待写", card: "选题池" },
-			{ column: "待写", card: "大纲" },
-			{ column: "写作中", card: "初稿" },
-		]);
-		const once = KANBAN_SPEC.generate(parsed);
-		const again = KANBAN_SPEC.parse?.(once) ?? {};
-		expect(rowsValue(again, "rows")).toEqual(rowsValue(parsed, "rows"));
-		expect(KANBAN_SPEC.generate(again)).toBe(once);
 	});
 });
 
@@ -263,15 +215,14 @@ describe("quadrant spec", () => {
 });
 
 describe("leading frontmatter", () => {
-	it("keeps frontmatter and comments for all three form specs", () => {
+	it("keeps frontmatter and comments for the available form specs", () => {
 		const leading = ["---", "config:", "  theme: base", "---", "", "%% 来源：验收"].join(String.fromCharCode(10));
 		const bodies: Record<string, string> = {
 			timeline: ["timeline", "    title T", "    2024 : A"].join(String.fromCharCode(10)),
-			kanban: ["kanban", "    todo[待写]", "      甲"].join(String.fromCharCode(10)),
 			quadrantchart: ["quadrantChart", "    甲: [0.2, 0.8]"].join(String.fromCharCode(10)),
 			xychart: ["xychart", "    x-axis [A, B]", "    bar [1, 2]"].join(String.fromCharCode(10)),
 		};
-		for (const spec of [TIMELINE_SPEC, KANBAN_SPEC, QUADRANT_SPEC, XYCHART_SPEC]) {
+		for (const spec of [TIMELINE_SPEC, QUADRANT_SPEC, XYCHART_SPEC]) {
 			const parsed = spec.parse?.(leading + String.fromCharCode(10) + bodies[spec.kind]) ?? {};
 			expect(parsed.leading, spec.id).toBe(leading);
 			const out = spec.generate(parsed);
@@ -430,7 +381,6 @@ describe("helpers", () => {
 		editableRows(values, "rows").push({ column: "", card: "" });
 		expect(editableRows(values, "rows")).toEqual([{ column: "", card: "" }]);
 		expect(rowsValue(values, "rows")).toEqual([]);
-		expect(KANBAN_SPEC.generate(values)).not.toMatch(/card\d+_\d+\[/);
 		expect(QUADRANT_SPEC.generate(values)).not.toMatch(/:\s*\[/);
 	});
 
@@ -446,7 +396,7 @@ describe("helpers", () => {
 
 	it("finds specs by kind", () => {
 		expect(specForKind("timeline")?.id).toBe("timeline");
-		expect(specForKind("kanban")?.id).toBe("kanban");
+		expect(specForKind("kanban")).toBeNull();
 		expect(specForKind("quadrantchart")?.id).toBe("quadrant");
 		expect(specForKind("xychart")?.id).toBe("xychart");
 		expect(specForKind("pie")).toBeNull();

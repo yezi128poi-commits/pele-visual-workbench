@@ -14,6 +14,7 @@ import { BuilderModal, builderForKind } from "./builderModal";
 import { MindmapModal } from "./mindmapModal";
 import { JourneyModal } from "./journeyModal";
 import { WardleyModal } from "./wardleyModal";
+import { KanbanModal } from "./kanbanModal";
 import { MindmapMultiRootError, MindmapUnsupportedError } from "./mindmapModel";
 import { readBlock, undoLast, writeBlock, type BlockTarget } from "./writeback";
 import type { SaveOutcome } from "./editSession";
@@ -308,6 +309,30 @@ export default class PeleEditorPlugin extends Plugin {
 		if (cap.editor === "wardley") {
 			try {
 				new WardleyModal({
+					app: this.app,
+					source,
+					pele,
+					onSave: (next) => save(next),
+					exportFolder: this.settings.exportFolder,
+					exportName: file.basename,
+					exportScale: this.settings.exportScale,
+					exportBackground: this.settings.exportBackground,
+					sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
+					onResize: (width, height) => {
+						this.settings.modalWidthRatio = width;
+						this.settings.modalHeightRatio = height;
+						void this.saveSettings();
+					},
+				}).open();
+			} catch (error) {
+				new Notice(error instanceof Error ? error.message : String(error));
+				openSource(source);
+			}
+			return;
+		}
+		if (cap.editor === "kanban") {
+			try {
+				new KanbanModal({
 					app: this.app,
 					source,
 					pele,

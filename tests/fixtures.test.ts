@@ -10,6 +10,7 @@ import { parseFlowchart, serializeFlowchart } from "../src/model";
 import { parseGantt, parsePie, serializeGantt, serializePie } from "../src/dataModel";
 import { specForKind } from "../src/formSpec";
 import { parseMindmap, renameNode as renameMindNode, serializeMindmap } from "../src/mindmapModel";
+import { parseKanban, serializeKanban } from "../src/kanbanModel";
 
 const NL = String.fromCharCode(10);
 const FIXTURE_DIR = join(__dirname, "fixtures/vault");
@@ -127,6 +128,7 @@ describe("data fixtures (pie / gantt / timeline / kanban / quadrant)", () => {
 		let out: string;
 		if (head.startsWith("pie")) out = serializePie(parsePie(block.text));
 		else if (head.startsWith("gantt")) out = serializeGantt(parseGantt(block.text));
+		else if (head.startsWith("kanban")) out = serializeKanban(parseKanban(block.text));
 		else {
 			const spec = specForKind(head.startsWith("quadrant") ? "quadrantchart" : head.split(/\s+/)[0])!;
 			expect(spec).not.toBeNull();

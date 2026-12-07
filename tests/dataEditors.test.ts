@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detectKind, hasFrontmatter, parseGantt, parsePie, serializeGantt, serializePie } from "../src/dataModel";
 import { specForKind } from "../src/formSpec";
+import { parseKanban, serializeKanban } from "../src/kanbanModel";
 
 describe("pie editor model", () => {
 	const source = ['pie', '    title 时间分配', '    "工作" : 40', '    "休息" : 10'].join("\n");
@@ -213,16 +214,9 @@ describe("leading comments before the chart keyword", () => {
 		expect(spec!.generate(values).startsWith("%% 里程碑\ntimeline")).toBe(true);
 	});
 
-	it("kanban does not turn `%% fixture:` into the title", () => {
-		const spec = specForKind("kanban")!;
+	it("kanban preserves leading fixture comments in its source model", () => {
 		const src = ["%% fixture: kanban", "kanban", "    todo[待办]", "        card1[写文档]"].join("\n");
-		const values = spec.parse!(src);
-		expect(String(values.title ?? "")).toBe("");
-		const out = spec.generate(values);
-		// 注释行原样保留（它是笔记里的注释，不是图内容），但绝不能变成标题。
-		expect(out.split("\n").filter((l) => /fixture:/.test(l))).toHaveLength(1);
-		expect(out).toContain("col1[待办]");
-		expect(out).toContain("写文档");
+		expect(serializeKanban(parseKanban(src))).toBe(src);
 	});
 });
 

@@ -313,99 +313,6 @@ export const TIMELINE_SPEC: FormSpec = {
 	},
 };
 
-/* ------------------------------- kanban ------------------------------- */
-
-export interface KanbanCard {
-	text: string;
-}
-
-export interface KanbanColumn {
-	title: string;
-	cards: string[];
-}
-
-export const KANBAN_SPEC: FormSpec = {
-	id: "kanban",
-	kind: "kanban",
-	title: "看板",
-	description: "列 + 卡片；每行一张卡片，用「列名」归组。",
-	fields: [
-		{ key: "title", type: "text", label: "标题（可选，作为注释）", placeholder: "发布流程" },
-		{
-			key: "rows",
-			type: "rows",
-			label: "卡片",
-			addLabel: "添加卡片",
-			columns: [
-				{ key: "column", label: "列", type: "text", placeholder: "待办", width: "140px" },
-				{ key: "card", label: "卡片", type: "text", placeholder: "写文档" },
-			],
-			default: [
-				{ column: "待办", card: "需求梳理" },
-				{ column: "进行中", card: "写代码" },
-				{ column: "已完成", card: "立项" },
-			],
-			emptyRow: { column: "", card: "" },
-		},
-	],
-	parse(source) {
-		const values: FormValues = {};
-		const rows: Row[] = [];
-		let column = "";
-		let columnIndent: number | null = null;
-		const { leading, rest } = splitLeading(source);
-		withLeading(values, leading);
-		for (const raw of rest.split(/\r?\n/)) {
-			const line = raw.replace(/\s+$/, "");
-			const trimmed = line.trim();
-			if (!trimmed || /^kanban\b/i.test(trimmed)) continue;
-			if (/^accTitle\b/i.test(trimmed) || /^accDescr\b/i.test(trimmed)) continue;
-			if (/^%%/.test(trimmed)) {
-				// `%% fixture: …` 是验收夹具的元数据，不能当成看板标题带进图里。
-				if (!/^%%\s*fixture:/i.test(trimmed) && columnIndent === null) values.title = trimmed.replace(/^%%\s*/, "");
-				continue;
-			}
-			const indent = line.length - line.trimStart().length;
-			// 列/卡片 id 允许中文与任意非空白字符（`待办[待办]` 也是合法写法）。
-			const bracket = /^[^\s[\]]+\[(.*)\]$/.exec(trimmed);
-			// 列与卡片靠缩进区分：第一层是列，更深一层才是卡片。
-			if (columnIndent === null || indent <= columnIndent) {
-				if (!bracket) continue;
-				column = bracket[1].trim();
-				columnIndent = indent;
-				continue;
-			}
-			// Pele 允许卡片直接写文字（模板里的 `选题池` 就是这种写法）。
-			rows.push({ column: column || "待办", card: (bracket ? bracket[1] : trimmed).trim() });
-		}
-		values.rows = rows;
-		return values;
-	},
-	generate(values) {
-		const lines = startWith(values, "kanban");
-		const title = textValue(values, "title");
-		if (title) lines.push(`    %% ${title}`);
-		const order: string[] = [];
-		const grouped = new Map<string, string[]>();
-		for (const row of rowsValue(values, "rows")) {
-			if (!row.card) continue;
-			const column = row.column || "待办";
-			if (!grouped.has(column)) {
-				grouped.set(column, []);
-				order.push(column);
-			}
-			grouped.get(column)?.push(row.card);
-		}
-		order.forEach((column, index) => {
-			lines.push(`    col${index + 1}[${column}]`);
-			(grouped.get(column) ?? []).forEach((card, cardIndex) => {
-				lines.push(`        card${index + 1}_${cardIndex + 1}[${card}]`);
-			});
-		});
-		return lines.join(NEWLINE);
-	},
-};
-
 /* ----------------------------- quadrant ----------------------------- */
 
 export interface QuadrantPoint {
@@ -754,7 +661,7 @@ export const XYCHART_SPEC: FormSpec = {
 
 /* ------------------------------ registry ------------------------------ */
 
-export const FORM_SPECS: FormSpec[] = [TIMELINE_SPEC, KANBAN_SPEC, QUADRANT_SPEC, XYCHART_SPEC];
+export const FORM_SPECS: FormSpec[] = [TIMELINE_SPEC, QUADRANT_SPEC, XYCHART_SPEC];
 
 export function specForKind(kind: string): FormSpec | null {
 	return FORM_SPECS.find((spec) => spec.kind === kind) ?? null;
