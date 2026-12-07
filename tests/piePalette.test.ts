@@ -35,6 +35,12 @@ describe("pie palette presets", () => {
 		expect(canEditPiePalette(leading)).toBe(false);
 	});
 
+	it("protects nested themeVariables from direct-slot edits", () => {
+		const leading = ["---", "config:", "  pie:", "    themeVariables:", '      pie1: "#112233"', "---"];
+		expect(canEditPiePalette(leading)).toBe(false);
+		expect(setPiePaletteColor(leading, 2, "#abcdef")).toEqual(leading);
+	});
+
 	it("has eight colors per preset", () => {
 		for (const preset of PIE_PALETTE_PRESETS) expect(preset.colors).toHaveLength(PIE_PALETTE_SLOTS);
 	});

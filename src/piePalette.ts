@@ -55,7 +55,19 @@ function hasUnsupportedConfigInline(lines: readonly string[]): boolean {
 /** Whether the block-shaped config can safely accept direct pie colour slots. */
 export function canEditPiePalette(leading: readonly string[]): boolean {
 	if (hasUnsupportedConfigInline(leading)) return false;
-	const block = themeBlock([...leading]);
+	const lines = [...leading];
+	const fm = frontmatterRange(lines);
+	if (!fm) return true;
+	const config = findTopKey(lines, fm.start + 1, fm.end, "config");
+	if (config < 0) return true;
+	const configEnd = blockEnd(lines, config, fm.end, indentation(lines[config]));
+	const theme = findChildKey(lines, config + 1, configEnd, indentation(lines[config]), "themeVariables");
+	if (theme < 0) {
+		const nestedTheme = lines.findIndex((line, index) => index > config && index < configEnd && /^\s*themeVariables\s*:/.test(line));
+		if (nestedTheme >= 0) return false;
+		return true;
+	}
+	const block = themeBlock(lines);
 	return !block || supportedRest(restOf(leading[block.theme], "themeVariables"));
 }
 

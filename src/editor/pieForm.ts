@@ -520,6 +520,7 @@ export class PieForm {
 		const customize = field.createEl("button", { cls: "pg-pie-palette-customize", attr: { type: "button" }, text: t("自定义颜色") });
 		const editable = canEditPiePalette(this.pie.leading ?? []);
 		customize.disabled = !editable;
+		let customEditing = false;
 		const paletteControls = parent.createDiv({ cls: "pg-pie-palette-controls" });
 		const defaultPreset = PIE_PALETTE_PRESETS[0];
 		const initialPreset = PIE_PALETTE_PRESETS.find((preset) => preset.id === current) ?? defaultPreset;
@@ -536,7 +537,7 @@ export class PieForm {
 				const text = control.createEl("input", { cls: "pg-pie-color-hex", type: "text", attr: { "aria-label": t("色值") + ` ${slot}`, maxlength: "7", spellcheck: "false" } });
 				picker.value = /^#[\da-f]{6}$/i.test(value) ? value : "#000000";
 				text.value = value;
-				picker.disabled = !editable || select.value === PIE_PALETTE_THEME;
+				picker.disabled = !editable || !customEditing;
 				text.disabled = picker.disabled;
 				label.addEventListener("click", () => picker.click());
 				picker.addEventListener("input", () => {
@@ -577,16 +578,17 @@ export class PieForm {
 			if (choice.changed) this.actions.touch();
 		});
 		customize.addEventListener("click", () => {
-			const colors = piePaletteColors(this.pie.leading ?? []);
-			const preset = PIE_PALETTE_PRESETS.find((item) => item.id === select.value) ?? initialPreset;
-			let leading = [...(this.pie.leading ?? [])];
-			for (let index = 0; index < 8; index += 1) leading = setPiePaletteColor(leading, index + 1, colors[index] ?? preset.colors[index]);
-			this.pie.leading = leading;
-			syncCustomOption(PIE_PALETTE_CUSTOM);
+			customEditing = true;
 			renderColorControls();
-			this.actions.touch();
 		});
 		renderColorControls();
+		if (!editable) {
+			parent.createDiv({
+				cls: "pg-data-hint pg-pie-palette-protected",
+				attr: { role: "status" },
+				text: t("检测到内联或嵌套配置，配色已保持只读，以避免改写原 frontmatter。"),
+			});
+		}
 		parent.createDiv({
 			cls: "pg-data-hint pg-pie-palette-hint",
 			text: t("8 个色槽按扇区顺序使用，第 9 个扇区回到第 1 色；只写 config.themeVariables.pie1–pie8，其他 frontmatter 保留。方案颜色固定，不随皮肤变化。"),

@@ -70,17 +70,38 @@ describe("Pie editor interactions", () => {
 		expect(redo(content).disabled).toBe(true);
 	});
 
-	it("copies the selected preset into editable custom color slots", () => {
+	it("opens the selected preset's colors for editing without changing its source", () => {
 		const { modal, content } = mount();
 		const currentSource = () => (modal as unknown as { currentSource(): string }).currentSource();
 		const select = content.querySelector<HTMLSelectElement>(".pg-pie-palette-select")!;
 		select.value = "cool";
 		select.dispatchEvent(new Event("change", { bubbles: true }));
+		const beforeCustomize = currentSource();
 		content.querySelector<HTMLButtonElement>(".pg-pie-palette-customize")!.click();
-		expect(select.value).toBe("custom");
+		expect(select.value).toBe("cool");
+		expect(currentSource()).toBe(beforeCustomize);
 		expect(content.querySelectorAll(".pg-pie-color-slot")).toHaveLength(8);
 		expect((content.querySelector<HTMLInputElement>('.pg-pie-color-hex[aria-label="色值 1"]'))?.value).toBe("#2f6f8f");
-		expect(currentSource()).toContain('pie8: "#');
+		expect(Array.from(content.querySelectorAll<HTMLInputElement>(".pg-pie-color-hex")).every((input) => !input.disabled)).toBe(true);
+	});
+
+	it("does not change source, dirty state, or save when custom mode is opened without editing a slot", () => {
+		const { modal, content, title, onSave } = mount(SOURCE, true);
+		const currentSource = () => (modal as unknown as { currentSource(): string }).currentSource();
+		const before = currentSource();
+		content.querySelector<HTMLButtonElement>(".pg-pie-palette-customize")!.click();
+		expect(currentSource()).toBe(before);
+		expect(title.textContent).not.toContain("●");
+		expect(onSave).not.toHaveBeenCalled();
+		expect(Array.from(content.querySelectorAll<HTMLInputElement>(".pg-pie-color-hex"))).toHaveLength(8);
+		expect(Array.from(content.querySelectorAll<HTMLInputElement>(".pg-pie-color-hex")).every((input) => !input.disabled)).toBe(true);
+	});
+
+	it("explains when inline or nested palette configuration must stay read-only", () => {
+		const source = ["---", "config:", "  pie:", "    themeVariables:", '      pie1: "#112233"', "---", "pie", '    "A" : 1'].join(String.fromCharCode(10));
+		const { content } = mount(source);
+		expect(content.querySelector<HTMLButtonElement>(".pg-pie-palette-customize")!.disabled).toBe(true);
+		expect(content.querySelector(".pg-pie-palette-protected")?.textContent).toContain("内联或嵌套配置");
 	});
 
 	it("updates one custom slot and restores theme-following mode", () => {
