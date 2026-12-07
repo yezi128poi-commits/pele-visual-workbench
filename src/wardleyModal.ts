@@ -79,6 +79,8 @@ export class WardleyModal extends Modal {
 	private drawerBtn: HTMLButtonElement | null = null;
 	private formCollapsed = true;
 	private pendingFocus: string | null = null;
+	private pendingLinkFocus: string | null = null;
+	private selectedLink: string | null = null;
 
 	constructor(private readonly opts: WardleyOptions) {
 		super(opts.app);
@@ -223,6 +225,8 @@ export class WardleyModal extends Modal {
 			openNode: (nodeId: string): void => {
 				this.openNode(nodeId);
 			},
+			createLink: (fromNodeId: string, toNodeId: string): string | null => this.createCanvasLink(fromNodeId, toNodeId),
+			openLink: (linkId: string): void => this.openLink(linkId),
 			notify: (): void => {},
 		};
 	}
@@ -256,8 +260,39 @@ export class WardleyModal extends Modal {
 		this.focusPending();
 	}
 
+	private createCanvasLink(fromNodeId: string, toNodeId: string): string | null {
+		const from = this.draft.nodes.find((node) => node.id === fromNodeId);
+		const to = this.draft.nodes.find((node) => node.id === toNodeId);
+		if (!from || !to || from.id === to.id) return null;
+		if (this.draft.links.some((link) => link.from === from.name && link.to === to.name)) return null;
+		this.seq += 1;
+		const linkId = "new-link-" + this.seq;
+		this.draft.links.push({ id: linkId, from: from.name, to: to.name, dashed: false, flow: "none", label: "" });
+		this.selectedLink = linkId;
+		this.pendingLinkFocus = linkId;
+		this.recordHistory();
+		this.rebuild();
+		return linkId;
+	}
+
+	private openLink(linkId: string): void {
+		this.selectedLink = linkId;
+		this.pendingLinkFocus = linkId;
+		this.focusPending();
+	}
+
 	private focusPending(): void {
-		if (!this.pendingFocus || !this.formEl) return;
+		if (!this.formEl || this.formCollapsed) return;
+		if (this.pendingLinkFocus) {
+			const row = Array.from(this.formEl.querySelectorAll<HTMLElement>(".pg-wardley-link-row"))
+				.find((item) => item.dataset.linkId === this.pendingLinkFocus);
+			if (row) {
+				this.pendingLinkFocus = null;
+				row.scrollIntoView?.({ block: "nearest" });
+				row.querySelector<HTMLElement>("input, select, button")?.focus({ preventScroll: true });
+			}
+		}
+		if (!this.pendingFocus) return;
 		const id = this.pendingFocus;
 		const input = this.formEl.querySelector<HTMLInputElement>(".pg-wardley-node-name-input[data-node-id=\"" + id + "\"]");
 		if (input) {
@@ -459,7 +494,8 @@ export class WardleyModal extends Modal {
 	private renderLinks(host: HTMLElement): void {
 		host.createEl("h3", { cls: "pg-wardley-section-title", text: t("连线") });
 		for (const link of this.draft.links) {
-			const row = host.createDiv({ cls: "pg-wardley-link-row" });
+			const row = host.createDiv({ cls: "pg-wardley-link-row" + (link.id === this.selectedLink ? " is-selected" : "") });
+			row.dataset.linkId = link.id;
 			const from = row.createEl("select", { cls: "pg-input pg-wardley-link-from" });
 			from.setAttribute("aria-label", t("连线起点"));
 			const to = row.createEl("select", { cls: "pg-input pg-wardley-link-to" });

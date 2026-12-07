@@ -132,6 +132,31 @@ describe("WardleyModal", () => {
 		expect(next.slice(2)).toEqual(before.slice(2));
 	});
 
+	it("画布拖拽建线后选中字段行，并以单步撤销且只追加目标连线", async () => {
+		const { modal, content, onSave } = mount();
+		const draft = (modal as unknown as { draft: { nodes: Array<{ id: string }> } }).draft;
+		const canvas = (modal as unknown as { canvasHost(): { createLink(from: string, to: string): string | null } }).canvasHost();
+		const linkId = canvas.createLink(draft.nodes[1]!.id, draft.nodes[0]!.id);
+		expect(linkId).toBe("new-link-1");
+		const row = content.querySelector<HTMLElement>(`.pg-wardley-link-row[data-link-id="${linkId}"]`)!;
+		expect(row.classList.contains("is-selected")).toBe(true);
+		const drawer = content.querySelector<HTMLElement>(".pg-builder-form-drawer")!;
+		expect(drawer.hidden).toBe(true);
+		content.querySelector<HTMLButtonElement>(".pg-builder-drawer-toggle")!.click();
+		expect(drawer.hidden).toBe(false);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(document.activeElement?.closest(".pg-wardley-link-row")).toBe(row);
+		const undo = content.querySelector<HTMLButtonElement>('.pg-builder-canvas-actions button[aria-label="撤销"]')!;
+		expect(undo.disabled).toBe(false);
+		undo.click();
+		expect(content.querySelectorAll(".pg-wardley-link-row")).toHaveLength(1);
+		canvas.createLink(draft.nodes[1]!.id, draft.nodes[0]!.id);
+		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
+		expect(ok).toBe(true);
+		const saved = onSave.mock.calls[0][0] as string;
+		expect(saved).toBe(SOURCE + LF + '    "自研模块" -> "用户需求"');
+	});
+
 	it("连线标签含 %% 时预览报错并禁用保存", async () => {
 		const { modal, content, onSave } = mount();
 		change(content.querySelector<HTMLInputElement>(".pg-wardley-link-label-input")!, "a %% b");

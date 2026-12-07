@@ -23,6 +23,8 @@ interface Harness {
 	markChanged: ReturnType<typeof vi.fn>;
 	openNode: ReturnType<typeof vi.fn>;
 	notify: ReturnType<typeof vi.fn>;
+	createLink: ReturnType<typeof vi.fn>;
+	openLink: ReturnType<typeof vi.fn>;
 	controller: ReturnType<typeof mountWardleyCanvas>;
 }
 
@@ -31,12 +33,17 @@ function fakeRect(left: number, top: number, width: number, height: number): DOM
 }
 
 function setup(): Harness {
+	if (!document.elementFromPoint) {
+		Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => null });
+	}
 	const container = document.createElement("div");
 	document.body.append(container);
 	let draft = wardleyDraft(parseWardley(SOURCE));
 	const markChanged = vi.fn();
 	const openNode = vi.fn();
 	const notify = vi.fn();
+	const createLink = vi.fn(() => "link-new");
+	const openLink = vi.fn();
 	const host: WardleyCanvasHost = {
 		draft: () => draft,
 		replaceDraft: (next) => {
@@ -44,12 +51,14 @@ function setup(): Harness {
 		},
 		markChanged,
 		openNode,
+		createLink,
+		openLink,
 		notify,
 	};
 	const controller = mountWardleyCanvas(container, host);
 	const plot = container.querySelector<HTMLElement>(".pg-wardley-plot")!;
 	Object.defineProperty(plot, "getBoundingClientRect", { value: () => fakeRect(0, 0, 1000, 500) });
-	return { container, draft: () => draft, markChanged, openNode, notify, controller };
+	return { container, draft: () => draft, markChanged, openNode, notify, createLink, openLink, controller };
 }
 
 function node(container: HTMLElement, index = 0): HTMLButtonElement {
@@ -133,5 +142,82 @@ describe("Wardley semantic canvas", () => {
 		const { container, openNode } = setup();
 		node(container, 1).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
 		expect(openNode).toHaveBeenCalledWith("component-3");
+	});
+
+	it("link mode separates link gestures from coordinate dragging and commits one selected link", () => {
+		const { container, draft, markChanged, createLink, openLink } = setup();
+		const mode = container.querySelector<HTMLButtonElement>(".pg-wardley-link-mode")!;
+		mode.click();
+		expect(mode.getAttribute("aria-pressed")).toBe("true");
+		const [target, from] = Array.from(container.querySelectorAll<HTMLButtonElement>(".pg-wardley-node"));
+		const elementFromPoint = vi.spyOn(document, "elementFromPoint").mockReturnValue(target);
+		down(from, 400, 25);
+		move(600, 200);
+		expect(container.querySelector(".pg-wardley-link-preview")).not.toBeNull();
+		expect(target.classList.contains("is-link-target")).toBe(true);
+		up(600, 200);
+		expect(createLink).toHaveBeenCalledWith(from.dataset.nodeId, target.dataset.nodeId);
+		expect(openLink).toHaveBeenCalledWith("link-new");
+		expect(container.querySelector(".pg-wardley-link-preview")).toBeNull();
+		expect(mode.getAttribute("aria-pressed")).toBe("false");
+		expect(draft().nodes[0]!.evolution).toBe(40);
+		expect(markChanged.mock.calls.filter((call) => call[0]?.history)).toHaveLength(0);
+		elementFromPoint.mockRestore();
+	});
+
+	it("rejects self and duplicate directed targets, permits reverse direction", () => {
+		const { container, createLink } = setup();
+		const [from, to] = Array.from(container.querySelectorAll<HTMLButtonElement>(".pg-wardley-node"));
+		const elementFromPoint = vi.spyOn(document, "elementFromPoint");
+		const mode = container.querySelector<HTMLButtonElement>(".pg-wardley-link-mode")!;
+		elementFromPoint.mockReturnValue(from);
+		down(from, 400, 25);
+		up(400, 25);
+		expect(createLink).not.toHaveBeenCalled();
+		elementFromPoint.mockReturnValue(to);
+		down(from, 400, 25);
+		up(800, 150);
+		expect(createLink).not.toHaveBeenCalled();
+		mode.click();
+		elementFromPoint.mockReturnValue(from);
+		down(to, 800, 150);
+		up(400, 25);
+		expect(createLink).toHaveBeenCalledWith(to.dataset.nodeId, from.dataset.nodeId);
+		elementFromPoint.mockRestore();
+	});
+
+	it("Esc cancels a live link gesture before it exits link mode", () => {
+		const { container, controller, createLink } = setup();
+		const mode = container.querySelector<HTMLButtonElement>(".pg-wardley-link-mode")!;
+		const [from, to] = Array.from(container.querySelectorAll<HTMLButtonElement>(".pg-wardley-node"));
+		vi.spyOn(document, "elementFromPoint").mockReturnValue(to);
+		mode.click();
+		down(from, 400, 25);
+		move(600, 200);
+		expect(controller.cancel()).toBe(true);
+		expect(mode.getAttribute("aria-pressed")).toBe("true");
+		expect(container.querySelector(".pg-wardley-link-preview")).toBeNull();
+		expect(controller.cancel()).toBe(true);
+		expect(mode.getAttribute("aria-pressed")).toBe("false");
+		expect(createLink).not.toHaveBeenCalled();
+	});
+
+	it("pointercancel and window blur remove the preview without leaving link mode", () => {
+		const { container, controller } = setup();
+		const mode = container.querySelector<HTMLButtonElement>(".pg-wardley-link-mode")!;
+		const from = node(container, 0);
+		mode.click();
+		down(from, 400, 25);
+		move(600, 200);
+		window.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+		expect(container.querySelector(".pg-wardley-link-preview")).toBeNull();
+		expect(mode.getAttribute("aria-pressed")).toBe("true");
+
+		down(from, 400, 25);
+		move(600, 200);
+		window.dispatchEvent(new Event("blur"));
+		expect(container.querySelector(".pg-wardley-link-preview")).toBeNull();
+		expect(mode.getAttribute("aria-pressed")).toBe("true");
+		controller.destroy();
 	});
 });

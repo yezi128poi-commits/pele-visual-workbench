@@ -19,6 +19,8 @@ export interface WardleyCanvasHost {
 	replaceDraft(draft: WardleyDraft): void;
 	markChanged(options?: WardleyCanvasChange): void;
 	openNode(nodeId: string): void;
+	createLink(fromNodeId: string, toNodeId: string): string | null;
+	openLink(linkId: string): void;
 	notify(message: string): void;
 }
 
@@ -73,6 +75,13 @@ interface DragState {
 	moved: boolean;
 }
 
+interface LinkDragState {
+	fromNodeId: string;
+	startX: number;
+	startY: number;
+	targetNodeId: string | null;
+}
+
 /**
  * Wardley semantic canvas.
  *
@@ -96,7 +105,14 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 	}
 	const root = el("div", "pg-wardley-canvas");
 	const help = el("p", "pg-wardley-help");
-	help.textContent = t("拖动节点调整可见性与演化；方向键微调，Shift 5；Delete 删除，Enter 打开字段。连线与演进趋势在字段面板编辑。");
+	help.textContent = t("拖动节点调整可见性与演化；方向键微调，Shift 5；Delete 删除，Enter 打开字段。");
+	const actions = el("div", "pg-wardley-canvas-actions");
+	const linkModeButton = el("button", "pg-mini pg-wardley-link-mode") as HTMLButtonElement;
+	linkModeButton.type = "button";
+	linkModeButton.textContent = t("连线");
+	linkModeButton.setAttribute("aria-pressed", "false");
+	linkModeButton.setAttribute("aria-label", t("创建连线"));
+	actions.append(linkModeButton);
 	const live = el("p", "pg-wardley-live");
 	live.setAttribute("role", "status");
 	live.setAttribute("aria-live", "polite");
@@ -117,11 +133,13 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 	xLabel.textContent = t("演化");
 	plot.append(bandsLayer, links, labelsLayer, notesLayer, nodesLayer, yLabel, xLabel);
 	viewport.append(plot);
-	root.append(help, live, viewport);
+	root.append(help, actions, live, viewport);
 	container.append(root);
 
 	let disposed = false;
 	let dragging: DragState | null = null;
+	let linkDragging: LinkDragState | null = null;
+	let linkMode = false;
 	let selected: string | null = null;
 
 	const announce = (message: string): void => {
@@ -131,6 +149,52 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 
 	const nodeMap = (): Map<string, WardleyDraftNode> => {
 		return new Map(host.draft().nodes.map((node) => [node.name, node]));
+	};
+
+	const setLinkMode = (enabled: boolean): void => {
+		linkMode = enabled;
+		linkModeButton.setAttribute("aria-pressed", String(enabled));
+		linkModeButton.classList.toggle("is-active", enabled);
+		plot.classList.toggle("is-link-mode", enabled);
+		if (enabled) announce(t("连线模式：从起点拖到目标节点；Esc 退出。"));
+	};
+
+	const targetAt = (x: number, y: number, fromNodeId: string): string | null => {
+		const target = doc.elementFromPoint(x, y)?.closest<HTMLButtonElement>("button.pg-wardley-node");
+		const nodeId = target?.dataset.nodeId;
+		if (!nodeId || nodeId === fromNodeId) return null;
+		const draft = host.draft();
+		const from = draft.nodes.find((node) => node.id === fromNodeId);
+		const to = draft.nodes.find((node) => node.id === nodeId);
+		if (!from || !to || draft.links.some((link) => link.from === from.name && link.to === to.name)) return null;
+		return nodeId;
+	};
+
+	const clearLinkPreview = (): void => {
+		links.querySelector(".pg-wardley-link-preview")?.remove();
+		allNodes().forEach((node) => node.classList.remove("is-link-target", "is-link-invalid"));
+	};
+
+	const setLinkPreview = (x: number, y: number): void => {
+		const state = linkDragging;
+		if (!state) return;
+		clearLinkPreview();
+		const rect = plot.getBoundingClientRect();
+		if (!rect.width || !rect.height) return;
+		const from = host.draft().nodes.find((node) => node.id === state.fromNodeId);
+		if (!from) return;
+		const line = svgEl("line", "pg-wardley-link-preview");
+		line.setAttribute("x1", String(from.evolution));
+		line.setAttribute("y1", String(100 - from.visibility));
+		line.setAttribute("x2", String(clamp(((x - rect.left) / rect.width) * 100, 0, 100)));
+		line.setAttribute("y2", String(clamp(((y - rect.top) / rect.height) * 100, 0, 100)));
+		line.setAttribute("vector-effect", "non-scaling-stroke");
+		links.append(line);
+		state.targetNodeId = targetAt(x, y, state.fromNodeId);
+		allNodes().forEach((node) => {
+			if (node.dataset.nodeId === state.targetNodeId) node.classList.add("is-link-target");
+			else if (node.dataset.nodeId === state.fromNodeId) node.classList.add("is-link-invalid");
+		});
 	};
 
 	const setNodePosition = (node: WardleyDraftNode, element: HTMLElement): void => {
@@ -260,7 +324,7 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 			if (node.kind === "component") item.append(dot);
 			item.append(name);
 			setNodePosition(node, item);
-			item.addEventListener("pointerdown", (event) => startDrag(event, node.id, item));
+			item.addEventListener("pointerdown", (event) => linkMode ? startLinkDrag(event, node.id) : startDrag(event, node.id, item));
 			item.addEventListener("keydown", (event) => onNodeKey(event, node.id));
 			nodesLayer.append(item);
 		}
@@ -337,6 +401,68 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 		win.removeEventListener("blur", onBlur);
 		win.removeEventListener("keydown", onDragKey, true);
 		state.element.classList.remove("is-dragging");
+	};
+
+	const cleanupLinkDrag = (): void => {
+		if (!linkDragging) return;
+		linkDragging = null;
+		win.removeEventListener("pointermove", onLinkPointerMove);
+		win.removeEventListener("pointerup", onLinkPointerUp);
+		win.removeEventListener("pointercancel", onLinkPointerCancel);
+		win.removeEventListener("blur", onLinkBlur);
+		win.removeEventListener("keydown", onLinkKey, true);
+		clearLinkPreview();
+	};
+
+	const cancelLinkDrag = (): boolean => {
+		if (!linkDragging) return false;
+		cleanupLinkDrag();
+		announce(t("已取消创建连线。"));
+		return true;
+	};
+
+	const onLinkPointerMove = (event: PointerEvent): void => setLinkPreview(event.clientX, event.clientY);
+
+	const onLinkPointerUp = (event: PointerEvent): void => {
+		const state = linkDragging;
+		if (!state) return;
+		const targetId = targetAt(event.clientX, event.clientY, state.fromNodeId);
+		cleanupLinkDrag();
+		if (!targetId) {
+			announce(t("目标无效，未创建连线。"));
+			return;
+		}
+		const linkId = host.createLink(state.fromNodeId, targetId);
+		if (!linkId) {
+			announce(t("该连线已存在，未重复创建。"));
+			return;
+		}
+		setLinkMode(false);
+		host.openLink(linkId);
+		render();
+		announce(t("连线已创建；记为一个撤销步。"));
+	};
+
+	const onLinkPointerCancel = (): void => { cancelLinkDrag(); };
+	const onLinkBlur = (): void => { cancelLinkDrag(); };
+	const onLinkKey = (event: KeyboardEvent): void => {
+		if (event.key !== "Escape") return;
+		event.preventDefault();
+		event.stopPropagation();
+		event.stopImmediatePropagation();
+		cancelLinkDrag();
+	};
+
+	const startLinkDrag = (event: PointerEvent, fromNodeId: string): void => {
+		if (event.button !== 0 || linkDragging) return;
+		event.preventDefault();
+		linkDragging = { fromNodeId, startX: event.clientX, startY: event.clientY, targetNodeId: null };
+		setLinkPreview(event.clientX, event.clientY);
+		win.addEventListener("pointermove", onLinkPointerMove);
+		win.addEventListener("pointerup", onLinkPointerUp);
+		win.addEventListener("pointercancel", onLinkPointerCancel);
+		win.addEventListener("blur", onLinkBlur);
+		win.addEventListener("keydown", onLinkKey, true);
 	};
 
 	const cancelDrag = (): boolean => {
@@ -421,6 +547,8 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 		win.addEventListener("keydown", onDragKey, true);
 	};
 
+	linkModeButton.addEventListener("click", () => setLinkMode(!linkMode));
+
 	const onResize = (): void => {
 		if (!disposed) paintLinks();
 	};
@@ -438,11 +566,16 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 			render(focusId);
 		},
 		cancel(): boolean {
-			return cancelDrag();
+			if (cancelDrag()) return true;
+			if (cancelLinkDrag()) return true;
+			if (!linkMode) return false;
+			setLinkMode(false);
+			return true;
 		},
 		destroy(): void {
 			disposed = true;
 			cleanupDrag();
+			cleanupLinkDrag();
 			observer?.disconnect();
 			observer = null;
 			root.remove();

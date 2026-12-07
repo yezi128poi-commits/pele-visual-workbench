@@ -24,6 +24,17 @@
 	min-height: 16px;
 }
 
+.pg-wardley-canvas-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.pg-wardley-link-mode.is-active {
+	border-color: var(--pg-color-info);
+	background: color-mix(in srgb, var(--pg-color-info) 16%, var(--background-primary));
+}
+
 .pg-wardley-viewport {
 	flex: 1 1 auto;
 	min-height: 0;
@@ -85,6 +96,26 @@
 .pg-wardley-link {
 	stroke: var(--text-faint);
 	stroke-width: 1;
+}
+
+.pg-wardley-link-preview {
+	stroke: var(--pg-color-info);
+	stroke-width: 2;
+	stroke-dasharray: 3 2;
+	pointer-events: none;
+}
+
+.pg-wardley-plot.is-link-mode .pg-wardley-node {
+	cursor: crosshair;
+}
+
+.pg-wardley-node.is-link-target {
+	border-color: var(--pg-color-info);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pg-color-info) 35%, transparent);
+}
+
+.pg-wardley-node.is-link-invalid {
+	border-color: var(--text-error);
 }
 
 .pg-wardley-evolve {
@@ -246,6 +277,11 @@
 	border: 1px solid var(--pg-border);
 	border-radius: var(--pg-radius);
 	background: var(--pg-surface);
+}
+
+.pg-wardley-link-row.is-selected {
+	border-color: var(--pg-color-info);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--pg-color-info) 28%, transparent);
 }
 
 .pg-wardley-card {
