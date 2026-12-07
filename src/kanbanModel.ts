@@ -379,6 +379,92 @@ function cardIndentFor(doc: KanbanDoc, columnUid: string, fallback: string): str
 	return column.indent + (fallback.slice(column.indent.length) || "  ");
 }
 
+function nextUid(doc: KanbanDoc, kind: "card" | "column"): string {
+	const prefix = `kanban-${kind}-`;
+	const used = new Set(doc.rows.flatMap((row) => row.kind === "card" || row.kind === "column" ? [row.uid] : []));
+	let candidate = Array.from(used).filter((uid) => uid.startsWith(prefix)).length;
+	while (used.has(`${prefix}${candidate}`)) candidate += 1;
+	return `${prefix}${candidate}`;
+}
+
+function sourceTitleRange(row: ColumnRow | CardRow): { start: number; end: number } {
+	const contentEnd = row.kind === "card" && row.metadataStart !== null ? row.metadataStart : row.raw.length;
+	const content = row.raw.slice(row.indent.length, contentEnd).trimEnd();
+	const bracket = /^(?:[^\s\[\]]+\s*)?\[(.*)\]$/.exec(content);
+	if (bracket) {
+		const titleStart = content.indexOf("[") + 1;
+		return { start: row.indent.length + titleStart, end: row.indent.length + titleStart + bracket[1]!.length };
+	}
+	return { start: row.indent.length, end: row.indent.length + content.length };
+}
+
+function replaceTitle(row: ColumnRow | CardRow, title: string): void {
+	const range = sourceTitleRange(row);
+	const raw = row.raw.slice(0, range.start) + title + row.raw.slice(range.end);
+	const parsed = row.kind === "column"
+		? parseColumn(raw, row.line, row.uid)
+		: parseCard(raw, row.line, row.uid);
+	Object.assign(row, parsed);
+}
+
+function appendBeforeTrailingBlankRows(doc: KanbanDoc, rows: KanbanRow[]): void {
+	let index = doc.rows.length;
+	while (index > 0 && doc.rows[index - 1]?.kind === "blank") index -= 1;
+	doc.rows.splice(index, 0, ...rows);
+	refresh(doc);
+}
+
+export function addKanbanColumn(doc: KanbanDoc, title: string): string {
+	const uid = nextUid(doc, "column");
+	const indent = doc.columns[0]?.indent ?? "  ";
+	appendBeforeTrailingBlankRows(doc, [parseColumn(`${indent}${title}`, 0, uid)]);
+	return uid;
+}
+
+export function renameKanbanColumn(doc: KanbanDoc, columnUid: string, title: string): void {
+	const { row } = findColumnRow(doc, columnUid);
+	replaceTitle(row, title);
+	refresh(doc);
+}
+
+export function deleteKanbanColumn(doc: KanbanDoc, columnUid: string): void {
+	const { index } = findColumnRow(doc, columnUid);
+	const start = attachedStart(doc.rows, index);
+	let end = index + 1;
+	while (end < doc.rows.length && doc.rows[end]?.kind !== "column") end += 1;
+	doc.rows.splice(start, end - start);
+	refresh(doc);
+}
+
+export function addKanbanCard(doc: KanbanDoc, columnUid: string, title: string): string {
+	const column = findColumnRow(doc, columnUid).row;
+	const columnIndex = doc.rows.indexOf(column);
+	const nextColumn = doc.rows.findIndex((row, index) => index > columnIndex && row.kind === "column");
+	let insertion = nextColumn < 0 ? doc.rows.length : attachedStart(doc.rows, nextColumn);
+	if (nextColumn < 0) {
+		while (insertion > columnIndex + 1 && doc.rows[insertion - 1]?.kind === "blank") insertion -= 1;
+	}
+	const indent = cardIndentFor(doc, columnUid, column.indent + "  ");
+	const uid = nextUid(doc, "card");
+	const row = parseCard(`${indent}[${title}]`, 0, uid);
+	doc.rows.splice(insertion, 0, row);
+	refresh(doc);
+	return uid;
+}
+
+export function renameKanbanCard(doc: KanbanDoc, cardUid: string, title: string): void {
+	const { row } = findCardRow(doc, cardUid);
+	replaceTitle(row, title);
+	refresh(doc);
+}
+
+export function deleteKanbanCard(doc: KanbanDoc, cardUid: string): void {
+	const { index } = findCardRow(doc, cardUid);
+	const start = cardGroupStart(doc, index);
+	doc.rows.splice(start, index - start + 1);
+	refresh(doc);
+}
+
 export function moveKanbanCard(doc: KanbanDoc, cardUid: string, targetColumnUid: string, targetIndex: number): void {
 	const { row, index } = findCardRow(doc, cardUid);
 	findColumnRow(doc, targetColumnUid);

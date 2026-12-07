@@ -9,12 +9,20 @@ export interface KanbanCanvasHost {
 	selectCard(uid: string): void;
 	selectColumn(uid: string): void;
 	move(move: KanbanMove): void;
+	addColumn(): void;
+	addCard(columnUid: string): void;
+	renameColumn(uid: string, title: string): void;
+	renameCard(uid: string, title: string): void;
+	deleteColumn(uid: string): void;
+	deleteCard(uid: string): void;
 	clearSelection(): void;
 }
 
 export interface KanbanCanvasController {
 	refresh(): void;
 	clearSelection(): boolean;
+	cancelDrag(): boolean;
+	scrollBy(delta: number): void;
 	destroy(): void;
 }
 
@@ -27,10 +35,13 @@ interface DragState {
 	origin: HTMLElement;
 	sourceColumnUid: string | null;
 	active: boolean;
+	ghost: HTMLElement | null;
 }
 
-/** Accessible horizontal Kanban board with pointer and keyboard reordering. */
+/** Horizontal Kanban board with accessible keyboard movement and pointer reordering. */
 export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost): KanbanCanvasController {
+	const viewport = host;
+	const board = host.createDiv({ cls: "pg-kanban-board" });
 	let drag: DragState | null = null;
 	let releaseDragListeners: (() => void) | null = null;
 	let selectedCard: string | null = null;
@@ -47,34 +58,71 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 			render();
 			return true;
 		},
+		cancelDrag(): boolean {
+			if (!drag) return false;
+			cancelPointerDrag();
+			clearDropIndicators();
+			return true;
+		},
+		scrollBy(delta: number): void {
+			viewport.scrollLeft += delta;
+		},
 		destroy(): void {
 			destroyed = true;
 			cancelPointerDrag();
-			host.empty();
+			board.remove();
 		},
 	};
 
 	function cancelPointerDrag(): void {
 		drag?.origin.removeClass("is-dragging");
+		drag?.ghost?.remove();
 		releaseDragListeners?.();
 		releaseDragListeners = null;
 		drag = null;
 	}
 
 	function targetAt(event: PointerEvent): HTMLElement | null {
-		return (host.ownerDocument.elementFromPoint?.(event.clientX, event.clientY) as HTMLElement | null)
-			?? event.target as HTMLElement | null;
+		const hit = host.ownerDocument.elementFromPoint?.(event.clientX, event.clientY);
+		if (hit) return hit as HTMLElement;
+		const target = event.target;
+		return target && "closest" in target ? target as HTMLElement : null;
 	}
 
-	function clearDropTargets(): void {
-		for (const element of Array.from(host.querySelectorAll<HTMLElement>(".is-drop-target"))) element.removeClass("is-drop-target");
+	function clearDropIndicators(): void {
+		for (const element of Array.from(board.querySelectorAll<HTMLElement>(".is-drop-target, .is-drop-before, .is-drop-after"))) {
+			element.removeClass("is-drop-target", "is-drop-before", "is-drop-after");
+		}
 	}
 
-	function updateDropTarget(target: HTMLElement | null): void {
-		clearDropTargets();
+	function updateGhost(event: PointerEvent): void {
+		if (!drag) return;
+		if (!drag.ghost) {
+			drag.ghost = host.ownerDocument.createElement("div");
+			drag.ghost.className = `pg-kanban-drag-ghost is-${drag.kind}`;
+			drag.ghost.textContent = drag.origin.textContent?.trim() ?? "";
+			host.ownerDocument.body.append(drag.ghost);
+		}
+		drag.ghost.style.transform = `translate(${event.clientX + 12}px, ${event.clientY + 12}px)`;
+	}
+
+	function updateDropTarget(target: HTMLElement | null, event: PointerEvent): void {
+		clearDropIndicators();
 		if (!target || !drag) return;
-		const selector = drag.kind === "column" ? ".pg-kanban-column" : ".pg-kanban-cards";
-		target.closest<HTMLElement>(selector)?.addClass("is-drop-target");
+		const item = target.closest<HTMLElement>(drag.kind === "column" ? ".pg-kanban-column" : ".pg-kanban-card");
+		if (!item) return;
+		item.addClass("is-drop-target");
+		const bounds = item.getBoundingClientRect();
+		const after = drag.kind === "column"
+			? event.clientX > bounds.left + bounds.width / 2
+			: event.clientY > bounds.top + bounds.height / 2;
+		item.addClass(after ? "is-drop-after" : "is-drop-before");
+	}
+
+	function autoScroll(event: PointerEvent): void {
+		const bounds = viewport.getBoundingClientRect();
+		if (event.clientX < bounds.left + 36) viewport.scrollLeft -= 14;
+		else if (event.clientX > bounds.right - 36) viewport.scrollLeft += 14;
 	}
 
 	function finishPointerDrag(event: PointerEvent): void {
@@ -83,14 +131,17 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 		const target = targetAt(event);
 		const active = state.active;
 		cancelPointerDrag();
-		clearDropTargets();
-		state.origin.removeClass("is-dragging");
+		clearDropIndicators();
 		if (!active || !target) return;
 		if (state.kind === "column") {
 			const targetColumn = target.closest<HTMLElement>(".pg-kanban-column");
 			const uid = targetColumn?.dataset.columnUid;
-			const index = options.columns().findIndex((column) => column.uid === uid);
-			if (index >= 0) options.move({ kind: "column", uid: state.uid, index });
+			let index = options.columns().findIndex((column) => column.uid === uid);
+			if (index >= 0 && targetColumn) {
+				const bounds = targetColumn.getBoundingClientRect();
+				if (event.clientX > bounds.left + bounds.width / 2) index += 1;
+				options.move({ kind: "column", uid: state.uid, index: Math.min(index, options.columns().length - 1) });
+			}
 			return;
 		}
 		const list = target.closest<HTMLElement>("[data-card-list]");
@@ -115,16 +166,7 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 	function beginPointerDrag(event: PointerEvent, kind: DragState["kind"], uid: string, sourceColumnUid: string | null, origin: HTMLElement): void {
 		if (event.button !== 0 || destroyed) return;
 		cancelPointerDrag();
-		drag = {
-			kind,
-			uid,
-			startX: event.clientX,
-			startY: event.clientY,
-			pointerId: event.pointerId,
-			origin,
-			sourceColumnUid,
-			active: false,
-		};
+		drag = { kind, uid, startX: event.clientX, startY: event.clientY, pointerId: event.pointerId, origin, sourceColumnUid, active: false, ghost: null };
 		const onMove = (move: PointerEvent): void => {
 			const state = drag;
 			if (!state || move.pointerId !== state.pointerId) return;
@@ -132,18 +174,20 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 			state.active = true;
 			move.preventDefault();
 			state.origin.addClass("is-dragging");
-			updateDropTarget(targetAt(move));
+			updateGhost(move);
+			autoScroll(move);
+			updateDropTarget(targetAt(move), move);
 		};
 		const onUp = (up: PointerEvent): void => finishPointerDrag(up);
 		const onCancel = (cancel: PointerEvent): void => {
 			if (drag?.pointerId === cancel.pointerId) {
 				cancelPointerDrag();
-				clearDropTargets();
+				clearDropIndicators();
 			}
 		};
 		const onBlur = (): void => {
 			cancelPointerDrag();
-			clearDropTargets();
+			clearDropIndicators();
 		};
 		const doc = host.ownerDocument;
 		const win = doc.defaultView;
@@ -160,21 +204,43 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 		};
 	}
 
+	function beginRename(element: HTMLElement, current: string, commit: (title: string) => void): void {
+		const input = host.ownerDocument.createElement("input");
+		input.className = "pg-kanban-title-input";
+		input.value = current;
+		element.replaceWith(input);
+		input.focus();
+		input.select();
+		const finish = (save: boolean): void => {
+			if (!input.isConnected) return;
+			if (save && input.value.trim()) commit(input.value.trim());
+			else render();
+		};
+		input.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") { event.preventDefault(); finish(true); }
+			if (event.key === "Escape") { event.preventDefault(); finish(false); }
+		});
+		input.addEventListener("blur", () => finish(true), { once: true });
+	}
+
 	function render(): void {
 		if (destroyed) return;
-		host.empty();
-		host.addClass("pg-kanban-board");
+		board.empty();
 		for (const [columnIndex, column] of options.columns().entries()) {
-			const columnEl = host.createDiv({ cls: "pg-kanban-column", attr: { "data-column-uid": column.uid } });
+			const columnEl = board.createDiv({ cls: "pg-kanban-column", attr: { "data-column-uid": column.uid } });
 			const header = columnEl.createDiv({ cls: "pg-kanban-column-head", attr: { tabindex: "0", role: "button" } });
-			header.createSpan({ cls: "pg-kanban-column-title", text: column.title });
+			const title = header.createSpan({ cls: "pg-kanban-column-title", text: column.title });
 			header.createSpan({ cls: "pg-kanban-count", text: String(column.cards.length) });
+			const removeColumn = header.createEl("button", { cls: "pg-kanban-delete", text: "×", attr: { type: "button", "aria-label": "删除列" } });
+			removeColumn.addEventListener("click", (event) => { event.stopPropagation(); options.deleteColumn(column.uid); });
+			title.addEventListener("dblclick", () => beginRename(title, column.title, (value) => options.renameColumn(column.uid, value)));
 			if (selectedColumn === column.uid) columnEl.addClass("is-selected");
 			header.addEventListener("click", () => {
 				selectedColumn = column.uid;
 				selectedCard = null;
+				for (const item of Array.from(board.querySelectorAll<HTMLElement>(".pg-kanban-column"))) item.toggleClass("is-selected", item === columnEl);
+				for (const item of Array.from(board.querySelectorAll<HTMLElement>(".pg-kanban-card"))) item.removeClass("is-selected");
 				options.selectColumn(column.uid);
-				render();
 			});
 			header.addEventListener("pointerdown", (event) => beginPointerDrag(event, "column", column.uid, null, header));
 			header.addEventListener("keydown", (event) => {
@@ -188,7 +254,8 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 			if (column.cards.length === 0) list.createDiv({ cls: "pg-kanban-empty", text: "拖放卡片到此列" });
 			for (const [cardIndex, card] of column.cards.entries()) {
 				const cardEl = list.createDiv({ cls: "pg-kanban-card", attr: { "data-card-uid": card.uid, tabindex: "0", role: "button" } });
-				cardEl.createSpan({ cls: "pg-kanban-card-title", text: card.title });
+				const cardTitle = cardEl.createSpan({ cls: "pg-kanban-card-title", text: card.title });
+				cardTitle.addEventListener("dblclick", (event) => { event.stopPropagation(); beginRename(cardTitle, card.title, (value) => options.renameCard(card.uid, value)); });
 				const badges = cardEl.createDiv({ cls: "pg-kanban-badges" });
 				for (const key of ["ticket", "assigned", "priority"] as const) {
 					const value = card.metadata[key];
@@ -198,9 +265,11 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 				cardEl.addEventListener("click", () => {
 					selectedCard = card.uid;
 					selectedColumn = null;
+					for (const item of Array.from(board.querySelectorAll<HTMLElement>(".pg-kanban-column"))) item.removeClass("is-selected");
+					for (const item of Array.from(board.querySelectorAll<HTMLElement>(".pg-kanban-card"))) item.toggleClass("is-selected", item === cardEl);
 					options.selectCard(card.uid);
-					render();
 				});
+				cardEl.addEventListener("contextmenu", (event) => { event.preventDefault(); options.deleteCard(card.uid); });
 				cardEl.addEventListener("pointerdown", (event) => beginPointerDrag(event, "card", card.uid, column.uid, cardEl));
 				cardEl.addEventListener("keydown", (event) => {
 					if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
@@ -216,6 +285,8 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 					if (targetColumn) options.move({ kind: "card", uid: card.uid, columnUid: targetColumn.uid, index: targetColumn.cards.length });
 				});
 			}
+			const addCard = columnEl.createEl("button", { cls: "pg-kanban-add-card", text: "+ 添加卡片", attr: { type: "button" } });
+			addCard.addEventListener("click", () => options.addCard(column.uid));
 		}
 	}
 

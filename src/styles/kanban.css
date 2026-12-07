@@ -6,13 +6,15 @@
 
 .pg-builder-body.pg-kanban-layout.has-form-drawer {
 	grid-template-columns: minmax(0, 1fr) minmax(220px, 280px) minmax(260px, 0.8fr);
+	grid-template-rows: minmax(0, 1fr);
 }
 
 .pg-builder-body.pg-kanban-layout.has-form-drawer:not(.is-form-open) {
 	grid-template-columns: minmax(0, 1fr) minmax(260px, 0.8fr);
+	grid-template-rows: minmax(0, 1fr);
 }
 
-.pg-builder-body.pg-kanban-layout.has-form-drawer.is-form-open .pg-kanban-canvas {
+.pg-builder-body.pg-kanban-layout.has-form-drawer.is-form-open .pg-kanban-canvas-wrap {
 	grid-column: 1;
 	grid-row: 1;
 }
@@ -36,6 +38,8 @@
 	min-height: 0;
 	flex: 1 1 auto;
 	overflow: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
 }
 
 .pg-kanban-board {
@@ -48,7 +52,89 @@
 	padding: 4px 2px 12px;
 }
 
+.pg-kanban-canvas-wrap {
+	min-height: 0;
+}
+
+.pg-kanban-column-head {
+	position: relative;
+}
+
+.pg-kanban-delete {
+	flex: 0 0 auto;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.pg-kanban-delete:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-error);
+}
+
+.pg-kanban-add-card {
+	margin: 8px;
+	padding: 7px;
+	border: 1px dashed var(--background-modifier-border);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.pg-kanban-title-input {
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.pg-kanban-drag-ghost {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: 10000;
+	max-width: 260px;
+	padding: 10px;
+	border: 1px solid var(--pg-focus-ring);
+	border-radius: 8px;
+	background: var(--background-primary);
+	box-shadow: var(--pg-shadow-card);
+	opacity: 0.92;
+	pointer-events: none;
+}
+
+.pg-kanban-column.is-drop-before::before,
+.pg-kanban-column.is-drop-after::after {
+	position: absolute;
+	top: 4px;
+	bottom: 4px;
+	width: 3px;
+	border-radius: 4px;
+	background: var(--pg-focus-ring);
+	content: "";
+}
+
+.pg-kanban-column.is-drop-before::before { left: -8px; }
+.pg-kanban-column.is-drop-after::after { right: -8px; }
+
+.pg-kanban-card.is-drop-before::before,
+.pg-kanban-card.is-drop-after::after {
+	position: absolute;
+	left: 8px;
+	right: 8px;
+	height: 3px;
+	border-radius: 4px;
+	background: var(--pg-focus-ring);
+	content: "";
+}
+
+.pg-kanban-card { position: relative; }
+.pg-kanban-card.is-drop-before::before { top: -6px; }
+.pg-kanban-card.is-drop-after::after { bottom: -6px; }
+
 .pg-kanban-column {
+	position: relative;
 	flex: 0 0 248px;
 	min-width: 0;
 	max-height: 100%;
@@ -183,7 +269,7 @@
 	}
 
 	.pg-builder-body.pg-kanban-layout.has-form-drawer.is-form-open {
-		grid-template-rows: minmax(260px, 1fr) minmax(180px, 0.45fr) minmax(180px, 0.55fr);
+		grid-template-rows: minmax(240px, 1fr) minmax(150px, 0.45fr) minmax(180px, 0.55fr);
 	}
 
 	.pg-builder-body.pg-kanban-layout.has-form-drawer.is-form-open .pg-kanban-drawer {
@@ -194,6 +280,16 @@
 	.pg-builder-body.pg-kanban-layout.has-form-drawer.is-form-open .pg-builder-preview {
 		grid-column: 1;
 		grid-row: 3;
+	}
+
+	.pg-builder-body.pg-kanban-layout.has-form-drawer:not(.is-form-open) .pg-kanban-canvas-wrap {
+		grid-column: 1;
+		grid-row: 1;
+	}
+
+	.pg-builder-body.pg-kanban-layout.has-form-drawer:not(.is-form-open) .pg-builder-preview {
+		grid-column: 1;
+		grid-row: 2;
 	}
 
 	.pg-kanban-drawer {

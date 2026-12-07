@@ -8,7 +8,13 @@ import { SnapshotHistory } from "./editor/snapshotHistory";
 import {
 	moveKanbanCard,
 	moveKanbanColumn,
+	addKanbanCard,
+	addKanbanColumn,
+	deleteKanbanCard,
+	deleteKanbanColumn,
 	parseKanban,
+	renameKanbanCard,
+	renameKanbanColumn,
 	serializeKanban,
 	setKanbanCardMetadata,
 	type KanbanDoc,
@@ -66,6 +72,7 @@ export class KanbanModal extends Modal {
 	private redoBtn: HTMLButtonElement | null = null;
 	private drawerBtn: HTMLButtonElement | null = null;
 	private keysInstalled = false;
+	private pendingScrollLeft = 0;
 
 	constructor(private readonly opts: KanbanOptions) {
 		super(opts.app);
@@ -117,6 +124,11 @@ export class KanbanModal extends Modal {
 	onEscapeKey(event: KeyboardEvent): void {
 		const consumed = consumeEditorEscape(event, [
 			() => {
+				if (!this.canvas?.cancelDrag()) return false;
+				event.preventDefault();
+				return true;
+			},
+			() => {
 				if (!this.isTyping()) return false;
 				(event.target as HTMLElement | null)?.blur?.();
 				event.preventDefault();
@@ -141,6 +153,7 @@ export class KanbanModal extends Modal {
 	}
 
 	private build(): void {
+		this.pendingScrollLeft = this.contentEl.querySelector<HTMLElement>(".pg-kanban-board-host")?.scrollLeft ?? this.pendingScrollLeft;
 		this.canvas?.destroy();
 		this.canvas = null;
 		this.contentEl.empty();
@@ -158,6 +171,12 @@ export class KanbanModal extends Modal {
 		this.redoBtn = actions.createEl("button", { cls: "clickable-icon pg-icon", attr: { "aria-label": t("重做"), title: t("重做") } });
 		setIcon(this.redoBtn, "redo-2");
 		this.redoBtn.addEventListener("click", () => this.redo());
+		const scrollLeft = actions.createEl("button", { cls: "pg-mini", text: "左移", attr: { type: "button", "aria-label": "向左浏览看板" } });
+		scrollLeft.addEventListener("click", () => this.canvas?.scrollBy(-320));
+		const scrollRight = actions.createEl("button", { cls: "pg-mini", text: "右移", attr: { type: "button", "aria-label": "向右浏览看板" } });
+		scrollRight.addEventListener("click", () => this.canvas?.scrollBy(320));
+		const addColumn = actions.createEl("button", { cls: "pg-mini", text: "+ 新建列", attr: { type: "button", "aria-label": "新建列" } });
+		addColumn.addEventListener("click", () => this.addColumn());
 		this.drawerBtn = actions.createEl("button", { cls: "pg-mini pg-builder-drawer-toggle", attr: { "aria-expanded": "false" } });
 		this.drawerBtn.addEventListener("click", () => this.setDrawerOpen(!this.drawerOpen));
 		const board = canvasWrap.createDiv({ cls: "pg-kanban-board-host" });
@@ -174,11 +193,18 @@ export class KanbanModal extends Modal {
 				this.renderDrawer();
 			},
 			move: (move) => this.move(move),
+			addColumn: () => this.addColumn(),
+			addCard: (columnUid) => this.addCard(columnUid),
+			renameColumn: (uid, title) => this.renameColumn(uid, title),
+			renameCard: (uid, title) => this.renameCard(uid, title),
+			deleteColumn: (uid) => this.deleteColumn(uid),
+			deleteCard: (uid) => this.deleteCard(uid),
 			clearSelection: () => {
 				this.selectedCardUid = null;
 				this.selectedColumnUid = null;
 			},
 		});
+		board.scrollLeft = this.pendingScrollLeft;
 
 		const drawer = body.createDiv({ cls: "pg-builder-form-drawer pg-kanban-drawer", attr: { id: "pg-kanban-fields" } });
 		this.drawerEl = drawer;
@@ -210,10 +236,23 @@ export class KanbanModal extends Modal {
 		content.empty();
 		const card = this.kanban.columns.flatMap((column) => column.cards).find((item) => item.uid === this.selectedCardUid);
 		if (!card) {
-			content.createEl("p", { cls: "pg-hint", text: this.selectedColumnUid ? t("已选择此列。") : t("选择一张卡片以编辑元数据。") });
+			if (this.selectedColumnUid) {
+				const column = this.kanban.columns.find((item) => item.uid === this.selectedColumnUid);
+				content.createEl("p", { cls: "pg-hint", text: t("已选择此列。") });
+				if (column) {
+					const title = content.createEl("input", { cls: "pg-input", attr: { type: "text", "aria-label": "列标题" } });
+					title.value = column.title;
+					title.addEventListener("change", () => this.renameColumn(column.uid, title.value));
+					const remove = content.createEl("button", { cls: "pg-mini", text: "删除列", attr: { type: "button" } });
+					remove.addEventListener("click", () => this.deleteColumn(column.uid));
+				}
+			} else content.createEl("p", { cls: "pg-hint", text: t("选择一张卡片以编辑元数据。") });
 			return;
 		}
 		content.createEl("h3", { cls: "pg-kanban-detail-title", text: card.title });
+		const title = content.createEl("input", { cls: "pg-input", attr: { type: "text", "aria-label": "卡片标题" } });
+		title.value = card.title;
+		title.addEventListener("change", () => this.renameCard(card.uid, title.value));
 		for (const field of METADATA_FIELDS) {
 			const wrap = content.createDiv({ cls: "pg-field" });
 			const inputId = `pg-kanban-${field.key}`;
@@ -231,6 +270,60 @@ export class KanbanModal extends Modal {
 				}
 			});
 		}
+		const remove = content.createEl("button", { cls: "pg-mini", text: "删除卡片", attr: { type: "button" } });
+		remove.addEventListener("click", () => this.deleteCard(card.uid));
+	}
+
+	private addColumn(): void {
+		const uid = addKanbanColumn(this.kanban, "新建列");
+		this.selectedColumnUid = uid;
+		this.selectedCardUid = null;
+		this.markChanged(true);
+		this.canvas?.refresh();
+		this.renderDrawer();
+	}
+
+	private addCard(columnUid: string): void {
+		const uid = addKanbanCard(this.kanban, columnUid, "新建卡片");
+		this.selectedCardUid = uid;
+		this.selectedColumnUid = null;
+		this.markChanged(true);
+		this.canvas?.refresh();
+		this.renderDrawer();
+		this.setDrawerOpen(true);
+	}
+
+	private renameColumn(uid: string, title: string): void {
+		if (!title.trim()) return;
+		renameKanbanColumn(this.kanban, uid, title.trim());
+		this.markChanged(true);
+		this.canvas?.refresh();
+		this.renderDrawer();
+	}
+
+	private renameCard(uid: string, title: string): void {
+		if (!title.trim()) return;
+		renameKanbanCard(this.kanban, uid, title.trim());
+		this.markChanged(true);
+		this.canvas?.refresh();
+		this.renderDrawer();
+	}
+
+	private deleteColumn(uid: string): void {
+		deleteKanbanColumn(this.kanban, uid);
+		this.selectedColumnUid = null;
+		this.selectedCardUid = null;
+		this.markChanged(true);
+		this.canvas?.refresh();
+		this.renderDrawer();
+	}
+
+	private deleteCard(uid: string): void {
+		deleteKanbanCard(this.kanban, uid);
+		this.selectedCardUid = null;
+		this.markChanged(true);
+		this.canvas?.refresh();
+		this.renderDrawer();
 	}
 
 	private move(move: KanbanMove): void {
@@ -255,6 +348,7 @@ export class KanbanModal extends Modal {
 		if (this.drawerBtn) {
 			this.drawerBtn.setAttribute("aria-expanded", String(open));
 			this.drawerBtn.setAttribute("aria-label", open ? t("收起卡片详情") : t("展开卡片详情"));
+			this.drawerBtn.textContent = open ? t("收起详情") : t("编辑详情");
 		}
 	}
 
@@ -384,6 +478,11 @@ export class KanbanModal extends Modal {
 		this.scope.register(["Mod"], "z", historyOnly(() => this.undo()));
 		this.scope.register(["Mod", "Shift"], "z", historyOnly(() => this.redo()));
 		this.scope.register(["Mod"], "y", historyOnly(() => this.redo()));
+		this.scope.register([], "Delete", () => {
+			if (this.isTyping() || !this.selectedCardUid) return true;
+			this.deleteCard(this.selectedCardUid);
+			return false;
+		});
 	}
 
 	private isTyping(): boolean {

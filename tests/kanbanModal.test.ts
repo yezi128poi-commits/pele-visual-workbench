@@ -23,6 +23,7 @@ interface Mounted {
 	content: HTMLElement;
 	render: ReturnType<typeof vi.fn>;
 	onSave: ReturnType<typeof vi.fn>;
+	register: ReturnType<typeof vi.fn>;
 }
 
 function mount(source = SOURCE): Mounted {
@@ -33,14 +34,15 @@ function mount(source = SOURCE): Mounted {
 	document.body.append(root);
 	const render = vi.fn(() => ({ svg: '<svg class="pele"></svg>' }));
 	const onSave = vi.fn(async () => ({ ok: true as const }));
+	const register = vi.fn();
 	const modal = new KanbanModal({ app: {} as never, source, pele: { render }, onSave });
 	const modalInternals = modal as unknown as Record<string, unknown>;
 	modalInternals.modalEl = root;
 	modalInternals.contentEl = content;
 	modalInternals.titleEl = title;
-	modalInternals.scope = { register: vi.fn() };
+	modalInternals.scope = { register };
 	modal.onOpen();
-	return { modal, root, content, render, onSave };
+	return { modal, root, content, render, onSave, register };
 }
 
 function pressEscape(modal: KanbanModal, target: HTMLElement): void {
@@ -65,7 +67,74 @@ describe("KanbanModal", () => {
 		expect(content.querySelectorAll(".pg-kanban-column")).toHaveLength(2);
 		expect(content.querySelectorAll(".pg-kanban-card")).toHaveLength(2);
 		expect(content.querySelector<HTMLElement>(".pg-kanban-drawer")?.hidden).toBe(true);
+		expect(content.querySelector<HTMLButtonElement>(".pg-kanban-board-host")?.parentElement?.classList.contains("pg-kanban-canvas-wrap")).toBe(true);
+		expect(content.querySelector(".pg-kanban-board-host > .pg-kanban-board")).not.toBeNull();
+		expect(content.querySelector<HTMLButtonElement>(".pg-builder-drawer-toggle")?.textContent).toBe("编辑详情");
 		expect(render).toHaveBeenCalledWith(SOURCE, { idPrefix: "pg-kanban" });
+	});
+
+	it("creates, edits, and deletes cards and columns with one history step each", () => {
+		const { modal, content } = mount();
+		content.querySelector<HTMLButtonElement>(".pg-kanban-add-card")!.click();
+		expect(content.querySelectorAll(".pg-kanban-card")).toHaveLength(3);
+		const titleInput = content.querySelector<HTMLInputElement>('[aria-label="卡片标题"]')!;
+		titleInput.value = "Reviewed task";
+		titleInput.dispatchEvent(new Event("change", { bubbles: true }));
+		expect((modal as unknown as { snapshot(): string }).snapshot()).toContain("[Reviewed task]");
+		Array.from(content.querySelectorAll<HTMLButtonElement>(".pg-kanban-details button"))
+			.find((button) => button.textContent === "删除卡片")!.click();
+		expect(content.querySelectorAll(".pg-kanban-card")).toHaveLength(2);
+		content.querySelector<HTMLButtonElement>('button[aria-label="向左浏览看板"]')!.click();
+		const viewport = content.querySelector<HTMLElement>(".pg-kanban-board-host")!;
+		viewport.scrollLeft = 480;
+		content.querySelector<HTMLButtonElement>('button[aria-label="撤销"]')!.click();
+		expect(content.querySelector<HTMLElement>(".pg-kanban-board-host")?.scrollLeft).toBe(480);
+		content.querySelector<HTMLButtonElement>('.pg-builder-canvas-actions button[aria-label="新建列"]')!.click();
+		expect(content.querySelectorAll(".pg-kanban-column")).toHaveLength(3);
+	});
+
+	it("preserves viewport scrollLeft on canvas refresh and cancels a drag before later Esc layers", () => {
+		const { modal, content } = mount();
+		const viewport = content.querySelector<HTMLElement>(".pg-kanban-board-host")!;
+		viewport.scrollLeft = 360;
+		content.querySelector<HTMLElement>(".pg-kanban-card")!.click();
+		expect(viewport.scrollLeft).toBe(360);
+		const card = content.querySelector<HTMLElement>(".pg-kanban-card")!;
+		card.dispatchEvent(pointerEvent("pointerdown", 10, 10));
+		document.dispatchEvent(pointerEvent("pointermove", 30, 10));
+		expect(document.querySelector(".pg-kanban-drag-ghost")).not.toBeNull();
+		const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+		modal.onEscapeKey(event);
+		expect(event.defaultPrevented).toBe(true);
+		expect(content.querySelector(".pg-kanban-drag-ghost")).toBeNull();
+		expect(content.querySelector<HTMLElement>(".pg-kanban-drawer")?.hidden).toBe(true);
+	});
+
+	it("renames cards and columns by double-clicking their titles", () => {
+		const { modal, content } = mount();
+		content.querySelector<HTMLElement>(".pg-kanban-card-title")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		let input = content.querySelector<HTMLInputElement>(".pg-kanban-title-input")!;
+		input.value = "Renamed task";
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+		expect(content.querySelector(".pg-kanban-card-title")?.textContent).toBe("Renamed task");
+
+		content.querySelector<HTMLElement>(".pg-kanban-column-title")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		input = content.querySelector<HTMLInputElement>(".pg-kanban-title-input")!;
+		input.value = "Renamed column";
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+		expect(content.querySelector(".pg-kanban-column-title")?.textContent).toBe("Renamed column");
+		expect((modal as unknown as { snapshot(): string }).snapshot()).toContain("Renamed column");
+	});
+
+	it("deletes the selected card with Delete while leaving the column intact", () => {
+		const { modal, content, register } = mount();
+		content.querySelector<HTMLElement>(".pg-kanban-card")!.click();
+		const deleteBinding = register.mock.calls.find((call) => call[1] === "Delete");
+		expect(deleteBinding).toBeDefined();
+		const handler = deleteBinding?.[2] as (() => boolean) | undefined;
+		expect(handler?.()).toBe(false);
+		expect(content.querySelectorAll(".pg-kanban-card")).toHaveLength(1);
+		expect(content.querySelectorAll(".pg-kanban-column")).toHaveLength(2);
 	});
 
 	it("edits one metadata value, preserves duplicate source IDs, and undoes in one step", async () => {

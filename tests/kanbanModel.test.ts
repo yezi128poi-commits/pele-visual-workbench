@@ -3,7 +3,13 @@ import {
 	KanbanUnsupportedError,
 	moveKanbanCard,
 	moveKanbanColumn,
+	addKanbanCard,
+	addKanbanColumn,
+	deleteKanbanCard,
+	deleteKanbanColumn,
 	parseKanban,
+	renameKanbanCard,
+	renameKanbanColumn,
 	serializeKanban,
 	setKanbanCardMetadata,
 } from "../src/kanbanModel";
@@ -130,6 +136,47 @@ describe("Kanban model fidelity", () => {
 		expect(doc.columns[1]!.cards).toHaveLength(0);
 		expect(output).toContain(EOL);
 		expect(output.endsWith(EOL)).toBe(true);
+	});
+
+	it("adds, renames, and deletes columns and cards while retaining unrelated source rows", () => {
+		const source = [
+			"---", "title: keep", "---", "kanban", "  %% column note", "  Todo", "    %% card note",
+			"    id3[First]@{ ticket: T-1 }", "  Done", "    id3[Second]", "",
+		].join(EOL);
+		const doc = parseKanban(source);
+		const baseline = serializeKanban(doc);
+		const addedColumn = addKanbanColumn(doc, "Review");
+		expect(doc.columns.at(-1)?.uid).toBe(addedColumn);
+		const addedCard = addKanbanCard(doc, addedColumn, "Check release");
+		renameKanbanColumn(doc, addedColumn, "Reviewed");
+		renameKanbanCard(doc, addedCard, "Check final release");
+		setKanbanCardMetadata(doc, addedCard, "ticket", "T-9");
+		const expected = baseline.slice(0, baseline.length - EOL.length)
+			+ EOL + "  Reviewed" + EOL + "    [Check final release] @{ ticket: T-9 }" + EOL;
+		expect(serializeKanban(doc)).toBe(expected);
+		deleteKanbanCard(doc, addedCard);
+		deleteKanbanColumn(doc, addedColumn);
+		expect(serializeKanban(doc)).toBe(baseline);
+		expect(serializeKanban(doc)).toContain("title: keep");
+		expect(serializeKanban(doc).match(/id3\[/g)).toHaveLength(2);
+	});
+
+	it("deletes only the selected duplicate-ID card by its internal uid", () => {
+		const doc = parseKanban(OFFICIAL_RICH);
+		const duplicates = doc.columns.flatMap((column) => column.cards).filter((card) => card.sourceId === "id3");
+		deleteKanbanCard(doc, duplicates[0]!.uid);
+		const output = serializeKanban(doc);
+		expect(output).not.toContain("id3[Update DB function]");
+		expect(output).toContain("id3[Weird flickering in Firefox]");
+	});
+
+	it("inserts a card before comments attached to the following column", () => {
+		const source = ["kanban", "  Todo", "    a[Alpha]", "  %% stays with Done", "  Done", "    b[Beta]"].join(EOL);
+		const doc = parseKanban(source);
+		addKanbanCard(doc, doc.columns[0]!.uid, "New task");
+		expect(serializeKanban(doc)).toBe([
+			"kanban", "  Todo", "    a[Alpha]", "    [New task]", "  %% stays with Done", "  Done", "    b[Beta]",
+		].join(EOL));
 	});
 
 	it("falls back with physical line numbers for unsupported directives", () => {
