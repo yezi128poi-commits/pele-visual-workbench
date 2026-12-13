@@ -11,8 +11,8 @@ export class GanttUnsupportedError extends Error {
 	}
 }
 
-const TAGS = ["crit", "done", "active", "milestone", "vert"] as const;
-export type GanttTag = typeof TAGS[number];
+export const GANTT_TAGS = ["crit", "done", "active", "milestone", "vert"] as const;
+export type GanttTag = typeof GANTT_TAGS[number];
 
 const DIRECTIVES = [
 	"title", "dateFormat", "axisFormat", "excludes", "includes", "todayMarker",
@@ -214,7 +214,7 @@ function readTask(
 }
 
 function isTag(value: string): value is GanttTag {
-	return (TAGS as readonly string[]).includes(value);
+	return (GANTT_TAGS as readonly string[]).includes(value);
 }
 
 function linkTasks(lines: readonly SourceLine[], tasks: readonly GanttTask[]): GanttTask[] {
@@ -505,6 +505,91 @@ export function deleteGanttTask(doc: GanttDoc, uid: string): GanttDoc {
 	const lines = [...layout.lines];
 	const start = adjacentCommentStart(lines, index);
 	lines.splice(start, index - start + 1);
+	restoreEndings(lines, layout.lines);
+	const next = parseLines(lines);
+	assertBindings(doc, next);
+	return next;
+}
+
+function insertRows(doc: GanttDoc, at: number, rows: readonly string[]): GanttDoc {
+	const { lines: original } = layouts.get(doc)!;
+	const lines = [...original];
+	const eol = original[at - 1]?.eol || original.find((line) => line.eol)?.eol || "\n";
+	const used = new Set(lines.map((line) => line.uid));
+	let id = 0;
+	const added = rows.map((raw) => {
+		while (used.has("new-" + id)) id += 1;
+		return { raw, eol, uid: "new-" + id++ };
+	});
+	lines.splice(at, 0, ...added);
+	restoreEndings(lines, original);
+	const next = parseLines(lines);
+	if (added.some((row) => !next.tasks.some((task) => task.uid === row.uid)
+		&& !next.sections.some((section) => section.uid === row.uid))) {
+		fail(lines, at, "新增内容未被识别为分组或任务。");
+	}
+	assertBindings(doc, next);
+	return next;
+}
+
+export function addGanttSection(doc: GanttDoc, name: string): GanttDoc {
+	const { lines, header } = layouts.get(doc)!;
+	let at = lines.length;
+	while (at > header + 1 && !lines[at - 1]!.raw.trim()) at -= 1;
+	const indent = doc.sections[0] ? /^\s*/.exec(lines[doc.sections[0].line - 1]!.raw)![0] : "    ";
+	return insertRows(doc, at, [indent + "section " + singleLine(name)]);
+}
+
+interface NewGanttTask {
+	name: string;
+	start: string;
+	end: string;
+}
+
+/** Batch insertion is atomic and assigns explicit IDs without renumbering existing implicit IDs. */
+export function addGanttTasks(doc: GanttDoc, sectionUid: string | null, tasks: readonly NewGanttTask[]): GanttDoc {
+	if (!tasks.length) return doc;
+	const { lines, header, directives } = layouts.get(doc)!;
+	const section = doc.sections.find((item) => item.uid === sectionUid);
+	if (sectionUid !== null && !section) throw new Error("找不到目标分组。");
+	const peer = doc.tasks.filter((task) => task.sectionUid === sectionUid).at(-1);
+	const afterHeader = Math.max(header, ...Array.from(directives.values(), (entry) => entry.endIndex)) + 1;
+	const firstSection = doc.sections[0];
+	const at = peer?.line ?? section?.line ?? (firstSection
+		? adjacentCommentStart(lines, firstSection.line - 1) : afterHeader);
+	const indent = peer ? /^\s*/.exec(lines[peer.line - 1]!.raw)![0] : section
+		? /^\s*/.exec(lines[section.line - 1]!.raw)![0] + "    " : "    ";
+	const ids = new Set(doc.tasks.map((task) => task.id));
+	let index = 1;
+	return insertRows(doc, at, tasks.map((task) => {
+		const name = singleLine(task.name);
+		if (name.includes(":")) throw new Error("任务名称不能包含英文冒号。");
+		while (ids.has("pg" + index)) index += 1;
+		const id = "pg" + index++;
+		return indent + name + " :" + [id, scheduleField(task.start), scheduleField(task.end)].join(", ");
+	}));
+}
+
+export function addGanttTask(doc: GanttDoc, sectionUid: string | null, task: NewGanttTask): GanttDoc {
+	return addGanttTasks(doc, sectionUid, [task]);
+}
+
+/** Remove the section heading and its tasks, preserving intervening directives and blank lines. */
+export function deleteGanttSection(doc: GanttDoc, uid: string): GanttDoc {
+	const section = doc.sections.find((entry) => entry.uid === uid);
+	if (!section) throw new Error("找不到分组。");
+	const layout = layouts.get(doc)!;
+	const removed = new Set(doc.tasks.filter((task) => task.sectionUid === uid).map((task) => task.uid));
+	const affected = doc.tasks.filter((task) => !removed.has(task.uid) && task.predecessorUids.some((id) => removed.has(id)));
+	if (affected.length) {
+		fail(layout.lines, section.line - 1, "请先修改以下任务的依赖：" + affected.map((task) => task.name + "（第 " + task.line + " 行）").join("、"));
+	}
+	const indices = new Set<number>();
+	for (const index of [section.line - 1, ...Array.from(removed, (id) => taskLocation(doc, id).index)]) {
+		const start = adjacentCommentStart(layout.lines, index);
+		for (let at = start; at <= index; at += 1) indices.add(at);
+	}
+	const lines = layout.lines.filter((_, index) => !indices.has(index));
 	restoreEndings(lines, layout.lines);
 	const next = parseLines(lines);
 	assertBindings(doc, next);

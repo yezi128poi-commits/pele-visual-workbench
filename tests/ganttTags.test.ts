@@ -1,30 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { ganttTagLabel, normalizeGanttTags, parseGantt, serializeGantt, toggleGanttTag } from "../src/dataModel";
+import { GANTT_TAGS, parseGantt, serializeGantt, setGanttTaskTag } from "../src/ganttModel";
+
+const source = "gantt\n    dateFormat YYYY-MM-DD\n    完成关键 : done, crit, t1, 2026-11-01, 2d";
 
 describe("gantt tags", () => {
-	it("normalizes case, whitespace and duplicates without reordering", () => {
-		expect(normalizeGanttTags([" crit ", "DONE", "crit", "bogus", ""])).toEqual(["crit", "done"]);
+	it("reads stacked source tags in order", () => {
+		expect(parseGantt(source).tasks[0]!.tags).toEqual(["done", "crit"]);
 	});
-
-	it("adds a tag at the end and removes it again", () => {
-		expect(toggleGanttTag(["done", "crit"], "milestone")).toEqual(["done", "crit", "milestone"]);
-		expect(toggleGanttTag(["done", "crit", "milestone"], "crit")).toEqual(["done", "milestone"]);
+	it("appends a new tag without reordering existing tags", () => {
+		const doc = parseGantt(source);
+		expect(setGanttTaskTag(doc, doc.tasks[0]!.uid, "milestone", true).tasks[0]!.tags).toEqual(["done", "crit", "milestone"]);
 	});
-
-	it("ignores unknown tags instead of dropping the valid ones", () => {
-		expect(toggleGanttTag(["done"], "bogus")).toEqual(["done"]);
+	it("removes only the requested tag", () => {
+		const doc = parseGantt(source);
+		expect(serializeGantt(setGanttTaskTag(doc, doc.tasks[0]!.uid, "crit", false))).toBe(source.replace("crit, ", ""));
 	});
-
-	it("labels one tag directly and collapses a set to first + count", () => {
-		expect(ganttTagLabel([])).toBe("—");
-		expect(ganttTagLabel(["done"])).toBe("done");
-		expect(ganttTagLabel(["done", "crit"])).toBe("done +1");
+	it("supports the host vertical marker tag along with the other statuses", () => {
+		expect(GANTT_TAGS).toEqual(expect.arrayContaining(["vert", "done", "crit", "active", "milestone"]));
 	});
-
-	it("keeps every leading tag through parse and serialize", () => {
-		const doc = parseGantt(["gantt", "    dateFormat YYYY-MM-DD", "    完成关键 : done, crit, t1, 2026-11-01, 2d"].join("\n"));
-		expect(doc.rows[0].tags).toEqual(["done", "crit"]);
-		const out = serializeGantt(doc);
-		expect(out).toContain("完成关键 :done, crit, t1, 2026-11-01, 2d");
+	it("keeps the untouched tag prefix byte for byte", () => {
+		expect(serializeGantt(parseGantt(source))).toBe(source);
 	});
 });

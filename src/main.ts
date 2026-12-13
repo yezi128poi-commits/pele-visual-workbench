@@ -16,6 +16,7 @@ import { JourneyModal } from "./journeyModal";
 import { WardleyModal } from "./wardleyModal";
 import { KanbanModal } from "./kanbanModal";
 import { TimelineModal } from "./timelineModal";
+import { GanttModal } from "./ganttModal";
 import { MindmapMultiRootError, MindmapUnsupportedError } from "./mindmapModel";
 import { readBlock, undoLast, writeBlock, type BlockTarget } from "./writeback";
 import type { SaveOutcome } from "./editSession";
@@ -331,13 +332,14 @@ export default class PeleEditorPlugin extends Plugin {
 			}
 			return;
 		}
-		if (cap.editor === "kanban" || cap.editor === "timeline") {
+		if (cap.editor === "kanban" || cap.editor === "timeline" || cap.editor === "gantt") {
 			try {
-				const StructureModal = cap.editor === "timeline" ? TimelineModal : KanbanModal;
+				const StructureModal = cap.editor === "gantt" ? GanttModal : cap.editor === "timeline" ? TimelineModal : KanbanModal;
 				new StructureModal({
 					app: this.app,
 					source,
 					pele,
+					realtime: this.settings.realtime === true,
 					onSave: (next) => save(next),
 					exportFolder: this.settings.exportFolder,
 					exportName: file.basename,

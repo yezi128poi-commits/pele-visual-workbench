@@ -145,7 +145,7 @@ describe("UI design tokens", () => {
 
 	it("animates only the custom menus and refines selection rings on 2dppx", () => {
 		expect(css).toContain("@keyframes pg-menu-in");
-		expect(css).toContain(".pg-gantt-format.is-open .pg-gantt-format-menu");
+		expect(css).toContain(".pg-gantt-drawer");
 		expect(css).toContain(".pg-edge-menu");
 		expect(css).toContain("cubic-bezier(0.16, 1, 0.3, 1)");
 		expect(css).toContain("@media (min-resolution: 2dppx)");

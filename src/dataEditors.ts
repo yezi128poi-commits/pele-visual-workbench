@@ -1,9 +1,7 @@
 import { Modal, Notice, type App } from "obsidian";
-import { detectKind } from "./dataModel";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import type { Pele } from "./editor/canvas";
 import { consumeEditorEscape } from "./editor/escape";
-import { GanttForm } from "./editor/ganttForm";
 import { bindModalResizer } from "./editor/modalResize";
 import { PieForm } from "./editor/pieForm";
 import { RealtimeWriteQueue } from "./editor/realtimeWriteQueue";
@@ -15,8 +13,8 @@ import { mountSvg } from "./mountSvg";
 import { showToast } from "./toast";
 import { friendlyError } from "./validate";
 
-export { detectKind, parseGantt, parsePie, serializeGantt, serializePie } from "./dataModel";
-export type { DataKind, GanttDoc, PieDoc } from "./dataModel";
+export { detectKind, parsePie, serializePie } from "./dataModel";
+export type { DataKind, PieDoc } from "./dataModel";
 
 export interface DataEditorOptions {
 	app: App;
@@ -33,7 +31,7 @@ export interface DataEditorOptions {
 }
 
 export class DataEditorModal extends Modal {
-	private readonly form: PieForm | GanttForm;
+	private readonly form: PieForm;
 	private previewEl!: HTMLElement;
 	private status!: StatusBar;
 	private writeQueue: RealtimeWriteQueue | null = null;
@@ -44,14 +42,12 @@ export class DataEditorModal extends Modal {
 
 	constructor(private readonly opts: DataEditorOptions) {
 		super(opts.app);
-		this.form = detectKind(opts.source) === "gantt"
-			? new GanttForm(opts.source, { touch: () => this.touch(), rebuild: () => this.buildBody() })
-			: new PieForm(opts.source, {
-				touch: (writeBack) => this.touch(writeBack),
-				scheduleWrite: () => this.writeQueue?.schedule(),
-				renderPreview: () => this.renderPreview(),
-				setStatus: (state, message) => this.status.set(state, message),
-			});
+		this.form = new PieForm(opts.source, {
+			touch: (writeBack) => this.touch(writeBack),
+			scheduleWrite: () => this.writeQueue?.schedule(),
+			renderPreview: () => this.renderPreview(),
+			setStatus: (state, message) => this.status.set(state, message),
+		});
 	}
 
 	close(): void {
@@ -80,15 +76,12 @@ export class DataEditorModal extends Modal {
 			this.writeQueue = queue;
 			runtime.onDispose(() => queue.dispose());
 		}
-		const isPie = this.form instanceof PieForm;
-		this.chip = isPie ? t("饼图") : t("甘特图");
+		this.chip = t("饼图");
 		this.dirty = false;
-		if (isPie) this.form.resetHistory();
+		this.form.resetHistory();
 		updateEditorTitle(this, this.chip, false);
 		this.modalEl.style.width = "min(1040px, 92vw)";
-		// 饼图在 0.30.0 增加逐行滑块与占比后字段更高；给预览多留一点高度，
-		// 否则宽窗下预览仍被压到 140px 左右。甘特表单保持原高度。
-		this.modalEl.style.height = isPie ? "min(860px, 86vh)" : "min(720px, 86vh)";
+		this.modalEl.style.height = "min(860px, 86vh)";
 		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": "拖动调整大小" } });
 		bindModalResizer(this.modalEl, handle, runtime);
 		this.buildBody();
@@ -234,7 +227,7 @@ export class DataEditorModal extends Modal {
 			this.status.set("error", message);
 			this.setSaveEnabled(false);
 		}
-		if (this.form instanceof PieForm) this.form.updateStats(this.previewEl);
+		this.form.updateStats(this.previewEl);
 	}
 
 	onEscapeKey(event: KeyboardEvent): void {

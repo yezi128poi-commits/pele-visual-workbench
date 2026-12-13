@@ -1,4 +1,6 @@
-import { isTimeOnlyFormat } from "./dataModel";
+function isTimeOnlyFormat(format: string): boolean {
+	return /^H{1,2}:m{1,2}$/.test(format.trim()) || format.trim() === "HH:mm:ss";
+}
 
 /** 日期格式下拉里的「值 + 一句人话说明」；值仍可直接手填。 */
 export interface GanttDateFormatOption {

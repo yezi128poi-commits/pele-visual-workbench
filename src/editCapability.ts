@@ -26,9 +26,10 @@ import { unsupportedXychartSyntax } from "./xychartModel";
 import { parseWardley, WardleyUnsupportedError } from "./wardleyModel";
 import { KanbanUnsupportedError, parseKanban } from "./kanbanModel";
 import { parseTimeline, TimelineUnsupportedError } from "./timelineModel";
+import { parseGantt, GanttUnsupportedError } from "./ganttModel";
 
 /** 点击铅笔后实际会打开的编辑器。 */
-export type EditorKind = "flowchart" | "mindmap" | "builder" | "data" | "journey" | "wardley" | "kanban" | "timeline" | "none";
+export type EditorKind = "flowchart" | "mindmap" | "builder" | "data" | "journey" | "wardley" | "kanban" | "timeline" | "gantt" | "none";
 
 /** 给用户看的编辑方式。 */
 export type EditMode = "structure" | "form" | "source";
@@ -138,6 +139,17 @@ export function capabilityFor(source: string): Capability {
 			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
 		}
 	}
+	if (kind === "gantt") {
+		try {
+			parseGantt(source);
+			return { editor: "gantt", mode: "structure", kind, safety: "full", unknown: [], reason: "" };
+		} catch (error) {
+			const issue = error instanceof GanttUnsupportedError ? error : null;
+			const reason = issue ? `第 ${issue.line} 行：${issue.reason}` : "甘特图解析失败：" + String(error);
+			const unknown = issue ? [{ text: issue.text, line: issue.line }] : [];
+			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
+		}
+	}
 	if (kind === "timeline") {
 		try {
 			parseTimeline(source);
@@ -177,7 +189,7 @@ export function capabilityFor(source: string): Capability {
 			}
 			return { editor: "builder", mode: "form", kind, safety: "full", unknown: [], reason: "" };
 		}
-		if (kind === "pie" || kind === "gantt") return { editor: "data", mode: "form", kind, safety: "full", unknown: [], reason: "" };
+		if (kind === "pie") return { editor: "data", mode: "form", kind, safety: "full", unknown: [], reason: "" };
 	}
 	return { editor: "none", mode: "source", kind, safety: "full", unknown: [], reason: "" };
 }

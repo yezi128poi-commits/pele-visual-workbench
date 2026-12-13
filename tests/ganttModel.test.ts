@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { parse } from "pele";
 import {
 	GanttUnsupportedError,
+	addGanttSection,
+	addGanttTask,
+	deleteGanttSection,
 	deleteGanttTask,
 	moveGanttTask,
 	parseGantt,
@@ -113,6 +116,25 @@ describe("Gantt physical source", () => {
 });
 
 describe("Gantt dependency mutations", () => {
+	it("adds and removes a section with CRLF and preserves the final newline policy", () => {
+		const source = "gantt\r\n    section Old\r\n        Plan : plan, 2026-01-01, 1d";
+		const doc = parseGantt(source);
+		const grouped = addGanttSection(doc, "New");
+		const section = grouped.sections[1]!;
+		const withTask = addGanttTask(grouped, section.uid, { name: "Build", start: "after plan", end: "2d" });
+		expect(serializeGantt(withTask)).toBe(source + "\r\n    section New\r\n        Build :pg1, after plan, 2d");
+		expect(withTask.tasks[1]!.predecessorUids).toEqual([doc.tasks[0]!.uid]);
+		expect(() => deleteGanttSection(withTask, doc.sections[0]!.uid)).toThrow(/Build/);
+		expect(serializeGantt(deleteGanttSection(withTask, section.uid))).toBe(source);
+	});
+
+	it("rejects insertion that changes the implicit predecessor of an existing task", () => {
+		const source = "gantt\n    section Empty\n    section Work\n        Implicit :1d\n";
+		const doc = parseGantt(source);
+		expect(() => addGanttTask(doc, doc.sections[0]!.uid, { name: "New", start: "2026-01-01", end: "1d" })).toThrow(/Implicit/);
+		expect(serializeGantt(doc)).toBe(source);
+	});
+
 	const chain = [
 		"gantt", "  section Plan", "    A : a, 2026-01-01, 1d", "    B : after  a, 2w",
 		"  section Build", "    C : c, after a  task1, 3d", "    D : 1d",

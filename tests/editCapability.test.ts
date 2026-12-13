@@ -3,8 +3,8 @@ import { GALLERY2 } from "../src/gallery2";
 import { capabilityFor, editModeOf } from "../src/editCapability";
 import { detectKind } from "../src/dataModel";
 
-const FORM_TYPES = new Set(["pie", "gantt", "quadrantChart", "xychart", "journey", "wardley-beta"]);
-const STRUCTURE_TYPES = new Set(["flowchart", "mindmap", "kanban", "timeline"]);
+const FORM_TYPES = new Set(["pie", "quadrantChart", "xychart", "journey", "wardley-beta"]);
+const STRUCTURE_TYPES = new Set(["flowchart", "gantt", "mindmap", "kanban", "timeline"]);
 
 describe("editCapability（模板标记与真实编辑入口共用一处判定）", () => {
 	it("每个画廊模板都能判出编辑方式，且覆盖结构/表单/源码三类", () => {
@@ -13,17 +13,17 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			const cap = capabilityFor(item.source);
 			seen.add(cap.mode);
 			expect(cap.mode, item.type).toMatch(/^(structure|form|source)$/);
-			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|none)$/);
+			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|gantt|none)$/);
 		}
 		expect(seen).toEqual(new Set(["structure", "form", "source"]));
 	});
 
 	it("flowchart / mindmap / kanban / timeline 使用结构编辑器", () => {
 		const structure = GALLERY2.filter((item) => editModeOf(item.source) === "structure");
-		expect(structure.map((item) => item.type).sort()).toEqual(["flowchart", "kanban", "mindmap", "timeline"]);
+		expect(structure.map((item) => item.type).sort()).toEqual(["flowchart", "gantt", "kanban", "mindmap", "timeline"]);
 	});
 
-	it("pie / gantt / quadrantChart 走表单编辑", () => {
+	it("pie / quadrantChart 走表单编辑", () => {
 		const form = GALLERY2.filter((item) => editModeOf(item.source) === "form");
 		expect(form.map((item) => item.type).sort()).toEqual([...FORM_TYPES].sort());
 		for (const item of form) {
@@ -263,3 +263,11 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			expect(cap.unknown[0].text).toContain("pipeline");
 		});
 	});
+
+it("routes valid Gantt to the canvas and reports unsafe source by line", () => {
+	const source = "gantt\n    dateFormat YYYY-MM-DD\n    A : a, 2026-01-01, 2d";
+	expect(capabilityFor(source)).toMatchObject({ editor: "gantt", mode: "structure", safety: "full" });
+	expect(capabilityFor(source + "\n    B : after missing, 2d")).toMatchObject({
+		editor: "none", mode: "source", reason: expect.stringContaining("第 4 行"),
+	});
+});

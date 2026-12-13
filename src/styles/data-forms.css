@@ -42,55 +42,6 @@
 	width: 100%;
 }
 
-.pg-gantt-format {
-	position: relative;
-	min-width: 260px;
-}
-
-.pg-gantt-format-box {
-	position: relative;
-}
-
-.pg-gantt-format-input {
-	padding-right: 30px;
-}
-
-.pg-gantt-format-toggle {
-	position: absolute;
-	top: 1px;
-	right: 2px;
-	width: 26px;
-	height: 28px;
-	padding: 0;
-	background: transparent;
-	border: none;
-	box-shadow: none;
-	color: var(--text-muted);
-}
-
-.pg-gantt-format-toggle:hover {
-	background: var(--background-modifier-hover);
-}
-
-.pg-gantt-format-menu {
-	display: none;
-	position: absolute;
-	z-index: 60;
-	top: calc(100% + 4px);
-	left: 0;
-	right: 0;
-	padding: 4px;
-	background: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--pg-radius);
-	box-shadow: var(--shadow-s);
-}
-
-.pg-gantt-format.is-open .pg-gantt-format-menu {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
 
 /* Native <select> popups are OS-rendered and cannot be animated. The two
    custom menus fade/slide in instead of appearing instantly. */
@@ -99,51 +50,17 @@
 	to { opacity: 1; transform: none; }
 }
 
-.pg-gantt-format.is-open .pg-gantt-format-menu,
 .pg-edge-menu {
 	transform-origin: top center;
 	animation: pg-menu-in 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-body.theme-dark .pg-gantt-format-menu,
 body.theme-dark .pg-edge-menu {
 	box-shadow:
 		0 4px 16px rgb(0 0 0 / 40%),
 		0 2px 6px rgb(0 0 0 / 32%);
 }
 
-.pg-gantt-format-option {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 12px;
-	width: 100%;
-	height: auto;
-	min-height: 28px;
-	padding: 4px 8px;
-	background: transparent;
-	border: none;
-	box-shadow: none;
-	text-align: left;
-}
-
-.pg-gantt-format-option:hover,
-.pg-gantt-format-option.is-selected {
-	background: var(--background-modifier-hover);
-}
-
-.pg-gantt-format-value {
-	font-family: var(--font-monospace);
-	font-size: var(--font-ui-small);
-	white-space: nowrap;
-}
-
-.pg-gantt-format-desc {
-	color: var(--text-faint);
-	font-size: var(--font-ui-smaller);
-	text-align: right;
-	white-space: nowrap;
-}
 
 .pg-data-table {
 	display: flex;
@@ -200,57 +117,6 @@ body.theme-dark .pg-edge-menu {
 	line-height: 1.45;
 }
 
-.pg-gantt-quick {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	align-items: flex-end;
-	margin: 0 16px;
-	padding: 8px 10px;
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--pg-radius);
-	background: var(--background-secondary);
-}
-
-.pg-gantt-quick-title {
-	align-self: center;
-	font-size: var(--font-ui-smaller);
-	font-weight: var(--font-semibold);
-	color: var(--text-muted);
-}
-
-.pg-gantt-quick-field {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-.pg-gantt-quick-label {
-	font-size: var(--font-ui-smaller);
-	color: var(--text-faint);
-}
-
-.pg-gantt-quick-input {
-	width: 84px;
-	height: 26px;
-}
-
-.pg-gantt-quick button {
-	height: 26px;
-}
-
-.pg-data-row.is-gantt {
-	grid-template-columns: minmax(120px, 1.3fr) 88px 64px minmax(110px, 1fr) minmax(100px, 0.9fr) 88px 32px;
-}
-
-.pg-data-row.is-gantt .pg-data-tag {
-	height: 30px;
-	padding: 0 6px;
-	overflow: hidden;
-	text-align: left;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
 
 /* 标签是集合：行内复选面板挂在任务行下方，避免下拉/浮层被表格滚动区裁切。 */
 .pg-tag-editor {

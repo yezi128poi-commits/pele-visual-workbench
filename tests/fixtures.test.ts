@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as peleParse } from "pele";
 import { parseFlowchart, serializeFlowchart } from "../src/model";
-import { parseGantt, parsePie, serializeGantt, serializePie } from "../src/dataModel";
+import { parsePie, serializePie } from "../src/dataModel";
+import { parseGantt, serializeGantt } from "../src/ganttModel";
 import { specForKind } from "../src/formSpec";
 import { parseMindmap, renameNode as renameMindNode, serializeMindmap } from "../src/mindmapModel";
 import { parseKanban, serializeKanban } from "../src/kanbanModel";
@@ -158,10 +159,10 @@ describe("data fixtures (pie / gantt / timeline / kanban / quadrant)", () => {
 		const ganttBlock = dataBlocks.find((b) => headerLine(b.text).startsWith("gantt"));
 		expect(ganttBlock).toBeDefined();
 		const doc = parseGantt(ganttBlock!.text);
-		expect(doc.title).toBe("项目排期");
+		expect(doc.directives.title).toBe("项目排期");
 		expect(doc.dateFormat).toBe("YYYY-MM-DD");
-		expect(doc.rows).toHaveLength(4);
-		expect(doc.rows[1]).toMatchObject({ name: "原型设计", dep: "a1" });
+		expect(doc.tasks).toHaveLength(4);
+		expect(doc.tasks[1]).toMatchObject({ name: "原型设计", start: { kind: "after", ids: ["a1"] } });
 	});
 });
 

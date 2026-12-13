@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { detectKind, hasFrontmatter, parseGantt, parsePie, serializeGantt, serializePie } from "../src/dataModel";
+import { detectKind, hasFrontmatter, parsePie, serializePie } from "../src/dataModel";
+import { addGanttTask, parseGantt, serializeGantt } from "../src/ganttModel";
 import { parseTimeline, serializeTimeline } from "../src/timelineModel";
 import { parseKanban, serializeKanban } from "../src/kanbanModel";
 
@@ -56,53 +57,49 @@ describe("gantt editor model", () => {
 
 	it("parses sections, dates and after-dependencies", () => {
 		const doc = parseGantt(source);
-		expect(doc.title).toBe("项目排期");
-		expect(doc.rows.length).toBe(3);
-		expect(doc.rows[0]).toMatchObject({ name: "需求分析", id: "a1", start: "2025-01-06", section: "设计" });
-		expect(doc.rows[1]).toMatchObject({ name: "原型设计", dep: "a1", start: "" });
-		expect(doc.rows[2].section).toBe("开发");
+		expect(doc.directives.title).toBe("项目排期");
+		expect(doc.tasks.length).toBe(3);
+		expect(doc.tasks[0]).toMatchObject({ name: "需求分析", id: "a1", start: { value: "2025-01-06" }, sectionUid: doc.sections[0]!.uid });
+		expect(doc.tasks[1]).toMatchObject({ name: "原型设计", start: { kind: "after", ids: ["a1"] } });
+		expect(doc.tasks[2].sectionUid).toBe(doc.sections[1]!.uid);
 	});
 
 	it("round-trips and keeps after-dependencies", () => {
 		const out = serializeGantt(parseGantt(source));
 		expect(out).toContain("section 设计");
 		expect(out).toContain("原型设计 :a2, after a1, 4d");
-		expect(parseGantt(out).rows.length).toBe(3);
+		expect(parseGantt(out).tasks.length).toBe(3);
 	});
 
 	it("keeps rows without ids as two fields", () => {
-		const out = serializeGantt({
-			title: "",
-			dateFormat: "YYYY-MM-DD",
-			trailing: [],
-			rows: [{ name: "写文档", id: "", start: "2025-02-01", duration: "2d", dep: "", section: "" }],
-		});
-		expect(out).toContain("写文档 :2025-02-01, 2d");
-		expect(parseGantt(out).rows[0]).toMatchObject({ id: "", start: "2025-02-01", duration: "2d" });
+		const source = "gantt\n    dateFormat YYYY-MM-DD\n    写文档 :2025-02-01, 2d";
+		const out = serializeGantt(parseGantt(source));
+		expect(out).toBe(source);
+		expect(parseGantt(out).tasks[0]).toMatchObject({ explicitId: null, start: { value: "2025-02-01" }, end: { value: "2d" } });
 	});
 
 	it("reads Pele's tag prefix instead of treating it as the id", () => {
 		const src = ["gantt", "    dateFormat HH:mm", "    axisFormat %H:%M", "    Initial milestone : milestone, m1, 17:49, 2m"].join("\n");
 		const doc = parseGantt(src);
-		expect(doc.rows[0]).toMatchObject({ tags: ["milestone"], id: "m1", start: "17:49", duration: "2m" });
+		expect(doc.tasks[0]).toMatchObject({ tags: ["milestone"], id: "m1", start: { value: "17:49" }, end: { value: "2m" } });
 		const out = serializeGantt(doc);
-		expect(out).toContain("Initial milestone :milestone, m1, 17:49, 2m");
+		expect(out).toContain("Initial milestone : milestone, m1, 17:49, 2m");
 	});
 
 	it("keeps a no-id HH:mm row readable", () => {
 		const src = ["gantt", "    dateFormat HH:mm", "    axisFormat %H:%M", "    滴一轮 :11:00, 30m"].join("\n");
 		const doc = parseGantt(src);
 		expect(doc.dateFormat).toBe("HH:mm");
-		expect(doc.axisFormat).toBe("%H:%M");
-		expect(doc.rows[0]).toMatchObject({ id: "", start: "11:00", duration: "30m" });
+		expect(doc.directives.axisFormat).toBe("%H:%M");
+		expect(doc.tasks[0]).toMatchObject({ explicitId: null, start: { value: "11:00" }, end: { value: "30m" } });
 		const out = serializeGantt(doc);
 		expect(out).toContain("滴一轮 :11:00, 30m");
-		expect(parseGantt(out).rows[0]).toMatchObject({ start: "11:00", duration: "30m" });
+		expect(parseGantt(out).tasks[0]).toMatchObject({ start: { value: "11:00" }, end: { value: "30m" } });
 	});
 
 	it("keeps a one-field duration row", () => {
 		const doc = parseGantt(["gantt", "    dateFormat YYYY-MM-DD", "    写文档 :2d"].join("\n"));
-		expect(doc.rows[0]).toMatchObject({ id: "", start: "", duration: "2d" });
+		expect(doc.tasks[0]).toMatchObject({ explicitId: null, start: { kind: "implicit" }, end: { value: "2d" } });
 		expect(serializeGantt(doc)).toContain("写文档 :2d");
 	});
 
@@ -135,15 +132,14 @@ describe("gantt editor model", () => {
 		expect(hasFrontmatter(src)).toBe(true);
 		expect(detectKind(src)).toBe("gantt");
 		const doc = parseGantt(src);
-		expect(doc.leading).toEqual(fm.split("\n"));
-		expect(doc.title).toBe("Timeline - Gantt Sampler");
-		expect(doc.rows.map((row) => row.id)).toEqual(["item71", "item36", "item0", ""]);
-		expect(doc.rows[2]).toMatchObject({ tags: ["milestone"], start: "1918", duration: "1s" });
+		expect(doc.directives.title).toBe("Timeline - Gantt Sampler");
+		expect(doc.tasks.map((row) => row.explicitId)).toEqual(["item71", "item36", "item0", null]);
+		expect(doc.tasks[2]).toMatchObject({ tags: ["milestone"], start: { value: "1918" }, end: { value: "1s" } });
 		const out = serializeGantt(doc);
 		expect(out.startsWith(fm + "\ngantt\n")).toBe(true);
 		expect(out).toContain('themeCSS: " #item36 { fill: CadetBlue } "');
 		expect(out).toContain("numberSectionStyles: 2");
-		expect(parseGantt(out).rows).toHaveLength(4);
+		expect(parseGantt(out).tasks).toHaveLength(4);
 	});
 
 	it("keeps frontmatter before a pie block", () => {
@@ -166,8 +162,8 @@ describe("gantt editor model", () => {
 			"    滴眼药 1 :11:00, 30m",
 		].join("\n");
 		const doc = parseGantt(src);
-		expect(doc.axisFormat).toBe("%H:%M");
-		expect(doc.header).toEqual(["excludes weekends", "todayMarker off"]);
+		expect(doc.directives.axisFormat).toBe("%H:%M");
+		expect(doc.directives).toMatchObject({ excludes: "weekends", todayMarker: "off" });
 		const out = serializeGantt(doc);
 		expect(out).toContain("axisFormat %H:%M");
 		expect(out).toContain("excludes weekends");
@@ -194,16 +190,14 @@ describe("leading comments before the chart keyword", () => {
 		expect(out.startsWith("%% fixture: pie\npie showData")).toBe(true);
 	});
 
-	it("gantt keeps the comment instead of treating `gantt` as trailing", () => {
-		const src = ["%% 来源：排期表", "gantt", "    title 项目排期", "    dateFormat YYYY-MM-DD", "    需求分析 :a1, 2025-01-06, 5d"].join("\n");
-		const doc = parseGantt(src);
-		expect(doc.leading).toEqual(["%% 来源：排期表"]);
-		expect(doc.title).toBe("项目排期");
-		expect(doc.rows).toHaveLength(1);
-		expect(doc.trailing).toEqual([]);
-		const out = serializeGantt(doc);
-		expect(out.split("\n")[0]).toBe("%% 来源：排期表");
-		expect(parseGantt(out).rows).toHaveLength(1);
+	it("gantt keeps leading comments in place when adding a task", () => {
+		const source = "%% 来源：排期表\ngantt\n    title 项目排期\n    dateFormat YYYY-MM-DD\n    需求分析 :a1, 2025-01-06, 5d";
+		const doc = parseGantt(source);
+		expect(doc.directives.title).toBe("项目排期");
+		expect(doc.tasks).toHaveLength(1);
+		const added = addGanttTask(doc, null, { name: "复核", start: "after a1", end: "1d" });
+		expect(serializeGantt(added)).toBe(source + "\n    复核 :pg1, after a1, 1d");
+		expect(parseGantt(serializeGantt(added)).tasks).toHaveLength(2);
 	});
 
 	it("timeline keeps leading comments", () => {

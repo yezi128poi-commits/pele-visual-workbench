@@ -28,6 +28,7 @@ const styleFiles = [
   "wardley.css",
   "kanban.css",
   "timeline.css",
+  "gantt.css",
 ];
 
 if (prod) {
