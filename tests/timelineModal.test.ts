@@ -12,16 +12,19 @@ const SOURCE = [
 	"      1910 : First, Second", "             : More detail", "    section After", "      1920 : Third",
 ].join("\n");
 
-function mount() {
+type MountSaveResult = { ok: true } | { ok: false; reason: "failed" | "conflict"; message?: string };
+type MountSave = (source: string) => MountSaveResult | Promise<MountSaveResult>;
+
+function mount(source = SOURCE, onSave: MountSave = async () => ({ ok: true })) {
 	const root = document.body.createDiv();
 	const content = root.createDiv();
 	const title = root.createDiv();
 	const render = vi.fn(() => ({ svg: '<svg class="pele"></svg>' }));
-	const save = vi.fn(async (_source: string) => ({ ok: true as const }));
-	const modal = new TimelineModal({ app: {} as never, source: SOURCE, pele: { render }, onSave: save });
+	const save = vi.fn(onSave);
+	const modal = new TimelineModal({ app: {} as never, source, pele: { render }, onSave: save });
 	Object.assign(modal, { modalEl: root, contentEl: content, titleEl: title });
 	modal.onOpen();
-	return { modal, root, render, save };
+	return { modal, root, render, save, title };
 }
 
 function button(host: HTMLElement, label: string): HTMLButtonElement {
@@ -116,6 +119,197 @@ describe("TimelineModal", () => {
 		escape();
 		expect(close).toHaveBeenCalledOnce();
 		modal.onClose();
+	});
+	it("restores the baseline snapshot, dirty marker, and selection", () => {
+		const { modal, root, title } = mount();
+		const card = () => root.querySelector<HTMLElement>("[data-period]")!;
+		card().click();
+		button(card(), "编辑事件").click();
+		const drawer = root.querySelector<HTMLElement>(".pg-timeline-drawer")!;
+		const titleField = drawer.querySelector<HTMLInputElement>(".pg-field input")!;
+		titleField.value = "Renamed";
+		titleField.dispatchEvent(new Event("change"));
+		expect(title.textContent).toContain("●");
+		expect(button(root, "撤销").disabled).toBe(false);
+		card().click();
+		expect(root.querySelector(".is-selected")).not.toBeNull();
+		button(root, "还原").click();
+		expect(title.textContent).not.toContain("●");
+		expect(root.querySelector(".is-selected")).toBeNull();
+		expect(button(root, "撤销").disabled).toBe(true);
+		expect(button(root, "重做").disabled).toBe(true);
+		expect(button(root, "图表标题").textContent).toBe("History");
+		expect(drawer.querySelector("fieldset")).toBeNull();
+		modal.onClose();
+	});
+
+	it("keeps the modal and draft after failed and conflicting saves", async () => {
+		const failed = vi.fn(async () => ({ ok: false as const, reason: "failed" as const, message: "disk full" }));
+		const first = mount(SOURCE, failed);
+		const firstCard = first.root.querySelector<HTMLElement>("[data-period]")!;
+		firstCard.click();
+		button(firstCard, "编辑事件").click();
+		const firstForm = first.root.querySelector<HTMLFormElement>(".pg-timeline-add-event")!;
+		firstForm.querySelector("input")!.value = "Draft event";
+		firstForm.dispatchEvent(new Event("submit", { cancelable: true }));
+		expect(first.root.querySelector("[data-period]")?.textContent).toContain("Draft event");
+		button(first.root, "保存").click();
+		await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+		expect(first.root.querySelector("[data-period]")?.textContent).toContain("Draft event");
+		expect(first.title.textContent).toContain("●");
+		expect(button(first.root, "保存").disabled).toBe(false);
+		first.modal.onClose();
+
+		const conflict = vi.fn(async () => ({ ok: false as const, reason: "conflict" as const }));
+		const second = mount(SOURCE, conflict);
+		const secondCard = second.root.querySelector<HTMLElement>("[data-period]")!;
+		secondCard.click();
+		button(secondCard, "编辑事件").click();
+		const secondForm = second.root.querySelector<HTMLFormElement>(".pg-timeline-add-event")!;
+		secondForm.querySelector("input")!.value = "Conflict draft";
+		secondForm.dispatchEvent(new Event("submit", { cancelable: true }));
+		button(second.root, "保存").click();
+		await vi.waitFor(() => expect(conflict).toHaveBeenCalledTimes(1));
+		expect(second.root.querySelector("[data-period]")?.textContent).toContain("Conflict draft");
+		expect(second.title.textContent).toContain("●");
+		second.modal.onClose();
+	});
+
+	it("rejects colons and commas in one event and keeps the add draft", () => {
+		const { modal, root } = mount();
+		const card = root.querySelectorAll<HTMLElement>("[data-period]")[1]!;
+		card.click();
+		button(card, "编辑事件").click();
+		const drawer = root.querySelector<HTMLElement>(".pg-timeline-drawer")!;
+		const eventInput = Array.from(drawer.querySelectorAll<HTMLInputElement>("input")).find((field) => field.value === "First")!;
+		eventInput.value = "12:30";
+		eventInput.dispatchEvent(new Event("change"));
+		expect(root.querySelector('[role="alert"]')?.textContent).toContain("英文冒号");
+		expect(eventInput.value).toBe("First");
+		eventInput.value = "A, B";
+		eventInput.dispatchEvent(new Event("change"));
+		expect(root.querySelector('[role="alert"]')?.textContent).toContain("英文逗号");
+		expect(eventInput.value).toBe("First");
+		const form = root.querySelector<HTMLFormElement>(".pg-timeline-add-event")!;
+		const addInput = form.querySelector<HTMLInputElement>("input")!;
+		addInput.value = "Blocked: event";
+		form.dispatchEvent(new Event("submit", { cancelable: true }));
+		expect(root.querySelector('[role="alert"]')?.textContent).toContain("英文冒号");
+		expect(addInput.value).toBe("Blocked: event");
+		expect(root.querySelector("[data-period]")?.textContent).not.toContain("Blocked: event");
+		modal.onClose();
+	});
+
+	it("rejects blank inline dates and section names, then restores their buttons", () => {
+		const { modal, root } = mount();
+		const card = root.querySelector<HTMLElement>("[data-period]")!;
+		button(card, "时间点").click();
+		const dateInput = root.querySelector<HTMLInputElement>('.pg-timeline-canvas input[aria-label="时间点"]')!;
+		dateInput.value = "   ";
+		dateInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+		expect(root.querySelector('[role="alert"]')?.textContent).toContain("时间点不能为空。");
+		expect(dateInput.isConnected).toBe(true);
+		expect(dateInput.value).toBe("   ");
+		dateInput.blur();
+		expect(button(root, "时间点").textContent).toBe("1900");
+
+		const group = root.querySelectorAll<HTMLElement>("[data-section]")[1]!;
+		button(group, "分组名称").click();
+		const nameInput = root.querySelector<HTMLInputElement>('.pg-timeline-canvas input[aria-label="分组名称"]')!;
+		nameInput.value = "  ";
+		nameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+		expect(root.querySelector('[role="alert"]')?.textContent).toContain("分组名称不能为空。");
+		expect(nameInput.isConnected).toBe(true);
+		nameInput.blur();
+		expect(button(group, "分组名称").textContent).toBe("Before");
+		modal.onClose();
+	});
+
+	it("keeps undo and redo consistent across rapid consecutive edits", () => {
+		const { modal, root } = mount();
+		const card = root.querySelector<HTMLElement>("[data-period]")!;
+		card.click();
+		button(card, "编辑事件").click();
+		const form = () => root.querySelector<HTMLFormElement>(".pg-timeline-add-event")!;
+		for (let index = 0; index < 8; index += 1) {
+			const input = form().querySelector<HTMLInputElement>("input")!;
+			input.value = "Rapid " + String(index);
+			form().dispatchEvent(new Event("submit", { cancelable: true }));
+		}
+		const final = root.querySelector("[data-period]")!.textContent;
+		for (let index = 0; index < 8; index += 1) button(root, "撤销").click();
+		expect(root.querySelector("[data-period]")?.textContent).toContain("仅时间点");
+		expect(button(root, "撤销").disabled).toBe(true);
+		expect(button(root, "重做").disabled).toBe(false);
+		for (let index = 0; index < 8; index += 1) button(root, "重做").click();
+		expect(root.querySelector("[data-period]")?.textContent).toBe(final);
+		expect(button(root, "重做").disabled).toBe(true);
+		expect(button(root, "撤销").disabled).toBe(false);
+		modal.onClose();
+	});
+
+	it("cancels an active drag on the first Esc layer", () => {
+		const { modal, root } = mount();
+		const close = vi.spyOn(modal, "close").mockImplementation(() => {});
+		const win = root.ownerDocument.defaultView!;
+		const target = root.querySelectorAll<HTMLElement>("[data-section]")[2]!;
+		Object.defineProperty(root.ownerDocument, "elementFromPoint", { configurable: true, value: () => target });
+		try {
+			const grip = root.querySelector<HTMLButtonElement>("[data-period] .pg-timeline-grip")!;
+			const down = new win.MouseEvent("pointerdown", { clientX: 5, clientY: 10, button: 0, bubbles: true });
+			Object.defineProperty(down, "pointerId", { value: 1 });
+			grip.dispatchEvent(down);
+			pointer(win, "pointermove", 30);
+			const canvas = root.querySelector<HTMLElement>(".pg-timeline-canvas")!;
+			expect(canvas.classList.contains("is-dragging")).toBe(true);
+			expect(target.classList.contains("is-drop-target")).toBe(true);
+			modal.onEscapeKey(new win.KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+			expect(canvas.classList.contains("is-dragging")).toBe(false);
+			expect(target.classList.contains("is-drop-target")).toBe(false);
+			pointer(win, "pointerup", 30);
+			expect(close).not.toHaveBeenCalled();
+			expect(root.querySelectorAll<HTMLElement>("[data-section]")[2]!.textContent).toContain("1920");
+			expect(root.querySelectorAll<HTMLElement>("[data-section]")[2]!.textContent).not.toContain("1900");
+		} finally {
+			Reflect.deleteProperty(root.ownerDocument, "elementFromPoint");
+			modal.onClose();
+		}
+	});
+
+	it("drops a selected period from the drawer", () => {
+		const { modal, root } = mount();
+		const card = root.querySelectorAll<HTMLElement>("[data-period]")[1]!;
+		card.click();
+		button(card, "编辑事件").click();
+		const drawer = root.querySelector<HTMLElement>(".pg-timeline-drawer")!;
+		expect(drawer.querySelector("legend")?.textContent).toBe("1910");
+		button(card, "删除时间点").click();
+		expect(root.querySelectorAll("[data-period]").length).toBe(2);
+		expect(drawer.querySelector("fieldset")).toBeNull();
+		expect(root.querySelector(".is-selected")).toBeNull();
+		modal.onClose();
+	});
+
+	it("closes the drawer and then the modal with Esc", () => {
+		const { modal, root } = mount();
+		const close = vi.spyOn(modal, "close").mockImplementation(() => {});
+		const card = root.querySelectorAll<HTMLElement>("[data-period]")[1]!;
+		card.click();
+		button(card, "编辑事件").click();
+		const drawer = root.querySelector<HTMLElement>(".pg-timeline-drawer")!;
+		expect(drawer.hidden).toBe(false);
+		const escape = () => modal.onEscapeKey(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+		escape();
+		expect(drawer.hidden).toBe(true);
+		expect(close).not.toHaveBeenCalled();
+		escape();
+		expect(root.querySelector(".is-selected")).toBeNull();
+		expect(close).not.toHaveBeenCalled();
+		escape();
+		expect(close).toHaveBeenCalledOnce();
+		expect(() => modal.onClose()).not.toThrow();
+		expect(() => modal.modalEl.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true }))).not.toThrow();
+		expect(() => modal.onClose()).not.toThrow();
 	});
 });
 

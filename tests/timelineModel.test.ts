@@ -13,6 +13,8 @@ import {
 	renameTimelineSection,
 	serializeTimeline,
 	setTimelineDirection,
+	updateTimelineAccDescr,
+	updateTimelineAccTitle,
 	updateTimelineEvent,
 	updateTimelinePeriodDate,
 	updateTimelineTitle,
@@ -51,6 +53,16 @@ function cloneAnd(source: string, change: (doc: TimelineDoc) => void): string {
 	const doc = parseTimeline(source);
 	change(doc);
 	return serializeTimeline(doc);
+}
+
+function expectUnsupported(run: () => void): TimelineUnsupportedError {
+	try {
+		run();
+	} catch (error) {
+		if (error instanceof TimelineUnsupportedError) return error;
+		throw error;
+	}
+	throw new Error("expected TimelineUnsupportedError");
 }
 
 describe("Timeline physical-line model", () => {
@@ -203,5 +215,149 @@ describe("Timeline physical-line model", () => {
 			expect(error).toBeInstanceOf(TimelineUnsupportedError);
 			expect(error).toMatchObject({ line: 3 });
 		}
+	});
+	it("rejects blank and unsafe values without mutating the document", () => {
+		const source = ["timeline", "    section A", "      2024 : First", "      2025 : Second"].join(LF);
+		const doc = parseTimeline(source);
+		const first = doc.periods[0]!;
+		const section = doc.sections[0]!;
+		expect(() => addTimelineEvent(doc, first.uid, "   ")).toThrow("事件不能为空。");
+		expect(() => addTimelineEvent(doc, first.uid, "a,b")).toThrow("事件包含无法安全写入的语法。");
+		expect(() => addTimelineEvent(doc, first.uid, "a{b")).toThrow("事件包含无法安全写入的语法。");
+		expect(() => addTimelineEvent(doc, first.uid, "a" + String.fromCharCode(10) + "b")).toThrow("事件包含无法安全写入的语法。");
+		expect(() => addTimelinePeriod(doc, section.uid, "  ")).toThrow("时间点不能为空。");
+		expect(() => addTimelinePeriod(doc, section.uid, "2026", ["ok", "bad,event"])).toThrow("事件包含无法安全写入的语法。");
+		expect(() => addTimelineSection(doc, " ")).toThrow("分组名称不能为空。");
+		expect(() => addTimelineSection(doc, "A:B")).toThrow("分组名称包含无法安全写入的语法。");
+		expect(() => renameTimelineSection(doc, section.uid, "A{B")).toThrow("分组名称包含无法安全写入的语法。");
+		expect(() => updateTimelinePeriodDate(doc, first.uid, " ")).toThrow("时间点不能为空。");
+		expect(serializeTimeline(doc)).toBe(source);
+	});
+
+	it("keeps non-separator colons but rejects line breaks in events", () => {
+		const source = ["timeline", "    2024 : 12:30"].join(LF) + LF;
+		const doc = parseTimeline(source);
+		const event = doc.periods[0]!.events[0]!;
+		expect(event.text).toBe("12:30");
+		updateTimelineEvent(doc, event.uid, "12:30:45");
+		expect(serializeTimeline(doc)).toBe(["timeline", "    2024 : 12:30:45"].join(LF) + LF);
+		const split = parseTimeline(["timeline", "    2024 : 12:30, 13:00"].join(LF) + LF);
+		expect(split.periods[0]!.events.map((item) => item.text)).toEqual(["12:30", "13:00"]);
+		expect(() => updateTimelineEvent(split, split.periods[0]!.events[0]!.uid, "a" + String.fromCharCode(13) + "b")).toThrow("事件包含无法安全写入的语法。");
+		expect(() => updateTimelineEvent(split, split.periods[0]!.events[0]!.uid, "a" + String.fromCharCode(10) + "b")).toThrow("事件包含无法安全写入的语法。");
+	});
+
+	it("reports missing accDescr closing braces on the opening line", () => {
+		const source = ["timeline", "    accDescr {", "      body"].join(LF);
+		const error = expectUnsupported(() => parseTimeline(source));
+		expect(error.reason).toBe("accDescr 块没有闭合的右花括号。");
+		expect(error.line).toBe(2);
+		expect(error.text).toBe("accDescr {");
+		const doc = parseTimeline(["timeline", "    2024 : Event"].join(LF) + LF);
+		expect(() => updateTimelineAccDescr(doc, "bad}value")).toThrow("accDescr 包含无法安全写入的语法。");
+		expect(() => updateTimelineAccDescr(doc, "bad" + String.fromCharCode(13) + "value")).toThrow("accDescr 包含无法安全写入的语法。");
+	});
+
+	it("round-trips multi-line accDescr blocks and converts line format", () => {
+		const source = ["timeline", "    accDescr {", "      first", "        second", "    }", "    2024 : Event"].join(LF);
+		const doc = parseTimeline(source);
+		expect(doc.accDescr).toBe(["first", "second"].join(LF));
+		expect(doc.accDescrFormat).toBe("block");
+		expect(serializeTimeline(doc)).toBe(source);
+		updateTimelineAccDescr(doc, ["one", "two"].join(LF));
+		expect(serializeTimeline(doc)).toBe(["timeline", "    accDescr {", "      one", "        two", "    }", "    2024 : Event"].join(LF));
+		const lineDoc = parseTimeline(["timeline", "    accDescr: old", "    2024"].join(LF));
+		expect(lineDoc.accDescrFormat).toBe("line");
+		updateTimelineAccDescr(lineDoc, ["new one", "new two"].join(LF));
+		expect(lineDoc.accDescrFormat).toBe("block");
+		expect(serializeTimeline(lineDoc)).toBe(["timeline", "    accDescr {", "      new one", "      new two", "    }", "    2024"].join(LF));
+	});
+
+	it("clears blank titles but keeps blank sections and dates invalid", () => {
+		const doc = parseTimeline(["timeline", "    title T", "    accTitle: A", "    2024"].join(LF));
+		updateTimelineTitle(doc, "   ");
+		updateTimelineAccTitle(doc, String.fromCharCode(9));
+		expect(serializeTimeline(doc)).toBe(["timeline", "    2024"].join(LF));
+		expect(() => updateTimelineTitle(doc, "{bad}")).toThrow("标题包含无法安全写入的语法。");
+		expect(() => addTimelineSection(doc, "  ")).toThrow("分组名称不能为空。");
+		expect(() => addTimelinePeriod(doc, null, " ")).toThrow("时间点不能为空。");
+	});
+
+	it("moves a commented period and its continuation across sections", () => {
+		const source = [
+			"timeline", "    %% section A", "    section A", "      %% about 2024", "      2024 : A1",
+			"        : A1 detail", "      2025 : A2", "    %% section B", "    section B", "      2026 : B1",
+		].join(LF);
+		const doc = parseTimeline(source);
+		moveTimelinePeriod(doc, doc.periods[0]!.uid, doc.sections[1]!.uid, 0);
+		expect(serializeTimeline(doc)).toBe([
+			"timeline", "    %% section A", "    section A", "      2025 : A2", "    %% section B", "    section B",
+			"      %% about 2024", "      2024 : A1", "        : A1 detail", "      2026 : B1",
+		].join(LF));
+		const stable = serializeTimeline(doc);
+		moveTimelinePeriod(doc, doc.periods.find((item) => item.date === "2025")!.uid, doc.sections[0]!.uid, 0);
+		expect(serializeTimeline(doc)).toBe(stable);
+	});
+
+	it("moves a commented section as a block and reorders within a section", () => {
+		const source = ["timeline", "    %% A comment", "    section A", "      2024 : A", "    %% B comment", "    section B", "      2025 : B"].join(LF);
+		const doc = parseTimeline(source);
+		moveTimelineSection(doc, doc.sections[0]!.uid, 1);
+		expect(serializeTimeline(doc)).toBe(["timeline", "    %% B comment", "    section B", "      2025 : B", "    %% A comment", "    section A", "      2024 : A"].join(LF));
+		const stable = serializeTimeline(doc);
+		moveTimelineSection(doc, doc.sections[1]!.uid, 1);
+		expect(serializeTimeline(doc)).toBe(stable);
+		const reorder = parseTimeline(["timeline", "    section A", "      2024 : A1", "      %% between", "      2025 : A2"].join(LF));
+		moveTimelinePeriod(reorder, reorder.periods[1]!.uid, reorder.sections[0]!.uid, 0);
+		expect(serializeTimeline(reorder)).toBe(["timeline", "    section A", "      %% between", "      2025 : A2", "      2024 : A1"].join(LF));
+	});
+
+	it("edits flat and sectioned periods without disturbing the other lane", () => {
+		const source = ["timeline TD", "    1800 : Flat", "    %% S comment", "    section S", "      1900 : A", "      1910 : B"].join(LF);
+		const doc = parseTimeline(source);
+		updateTimelinePeriodDate(doc, doc.periods[0]!.uid, "1801");
+		addTimelinePeriod(doc, null, "1850", ["Flat 2"]);
+		deleteTimelinePeriod(doc, doc.periods.find((item) => item.date === "1801")!.uid);
+		moveTimelinePeriod(doc, doc.periods.find((item) => item.date === "1900")!.uid, null, 0);
+		expect(doc.periods.find((item) => item.date === "1900")!.sectionUid).toBeNull();
+		expect(serializeTimeline(doc)).toBe([
+			"timeline TD", "      1900 : A", "    1850 : Flat 2", "    %% S comment", "    section S", "      1910 : B",
+		].join(LF));
+		updateTimelineEvent(doc, doc.periods.find((item) => item.date === "1850")!.events[0]!.uid, "Flat two");
+		deleteTimelinePeriod(doc, doc.periods.find((item) => item.date === "1910")!.uid);
+		renameTimelineSection(doc, doc.sections[0]!.uid, "Renamed");
+		expect(serializeTimeline(doc)).toBe([
+			"timeline TD", "      1900 : A", "    1850 : Flat two", "    %% S comment", "    section Renamed",
+		].join(LF));
+	});
+
+	it("preserves CRLF and the final newline through moves and appends", () => {
+		const source = [
+			"timeline LR", "    section A", "      2024 : First", "      2025 : Second", "    section B", "      2026 : Third",
+		].join(CRLF) + CRLF;
+		const doc = parseTimeline(source);
+		moveTimelinePeriod(doc, doc.periods[0]!.uid, doc.sections[1]!.uid, 0);
+		addTimelineEvent(doc, doc.periods.find((item) => item.date === "2025")!.uid, "More", true);
+		deleteTimelinePeriod(doc, doc.periods.find((item) => item.date === "2026")!.uid);
+		addTimelineSection(doc, "C");
+		const out = serializeTimeline(doc);
+		expect(out).toBe([
+			"timeline LR", "    section A", "      2025 : Second", " ".repeat(14) + ": More", "    section B",
+			"      2024 : First", "    section C",
+		].join(CRLF) + CRLF);
+		expect(out.endsWith(CRLF)).toBe(true);
+		expect(out.split(CRLF).join("")).not.toContain(LF);
+	});
+
+	it("appends a section before trailing comments and blank lines, and keeps no-op moves stable", () => {
+		const source = ["timeline", "    section A", "      2024 : Event", "    %% tail", "", ""].join(LF);
+		const doc = parseTimeline(source);
+		const added = addTimelineSection(doc, "B");
+		expect(serializeTimeline(doc)).toBe([
+			"timeline", "    section A", "      2024 : Event", "    %% tail", "    section B", "",
+		].join(LF) + LF);
+		const stable = serializeTimeline(doc);
+		moveTimelineSection(doc, added, 1);
+		expect(serializeTimeline(doc)).toBe(stable);
 	});
 });
