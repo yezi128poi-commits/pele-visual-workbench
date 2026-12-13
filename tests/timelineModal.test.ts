@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type TimelineDoc, parseTimeline, serializeTimeline } from "../src/timelineModel";
 import { mountTimelineCanvas } from "../src/editor/timelineCanvas";
+import type { EditorRuntime } from "../src/editor/runtime";
 import { TimelineModal } from "../src/timelineModal";
 import { installDomHelpers } from "./domHelpers";
 
@@ -11,6 +12,10 @@ const SOURCE = [
 	"timeline LR", "    title History", "    section Before", "      1900",
 	"      1910 : First, Second", "             : More detail", "    section After", "      1920 : Third",
 ].join("\n");
+
+function testRuntime(win: Window): EditorRuntime {
+	return { win, onDispose: () => () => {} } as unknown as EditorRuntime;
+}
 
 type MountSaveResult = { ok: true } | { ok: false; reason: "failed" | "conflict"; message?: string };
 type MountSave = (source: string) => MountSaveResult | Promise<MountSaveResult>;
@@ -69,6 +74,20 @@ describe("TimelineModal", () => {
 		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
 		button(root, "保存").click();
 		await vi.waitFor(() => expect(save).toHaveBeenCalledWith(SOURCE.replace("      1900\n", "      1901\n")));
+		modal.onClose();
+	});
+
+	it("clears selection and collapses the drawer on timeline whitespace", () => {
+		const { modal, root } = mount();
+		const card = root.querySelector<HTMLElement>("[data-period]")!;
+		card.click();
+		button(card, "编辑事件").click();
+		const canvas = root.querySelector<HTMLElement>(".pg-timeline-canvas")!;
+		Object.defineProperties(canvas, { clientWidth: { value: 300 }, clientHeight: { value: 220 } });
+		vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 300, bottom: 220, width: 300, height: 220, x: 0, y: 0, toJSON: () => ({}) });
+		canvas.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 280, clientY: 200 }));
+		expect(root.querySelector("[data-period].is-selected")).toBeNull();
+		expect(root.querySelector<HTMLElement>(".pg-timeline-drawer")?.hidden).toBe(true);
 		modal.onClose();
 	});
 
@@ -320,7 +339,7 @@ describe("timelineCanvas", () => {
 		const otherWindow = frame.contentWindow!;
 		const model = parseTimeline(SOURCE);
 		const select = vi.fn();
-		const canvas = mountTimelineCanvas(host, { model: () => model, edit: vi.fn(), select, details: vi.fn() });
+		const canvas = mountTimelineCanvas(host, { model: () => model, edit: vi.fn(), select, details: vi.fn(), blank: vi.fn(), runtime: testRuntime(window) });
 		try {
 			const card = host.querySelector<HTMLElement>("[data-period]")!;
 			const target = otherWindow.document.createElement("span");
@@ -344,7 +363,7 @@ describe("timelineCanvas", () => {
 			canvas.refresh();
 			return true;
 		});
-		const canvas = mountTimelineCanvas(host, { model: () => model, edit, select: vi.fn(), details: vi.fn() });
+		const canvas = mountTimelineCanvas(host, { model: () => model, edit, select: vi.fn(), details: vi.fn(), blank: vi.fn(), runtime: testRuntime(window) });
 		const grip = () => host.querySelector<HTMLButtonElement>("[data-period] .pg-timeline-grip")!;
 		grip().dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
 		expect(model.sections[0]!.periods.map((period) => period.date)).toEqual(["1910", "1900"]);

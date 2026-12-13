@@ -122,6 +122,20 @@ describe("KanbanModal", () => {
 		expect(render).toHaveBeenCalledWith(SOURCE, { idPrefix: "pg-kanban" });
 	});
 
+	it("clears selection and collapses the drawer on board whitespace", () => {
+		const { modal, content } = mount();
+		const card = content.querySelector<HTMLElement>(".pg-kanban-card")!;
+		card.click();
+		content.querySelector<HTMLButtonElement>(".pg-builder-drawer-toggle")!.click();
+		const board = content.querySelector<HTMLElement>(".pg-kanban-board-host")!;
+		Object.defineProperties(board, { clientWidth: { value: 300 }, clientHeight: { value: 220 } });
+		vi.spyOn(board, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 300, bottom: 220, width: 300, height: 220, x: 0, y: 0, toJSON: () => ({}) });
+		board.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 280, clientY: 200 }));
+		expect(content.querySelector(".pg-kanban-card.is-selected")).toBeNull();
+		expect(content.querySelector<HTMLElement>(".pg-kanban-drawer")?.hidden).toBe(true);
+		modal.onClose();
+	});
+
 	it("creates, edits, and deletes cards and columns with one history step each", () => {
 		const { modal, content } = mount();
 		content.querySelector<HTMLButtonElement>(".pg-kanban-add-card")!.click();

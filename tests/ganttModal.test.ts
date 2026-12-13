@@ -74,6 +74,18 @@ it("blocks a cyclic dependency selected in the drawer", () => {
 	modal.onClose();
 });
 
+it("clears selection and collapses the drawer on Gantt whitespace", () => {
+	const { root, modal } = mount();
+	button(root, "A").click();
+	const canvas = root.querySelector<HTMLElement>(".pg-gantt-canvas")!;
+	Object.defineProperties(canvas, { clientWidth: { value: 300 }, clientHeight: { value: 220 } });
+	vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 300, bottom: 220, width: 300, height: 220, x: 0, y: 0, toJSON: () => ({}) });
+	canvas.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 280, clientY: 200 }));
+	expect(root.querySelector("[data-gantt-task].is-selected")).toBeNull();
+	expect(root.querySelector<HTMLElement>(".pg-gantt-drawer")?.hidden).toBe(true);
+	modal.onClose();
+});
+
 it("waits for the active write and writes the latest draft before closing", async () => {
 	vi.useFakeTimers();
 	let complete!: (value: { ok: true }) => void;

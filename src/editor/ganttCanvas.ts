@@ -5,6 +5,8 @@ import {
 } from "../ganttModel";
 import type { Pele } from "./canvas";
 import { t } from "../i18n";
+import type { EditorRuntime } from "./runtime";
+import { bindCanvasBlank, type CanvasBlankHandler } from "./canvasBlank";
 
 const DAY = 86400000;
 
@@ -21,6 +23,8 @@ interface CanvasOptions {
 	edit(change: TaskEdit, uid: string): boolean;
 	select(uid: string): void;
 	addTask(section: string | null): void;
+	blank(): void;
+	runtime: EditorRuntime;
 }
 
 function timestamp(value: unknown): number {
@@ -90,6 +94,7 @@ export function mountGanttCanvas(host: HTMLElement, options: CanvasOptions) {
 	let active = false;
 	let selected: string | null = null;
 	let suppressClick = false;
+	let blankHandler: CanvasBlankHandler | null = null;
 
 	function cancelDrag(): boolean {
 		const consumed = active;
@@ -124,6 +129,7 @@ export function mountGanttCanvas(host: HTMLElement, options: CanvasOptions) {
 			if (next.pointerId !== event.pointerId) return;
 			const wasActive = cancelDrag();
 			if (!wasActive) return;
+			blankHandler?.suppressNextClick();
 			suppressClick = true;
 			finish(next);
 		}, { signal });
@@ -283,5 +289,13 @@ export function mountGanttCanvas(host: HTMLElement, options: CanvasOptions) {
 		host.scrollTop = scrollTop;
 	}
 
-	return { refresh, select, cancelDrag, destroy: () => { cancelDrag(); host.empty(); } };
+	blankHandler = bindCanvasBlank(host, options.runtime,
+		".pg-gantt-bar, .pg-gantt-name, .pg-gantt-axis, button, input, textarea, select, a, [contenteditable=true]",
+		() => {
+			selected = null;
+			select(null);
+			options.blank();
+		});
+
+	return { refresh, select, cancelDrag, destroy: () => { cancelDrag(); blankHandler?.destroy(); host.empty(); } };
 }

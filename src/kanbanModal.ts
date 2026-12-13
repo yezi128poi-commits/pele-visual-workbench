@@ -4,6 +4,7 @@ import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, w
 import { consumeEditorEscape } from "./editor/escape";
 import { bindModalResizer } from "./editor/modalResize";
 import { EditorRuntime } from "./editor/runtime";
+import { bindDrawerSplitter } from "./editor/drawerSplitter";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import {
 	moveKanbanCard,
@@ -73,6 +74,9 @@ export class KanbanModal extends Modal {
 	private drawerBtn: HTMLButtonElement | null = null;
 	private keysInstalled = false;
 	private pendingScrollLeft = 0;
+	private drawerWidth = 260;
+	private canvasHeight = 360;
+	private applyDrawerSizing: (() => void) | null = null;
 
 	constructor(private readonly opts: KanbanOptions) {
 		super(opts.app);
@@ -162,6 +166,48 @@ export class KanbanModal extends Modal {
 		this.bodyEl = body;
 		body.addClass("has-canvas", "has-form-drawer");
 		const canvasWrap = body.createDiv({ cls: "pg-builder-canvas pg-kanban-canvas-wrap" });
+		const splitter = canvasWrap.createDiv({ cls: "pg-kanban-splitter", attr: { role: "separator", tabindex: "0", "aria-label": t("调整看板与详情宽度或高度") } });
+		let startWidth = this.drawerWidth;
+		let startHeight = this.canvasHeight;
+		this.applyDrawerSizing = () => {
+			splitter.hidden = !this.drawerOpen;
+			if (!this.drawerOpen) {
+				body.style.gridTemplateColumns = "";
+				body.style.gridTemplateRows = "";
+				return;
+			}
+			if (this.runtime!.win.innerWidth <= 900) {
+				const maxCanvasHeight = Math.max(240, body.clientHeight - 362);
+				this.canvasHeight = Math.max(240, Math.min(maxCanvasHeight, this.canvasHeight));
+				body.style.gridTemplateColumns = "minmax(0, 1fr)";
+				body.style.gridTemplateRows = this.canvasHeight + "px minmax(150px, 0.45fr) minmax(180px, 0.55fr)";
+				return;
+			}
+			const maxWidth = Math.max(220, Math.min(440, body.clientWidth - 220 - 260 - 64));
+			this.drawerWidth = Math.max(220, Math.min(maxWidth, this.drawerWidth));
+			body.style.gridTemplateRows = "minmax(0, 1fr)";
+			body.style.gridTemplateColumns = "minmax(220px, 1fr) " + this.drawerWidth + "px minmax(260px, 0.8fr)";
+		};
+		const removeResize = () => {
+			this.runtime!.win.removeEventListener("resize", this.applyDrawerSizing!);
+			this.applyDrawerSizing = null;
+		};
+		this.runtime!.win.addEventListener("resize", this.applyDrawerSizing);
+		this.runtime!.onDispose(removeResize);
+		bindDrawerSplitter(splitter, this.runtime!, (_deltaX, deltaY, phase) => {
+			if (phase === "start") {
+				startWidth = this.drawerWidth;
+				startHeight = this.canvasHeight;
+				return;
+			}
+			if (this.runtime!.win.innerWidth <= 900) {
+				this.canvasHeight = startHeight + deltaY;
+				this.applyDrawerSizing?.();
+				return;
+			}
+			this.drawerWidth = startWidth - _deltaX;
+			this.applyDrawerSizing?.();
+		});
 		const head = canvasWrap.createDiv({ cls: "pg-builder-canvas-head" });
 		head.createSpan({ cls: "pg-label", text: t("看板") });
 		const actions = head.createDiv({ cls: "pg-builder-canvas-actions" });
@@ -203,6 +249,13 @@ export class KanbanModal extends Modal {
 				this.selectedCardUid = null;
 				this.selectedColumnUid = null;
 			},
+			blank: () => {
+				this.selectedCardUid = null;
+				this.selectedColumnUid = null;
+				this.setDrawerOpen(false);
+				this.renderDrawer();
+			},
+			runtime: this.runtime!,
 		});
 		board.scrollLeft = this.pendingScrollLeft;
 
@@ -354,6 +407,7 @@ export class KanbanModal extends Modal {
 	private setDrawerOpen(open: boolean): void {
 		this.drawerOpen = open;
 		this.bodyEl?.toggleClass("is-form-open", open);
+		this.applyDrawerSizing?.();
 		if (this.drawerEl) this.drawerEl.hidden = !open;
 		if (this.drawerBtn) {
 			this.drawerBtn.setAttribute("aria-expanded", String(open));

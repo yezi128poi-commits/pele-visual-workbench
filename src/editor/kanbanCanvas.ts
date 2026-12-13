@@ -1,4 +1,6 @@
 import type { KanbanColumn } from "../kanbanModel";
+import type { EditorRuntime } from "./runtime";
+import { bindCanvasBlank, type CanvasBlankHandler } from "./canvasBlank";
 
 export type KanbanMove =
 	| { kind: "card"; uid: string; columnUid: string; index: number }
@@ -16,6 +18,8 @@ export interface KanbanCanvasHost {
 	deleteColumn(uid: string): void;
 	deleteCard(uid: string): void;
 	clearSelection(): void;
+	blank(): void;
+	runtime: EditorRuntime;
 }
 
 export interface KanbanCanvasController {
@@ -47,6 +51,7 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 	let selectedCard: string | null = null;
 	let selectedColumn: string | null = null;
 	let destroyed = false;
+	let blankHandler: CanvasBlankHandler | null = null;
 
 	const controller: KanbanCanvasController = {
 		refresh: render,
@@ -70,6 +75,7 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 		destroy(): void {
 			destroyed = true;
 			cancelPointerDrag();
+			blankHandler?.destroy();
 			board.remove();
 		},
 	};
@@ -130,6 +136,7 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 		if (!state || event.pointerId !== state.pointerId) return;
 		const target = targetAt(event);
 		const active = state.active;
+		if (active) blankHandler?.suppressNextClick();
 		cancelPointerDrag();
 		clearDropIndicators();
 		if (!active || !target) return;
@@ -203,6 +210,10 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 			win.removeEventListener("blur", onBlur);
 		};
 	}
+
+	blankHandler = bindCanvasBlank(viewport, options.runtime,
+		".pg-kanban-card, .pg-kanban-column-head, button, input, textarea, select, a, [contenteditable=true]",
+		() => { controller.clearSelection(); options.blank(); });
 
 	function beginRename(element: HTMLElement, current: string, commit: (title: string) => void): void {
 		const input = host.ownerDocument.createElement("input");

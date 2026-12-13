@@ -32,6 +32,21 @@
 }
 
 .pg-timeline-drawer { grid-area: 2 / 1; }
+.pg-timeline-layout { position: relative; }
+.pg-timeline-splitter {
+	display: none;
+	grid-column: 1;
+	grid-row: 1;
+	align-self: end;
+	z-index: 4;
+	height: 12px;
+	margin-bottom: -6px;
+	border-radius: 6px;
+	background: var(--background-modifier-border);
+	cursor: row-resize;
+	touch-action: none;
+}
+.pg-timeline-layout:has(.pg-timeline-drawer:not([hidden])) .pg-timeline-splitter { display: block; }
 
 .pg-timeline-preview {
 	grid-area: 1 / 2 / 3;
@@ -95,6 +110,7 @@
 	.pg-timeline-layout:has(.pg-timeline-drawer:not([hidden])) {
 		grid-template-rows: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
 	}
+	.pg-timeline-splitter { grid-row: 1; }
 	.pg-timeline-preview { grid-area: 3 / 1; }
 }
 

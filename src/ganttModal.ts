@@ -10,6 +10,7 @@ import { mountGanttCanvas, resolveGanttDates } from "./editor/ganttCanvas";
 import type { Pele } from "./editor/canvas";
 import { consumeEditorEscape } from "./editor/escape";
 import { bindModalResizer } from "./editor/modalResize";
+import { bindDrawerSplitter } from "./editor/drawerSplitter";
 import { RealtimeWriteQueue } from "./editor/realtimeWriteQueue";
 import { EditorRuntime } from "./editor/runtime";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
@@ -54,6 +55,7 @@ export class GanttModal extends Modal {
 	private saveButton!: HTMLButtonElement;
 	private undoButton!: HTMLButtonElement;
 	private redoButton!: HTMLButtonElement;
+	private applyDrawerSizing: (() => void) | null = null;
 
 	constructor(private readonly opts: GanttOptions) {
 		super(opts.app);
@@ -112,12 +114,45 @@ export class GanttModal extends Modal {
 		const host = layout.createDiv({ cls: "pg-gantt-canvas" });
 		this.drawer = layout.createEl("aside", { cls: "pg-gantt-drawer", attr: { id: "pg-gantt-details", "aria-label": t("编辑详情") } });
 		this.preview = createPreviewPanel(layout.createDiv({ cls: "pg-gantt-preview" })).body;
+		const splitter = layout.createDiv({ cls: "pg-gantt-splitter", attr: { role: "separator", tabindex: "0", "aria-label": t("调整详情高度") } });
+		let drawerHeight = Math.round(runtime.win.innerHeight * 0.24);
+		let startHeight = drawerHeight;
+		this.applyDrawerSizing = () => {
+			splitter.hidden = this.drawer.hidden;
+			if (this.drawer.hidden) {
+				layout.style.gridTemplateRows = "";
+				return;
+			}
+			const stacked = runtime.win.innerWidth <= 900;
+			const available = layout.clientHeight;
+			const minimumOtherRows = stacked ? 344 : 192;
+			drawerHeight = Math.max(150, Math.min(Math.max(150, available - minimumOtherRows), drawerHeight));
+			layout.style.gridTemplateRows = stacked
+				? "minmax(180px, 1.4fr) " + drawerHeight + "px minmax(140px, 1fr)"
+				: "minmax(180px, 1fr) " + drawerHeight + "px";
+		};
+		const removeResize = () => {
+			runtime.win.removeEventListener("resize", this.applyDrawerSizing!);
+			this.applyDrawerSizing = null;
+		};
+		runtime.win.addEventListener("resize", this.applyDrawerSizing);
+		runtime.onDispose(removeResize);
+		bindDrawerSplitter(splitter, runtime, (_dx, dy, phase) => {
+			if (phase === "start") { startHeight = drawerHeight; return; }
+			drawerHeight = startHeight - dy;
+			this.applyDrawerSizing?.();
+		});
 		this.canvas = mountGanttCanvas(host, {
 			win: runtime.win as Window & typeof globalThis,
 			model: () => this.model,
 			edit: (edit, uid) => this.edit(edit, uid),
 			select: (uid) => this.select(uid),
 			addTask: (uid) => this.openNewTask(uid),
+			blank: () => {
+				this.selected = null;
+				this.setDrawer(false);
+			},
+			runtime,
 		});
 		this.setDrawer(false);
 		const footer = createFooter(this.contentEl, [
@@ -192,6 +227,7 @@ export class GanttModal extends Modal {
 
 	private setDrawer(open: boolean): void {
 		this.drawer.hidden = !open;
+		this.applyDrawerSizing?.();
 		this.drawerButton.textContent = open ? t("收起详情") : t("编辑详情");
 		this.drawerButton.setAttribute("aria-expanded", String(open));
 		if (open) this.renderDrawer();

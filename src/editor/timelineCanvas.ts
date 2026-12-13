@@ -1,5 +1,7 @@
 import { setIcon } from "obsidian";
 import { t } from "../i18n";
+import type { EditorRuntime } from "./runtime";
+import { bindCanvasBlank, type CanvasBlankHandler } from "./canvasBlank";
 import {
 	addTimelinePeriod, addTimelineSection, deleteTimelinePeriod, deleteTimelineSection,
 	moveTimelinePeriod, moveTimelineSection, renameTimelineSection, updateTimelinePeriodDate,
@@ -11,6 +13,8 @@ export interface TimelineCanvasHost {
 	edit(change: (doc: TimelineDoc) => void): boolean;
 	select(uid: string | null): void;
 	details(uid: string): void;
+	blank(): void;
+	runtime: EditorRuntime;
 }
 
 type Move =
@@ -25,6 +29,7 @@ export function mountTimelineCanvas(host: HTMLElement, options: TimelineCanvasHo
 	let drag: { move: Move; pointer: number; x: number; y: number; active: boolean } | null = null;
 	let gesture: AbortController | null = null;
 	let marker: HTMLElement | null = null;
+	let blankHandler: CanvasBlankHandler | null = null;
 
 	function cancelDrag(): boolean {
 		const wasActive = drag?.active ?? false;
@@ -131,6 +136,7 @@ export function mountTimelineCanvas(host: HTMLElement, options: TimelineCanvasHo
 			}, { signal });
 			win.addEventListener("pointerup", (next) => {
 				if (!drag || next.pointerId !== drag.pointer) return;
+				if (drag.active) blankHandler?.suppressNextClick();
 				marker?.removeClass("is-drop-target", "is-drop-after");
 				const destination = drag.active ? dropAt(drag.move, next.clientX, next.clientY) : null;
 				cancelDrag();
@@ -142,6 +148,13 @@ export function mountTimelineCanvas(host: HTMLElement, options: TimelineCanvasHo
 			win.addEventListener("blur", cancelDrag, { signal });
 		});
 	}
+
+	blankHandler = bindCanvasBlank(host, options.runtime,
+		"[data-period], button, input, textarea, select, a, [contenteditable=true]",
+		() => {
+			select(null);
+			options.blank();
+		});
 
 	function inline(parent: HTMLElement, label: string, value: string, commit: (value: string) => boolean): void {
 		const button = parent.createEl("button", { cls: "pg-timeline-inline", text: value || label, attr: { type: "button", "aria-label": label } });
@@ -237,6 +250,7 @@ export function mountTimelineCanvas(host: HTMLElement, options: TimelineCanvasHo
 		destroy(): void {
 			cancelDrag();
 			listeners.abort();
+			blankHandler?.destroy();
 			host.empty();
 		},
 	};
