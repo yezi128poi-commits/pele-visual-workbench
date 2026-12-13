@@ -616,10 +616,7 @@ export function deleteTimelineEvent(doc: TimelineDoc, eventUid: string): void {
 	} else if (event.continuation) {
 		doc.rows.splice(rowIndex, 1);
 	} else {
-		const afterDate = row.raw.slice(row.dateEnd!);
-		const colon = afterDate.indexOf(":");
-		if (colon < 0) throw new Error("Timeline event delimiter is missing");
-		row.raw = row.raw.slice(0, row.dateEnd!) + afterDate.slice(0, colon) + afterDate.slice(colon + 1).replace(/^\s*.*?\S/, "");
+		row.raw = row.raw.slice(0, row.dateEnd!);
 	}
 	refresh(doc);
 }

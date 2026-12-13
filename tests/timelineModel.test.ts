@@ -111,6 +111,18 @@ describe("Timeline physical-line model", () => {
 		expect(serializeTimeline(doc)).toBe(OFFICIAL_TWO);
 	});
 
+	it("deletes a spaced unique inline event into a clean pure period", () => {
+		const doc = parseTimeline(OFFICIAL_TWO);
+		const period = doc.periods[0]!;
+		deleteTimelineEvent(doc, period.events[0]!.uid);
+		const row = doc.rows.find((item) => item.uid === period.uid)!;
+		expect(row.raw).toBe("          1000 AD");
+		expect(row.value).toBe("1000 AD");
+		expect(doc.periods[0]!.date).toBe("1000 AD");
+		expect(doc.periods[0]!.purePeriod).toBe(true);
+		expect(serializeTimeline(doc)).toContain("          1000 AD\n");
+	});
+
 	it("supports section and period CRUD plus group and period moves", () => {
 		const doc = parseTimeline(OFFICIAL_ONE);
 		const newSection = addTimelineSection(doc, "Middle");
