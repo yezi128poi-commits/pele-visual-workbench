@@ -56,3 +56,29 @@ it("cancels the debounce on disposal and does not update the closed editor", asy
 	expect(write).toHaveBeenCalledTimes(1);
 	expect(currentSaved).not.toHaveBeenCalled();
 });
+
+it("drains a burst of drafts made during an in-flight write", async () => {
+	vi.useFakeTimers();
+	let draft = "v1";
+	let finish!: (ok: boolean) => void;
+	const write = vi.fn<(source: string) => Promise<boolean>>()
+		.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+		.mockResolvedValue(true);
+	const currentSaved = vi.fn();
+	const queue = new RealtimeWriteQueue({ win: window, source: () => draft, write, onCurrentSaved: currentSaved });
+	queue.changed();
+	queue.schedule();
+	await vi.advanceTimersByTimeAsync(260);
+	expect(write.mock.calls).toEqual([["v1"]]);
+
+	const saving = queue.flushLatest();
+	for (const value of ["v2", "v3", "v4", "v5"]) {
+		draft = value;
+		queue.changed();
+		queue.schedule();
+	}
+	finish(true);
+	expect(await saving).toBe(true);
+	expect(write.mock.calls).toEqual([["v1"], ["v5"]]);
+	expect(currentSaved).toHaveBeenCalledTimes(1);
+});

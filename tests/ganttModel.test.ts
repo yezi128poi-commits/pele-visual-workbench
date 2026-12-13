@@ -215,3 +215,94 @@ describe("Gantt unsupported source", () => {
 		expect(() => parseGantt(rows.join("\n"))).toThrow(expect.objectContaining({ line, text, reason: expect.stringMatching(reason) }));
 	});
 });
+
+describe("Gantt edit boundaries", () => {
+	const guarded = [
+		"gantt",
+		"  section Plan",
+		"    Alpha : a, 2026-01-01, 2d",
+		"    Beta : b, after a, 2d",
+		"  section Build",
+		"    Gamma : c, after b, 2d",
+	].join("\n");
+
+	it("rejects blank or colon task names without mutating source", () => {
+		const doc = parseGantt(guarded);
+		const uid = doc.tasks[0]!.uid;
+		expect(() => renameGanttTask(doc, uid, "   ")).toThrow("字段需要一行非空内容。");
+		expect(() => renameGanttTask(doc, uid, "Alpha: X")).toThrow("任务名称不能包含英文冒号。");
+		expect(serializeGantt(doc)).toBe(guarded);
+	});
+
+	it("rejects tag or duplicate task IDs before rewriting dependencies", () => {
+		const doc = parseGantt(guarded);
+		const uid = doc.tasks[0]!.uid;
+		expect(() => renameGanttTaskId(doc, uid, "crit")).toThrow(/状态标签/);
+		expect(() => renameGanttTaskId(doc, uid, "b")).toThrow(/ID 重复/);
+		expect(serializeGantt(doc)).toBe(guarded);
+	});
+
+	it("rejects an indirect A to B to C to A cycle without touching source", () => {
+		const doc = parseGantt(guarded);
+		expect(() => setGanttTaskStart(doc, doc.tasks[0]!.uid, "after c")).toThrow(/形成环/);
+		expect(serializeGantt(doc)).toBe(guarded);
+	});
+
+	it("rejects a missing dependency and a task still referenced downstream", () => {
+		const doc = parseGantt(guarded);
+		expect(() => setGanttTaskStart(doc, doc.tasks[1]!.uid, "after ghost")).toThrow(/不存在.*ghost/);
+		expect(() => deleteGanttTask(doc, doc.tasks[0]!.uid)).toThrow(/Beta/);
+		expect(serializeGantt(doc)).toBe(guarded);
+	});
+
+	it("blocks moving or deleting a task that anchors an implicit successor", () => {
+		const source = [
+			"gantt",
+			"  section A",
+			"    First : 2026-01-01, 1d",
+			"    Auto : 2d",
+			"  section B",
+			"    Tail : 2026-02-01, 1d",
+		].join("\n");
+		const doc = parseGantt(source);
+		expect(doc.tasks[1]!.predecessorUids).toEqual([doc.tasks[0]!.uid]);
+		expect(() => moveGanttTask(doc, doc.tasks[0]!.uid, doc.sections[1]!.uid, 0)).toThrow(/前序绑定.*Auto/);
+		expect(() => deleteGanttTask(doc, doc.tasks[0]!.uid)).toThrow(/Auto/);
+		expect(serializeGantt(doc)).toBe(source);
+	});
+
+	it("keeps timestamp and excluded-calendar tasks editable while drag is disabled", () => {
+		const stamp = parseGantt(officialTimestamp);
+		const stampTask = stamp.tasks[0]!;
+		expect(stampTask.drag).toEqual({ shift: false, resizeEnd: false, reason: "此日期格式需要在字段中编辑。" });
+		const stamped = setGanttDirective(
+			setGanttTaskEnd(renameGanttTask(stamp, stampTask.uid, "Issue renamed"), stampTask.uid, "72"),
+			"title",
+			"Plan",
+		);
+		expect(serializeGantt(stamped)).toBe(officialTimestamp
+			.replace("Git Issues - days since last update", "Plan")
+			.replace("71   : 0, 71", "Issue renamed   : 0, 72"));
+
+		const calendar = [
+			"gantt",
+			"    title Calendar",
+			"    dateFormat YYYY-MM-DD",
+			"    excludes weekends",
+			"    section Plan",
+			"        A : a, 2026-01-01, 3d",
+		].join("\n");
+		const work = parseGantt(calendar);
+		const task = work.tasks[0]!;
+		expect(task.drag).toMatchObject({ shift: false, resizeEnd: false });
+		expect(task.drag.reason).toContain("日历");
+		const edited = setGanttTaskEnd(
+			renameGanttTask(setGanttDirective(work, "title", "Holiday plan"), task.uid, "Kickoff"),
+			task.uid,
+			"4d",
+		);
+		expect(serializeGantt(edited)).toBe(calendar
+			.replace("Calendar", "Holiday plan")
+			.replace("A : a, 2026-01-01, 3d", "Kickoff : a, 2026-01-01, 4d"));
+	});
+});
