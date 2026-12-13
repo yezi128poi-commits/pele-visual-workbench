@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parse } from "pele";
 import {
 	KanbanUnsupportedError,
 	moveKanbanCard,
@@ -88,9 +89,30 @@ describe("Kanban model fidelity", () => {
 		const source = ["kanban", "  Todo", "    id1[Task]"].join(EOL);
 		const doc = parseKanban(source);
 		setKanbanCardMetadata(doc, doc.columns[0]!.cards[0]!.uid, "assigned", "Jane Doe");
-		expect(serializeKanban(doc)).toBe(source + " @{ assigned: 'Jane Doe' }");
+		expect(serializeKanban(doc)).toBe(source + "@{ assigned: 'Jane Doe' }");
 		const reparsed = parseKanban(serializeKanban(doc));
 		expect(reparsed.columns[0]!.cards[0]!.metadata.assigned).toBe("Jane Doe");
+	});
+
+	it("adds all three metadata fields to a new card with Pele-compatible quoting", () => {
+		const source = ["kanban", "  Todo", "    %% note", "    Existing[Keep]"].join(EOL);
+		const doc = parseKanban(source);
+		const uid = addKanbanCard(doc, doc.columns[0]!.uid, "新建卡片");
+		const assigned = "O'Neil, \"QA\" \\ Team }";
+		setKanbanCardMetadata(doc, uid, "ticket", "QA");
+		setKanbanCardMetadata(doc, uid, "assigned", assigned);
+		setKanbanCardMetadata(doc, uid, "priority", "Very High");
+		const saved = serializeKanban(doc);
+		expect(saved).toBe(source + EOL + '    [新建卡片]@{ ticket: QA, assigned: "O\'Neil, \\u0022QA\\u0022 \\\\ Team \\u007d", priority: \'Very High\' }');
+		expect(parse(saved)).toMatchObject({
+			sections: [{ items: [{ label: "Keep" }, { label: "新建卡片", ticket: "QA", assigned, priority: "Very High" }] }],
+		});
+		expect(parseKanban(saved).columns[0]!.cards[1]!.metadata).toEqual({ ticket: "QA", assigned, priority: "Very High" });
+		setKanbanCardMetadata(doc, uid, "ticket", "");
+		const cleared = serializeKanban(doc);
+		expect(cleared).toBe(saved.replace("ticket: QA", "ticket: ''"));
+		expect(() => parse(cleared)).not.toThrow();
+		expect(parseKanban(cleared).columns[0]!.cards[1]!.metadata.ticket).toBe("");
 	});
 
 	it("moves cards with their preceding comments and leaves the emptied column in place", () => {
@@ -152,7 +174,7 @@ describe("Kanban model fidelity", () => {
 		renameKanbanCard(doc, addedCard, "Check final release");
 		setKanbanCardMetadata(doc, addedCard, "ticket", "T-9");
 		const expected = baseline.slice(0, baseline.length - EOL.length)
-			+ EOL + "  Reviewed" + EOL + "    [Check final release] @{ ticket: T-9 }" + EOL;
+			+ EOL + "  Reviewed" + EOL + "    [Check final release]@{ ticket: T-9 }" + EOL;
 		expect(serializeKanban(doc)).toBe(expected);
 		deleteKanbanCard(doc, addedCard);
 		deleteKanbanColumn(doc, addedColumn);

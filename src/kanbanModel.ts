@@ -158,6 +158,14 @@ function decodeValue(token: string, line: number, raw: string): { value: string;
 	const quote = trimmed[0] === "'" || trimmed[0] === '"' ? trimmed[0] : null;
 	if (quote) {
 		if (trimmed.length < 2 || trimmed.at(-1) !== quote) unsupported(line, raw, "卡片元数据值的引号格式不完整。");
+		if (quote === '"') {
+			try {
+				const value: unknown = JSON.parse(trimmed);
+				if (typeof value === "string") return { value, quote };
+			} catch {
+				// Existing YAML-specific escapes still use the fallback below.
+			}
+		}
 		return { value: trimmed.slice(1, -1).replace(/\\([\\'"\\])/g, "$1"), quote };
 	}
 	return { value: trimmed, quote: null };
@@ -337,30 +345,36 @@ function attachedStart(rows: readonly KanbanRow[], index: number): number {
 }
 
 function encodeMetadataValue(value: string, quote: "'" | '"' | null): string {
-	if (quote) return quote + value.replace(/\\/g, "\\\\").replace(new RegExp(quote, "g"), "\\" + quote) + quote;
-	if (/^[^\s,'"{}]+$/.test(value)) return value;
-	return "'" + value.replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'";
+	if (!quote && /^[\p{L}_][\p{L}\p{N}_.-]*$/u.test(value) && !/^(?:null|true|false)$/i.test(value)) return value;
+	if (quote !== '"' && !/['"\\}\u0000-\u001f\u007f-\u009f]/.test(value)) return "'" + value + "'";
+	// Pele's lexer treats double quotes and closing braces as delimiters.
+	return JSON.stringify(value).replace(/\\"/g, "\\u0022")
+		.replace(/[}\u007f-\u009f\u2028\u2029]/g, (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
 }
 
 export function setKanbanCardMetadata(doc: KanbanDoc, cardUid: string, key: KanbanMetadataKey, value: string): void {
 	const { row } = findCardRow(doc, cardUid);
 	const existing = row.metadataEntries.find((entry) => entry.key === key);
+	if (existing?.value === value || (!existing && !value)) return;
 	const replacement = encodeMetadataValue(value, existing?.quote ?? null);
+	let raw: string;
 	if (existing) {
-		if (row.raw.slice(existing.valueStart, existing.valueEnd) === replacement) return;
-		row.raw = row.raw.slice(0, existing.valueStart) + replacement + row.raw.slice(existing.valueEnd);
+		raw = row.raw.slice(0, existing.valueStart) + replacement + row.raw.slice(existing.valueEnd);
 	} else if (row.metadataStart === null) {
-		row.raw += ` @{ ${key}: ${replacement} }`;
+		const end = row.raw.trimEnd().length;
+		raw = row.raw.slice(0, end) + "@{ " + key + ": " + replacement + " }" + row.raw.slice(end);
 	} else {
 		const close = row.raw.lastIndexOf("}");
-		const body = row.raw.slice(row.metadataStart + 2, close);
-		const separator = body.trim() ? ", " : " ";
-		row.raw = row.raw.slice(0, close) + separator + key + ": " + replacement + row.raw.slice(close);
+		const body = row.raw.slice(row.metadataStart + 2, close).trimEnd();
+		const end = row.metadataStart + 2 + body.length;
+		const separator = !body || body.endsWith(",") ? " " : ", ";
+		raw = row.raw.slice(0, end) + separator + key + ": " + replacement + row.raw.slice(end);
 	}
-	const refreshed = parseMetadata(row.raw, row.line);
-	row.metadata = refreshed.values;
-	row.metadataEntries = refreshed.entries;
-	row.metadataStart = refreshed.start;
+	const refreshed = parseCard(raw, row.line, row.uid);
+	if (refreshed.metadata[key] !== value || refreshed.title !== row.title || refreshed.sourceId !== row.sourceId) {
+		unsupported(row.line, raw, "这项元数据无法安全写入卡片。");
+	}
+	Object.assign(row, refreshed);
 	refresh(doc);
 }
 

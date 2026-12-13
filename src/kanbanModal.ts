@@ -260,14 +260,24 @@ export class KanbanModal extends Modal {
 			const input = wrap.createEl("input", { cls: "pg-input", attr: { id: inputId, type: "text" } });
 			input.value = card.metadata[field.key] ?? "";
 			input.addEventListener("change", () => {
+				const previous = this.kanban.columns.flatMap((column) => column.cards)
+					.find((item) => item.uid === card.uid)?.metadata[field.key] ?? "";
+				if (input.value === previous) return;
 				try {
-					setKanbanCardMetadata(this.kanban, card.uid, field.key, input.value);
-					this.markChanged(true);
-					this.canvas?.refresh();
+					const next = structuredClone(this.kanban);
+					setKanbanCardMetadata(next, card.uid, field.key, input.value);
+					const source = serializeKanban(next);
+					this.mountPreview(source);
+					this.kanban = next;
 				} catch (error) {
-					new Notice(error instanceof Error ? error.message : String(error));
-					input.value = card.metadata[field.key] ?? "";
+					const message = error instanceof Error ? error.message : String(error);
+					new Notice(friendlyError(message).split(NEWLINE)[0] ?? message);
+					input.value = previous;
+					return;
 				}
+				this.runtime?.cancelPreview();
+				this.markChanged(true, false);
+				this.canvas?.refresh();
 			});
 		}
 		const remove = content.createEl("button", { cls: "pg-mini", text: "删除卡片", attr: { type: "button" } });
@@ -352,13 +362,13 @@ export class KanbanModal extends Modal {
 		}
 	}
 
-	private markChanged(pushHistory: boolean): void {
+	private markChanged(pushHistory: boolean, schedulePreview = true): void {
 		if (pushHistory) {
 			this.history.push(this.snapshot());
 			this.updateHistoryButtons();
 		}
 		this.markDirty();
-		this.runtime?.schedulePreview(200, () => this.renderPreviewNow());
+		if (schedulePreview) this.runtime?.schedulePreview(200, () => this.renderPreviewNow());
 	}
 
 	private snapshot(): string {
@@ -376,10 +386,7 @@ export class KanbanModal extends Modal {
 		if (!this.contentEl.isConnected) return;
 		const source = this.snapshot();
 		try {
-			const result = this.opts.pele.render(source, { idPrefix: "pg-kanban" });
-			mountSvg(this.previewEl, result.svg);
-			this.status.set("ok", t("语法有效 · {n} 行").replace("{n}", String(source.split(NEWLINE).length)));
-			this.setSaveEnabled(true);
+			this.mountPreview(source);
 		} catch (error) {
 			this.previewEl.empty();
 			const message = error instanceof Error ? error.message : String(error);
@@ -388,6 +395,13 @@ export class KanbanModal extends Modal {
 			this.status.set("error", first);
 			this.setSaveEnabled(false);
 		}
+	}
+
+	private mountPreview(source: string): void {
+		const result = this.opts.pele.render(source, { idPrefix: "pg-kanban" });
+		mountSvg(this.previewEl, result.svg);
+		this.status.set("ok", t("语法有效 · {n} 行").replace("{n}", String(source.split(NEWLINE).length)));
+		this.setSaveEnabled(true);
 	}
 
 	private setSaveEnabled(enabled: boolean): void {

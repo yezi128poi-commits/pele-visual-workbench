@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { parse } from "pele";
 import { KanbanModal } from "../src/kanbanModal";
 import { capabilityFor } from "../src/editCapability";
 import { specForKind } from "../src/formSpec";
@@ -26,13 +27,16 @@ interface Mounted {
 	register: ReturnType<typeof vi.fn>;
 }
 
-function mount(source = SOURCE): Mounted {
+function mount(source = SOURCE, validate?: (source: string) => void): Mounted {
 	const root = document.createElement("div");
 	const title = document.createElement("div");
 	const content = document.createElement("div");
 	root.append(title, content);
 	document.body.append(root);
-	const render = vi.fn(() => ({ svg: '<svg class="pele"></svg>' }));
+	const render = vi.fn((draft: string) => {
+		validate?.(draft);
+		return { svg: '<svg class="pele"></svg>' };
+	});
 	const onSave = vi.fn(async () => ({ ok: true as const }));
 	const register = vi.fn();
 	const modal = new KanbanModal({ app: {} as never, source, pele: { render }, onSave });
@@ -60,6 +64,51 @@ function pointerEvent(type: string, clientX: number, clientY: number): PointerEv
 beforeEach(() => document.body.replaceChildren());
 
 describe("KanbanModal", () => {
+	it("saves a new card after editing Ticket, Assigned and Priority", async () => {
+		const source = "kanban\n  Todo\n    [Keep]";
+		const { modal, content, onSave } = mount(source, (draft) => { parse(draft); });
+		try {
+			content.querySelector<HTMLButtonElement>(".pg-kanban-add-card")!.click();
+			for (const [key, value] of [["ticket", "QA"], ["assigned", "Jane Doe"], ["priority", "Very High"]]) {
+				const input = content.querySelector<HTMLInputElement>("#pg-kanban-" + key)!;
+				input.value = value;
+				input.dispatchEvent(new Event("change", { bubbles: true }));
+			}
+			const expected = source + "\n    [新建卡片]@{ ticket: QA, assigned: 'Jane Doe', priority: 'Very High' }";
+			const save = content.querySelector<HTMLButtonElement>("button.mod-cta")!;
+			expect(save.disabled).toBe(false);
+			save.click();
+			await vi.waitFor(() => expect(onSave.mock.calls).toEqual([[expected]]));
+			expect(() => parse(expected)).not.toThrow();
+		} finally {
+			modal.onClose();
+		}
+	});
+
+	it("keeps the latest accepted draft and preview when a subsequent metadata edit fails", async () => {
+		const { modal, content, onSave } = mount(SOURCE, (draft) => {
+			if (draft.includes("ticket: Reject")) throw new Error("Rejected metadata");
+		});
+		try {
+			content.querySelector<HTMLElement>(".pg-kanban-card")!.click();
+			content.querySelector<HTMLButtonElement>(".pg-builder-drawer-toggle")!.click();
+			const ticket = content.querySelector<HTMLInputElement>("#pg-kanban-ticket")!;
+			ticket.value = "Accepted";
+			ticket.dispatchEvent(new Event("change"));
+			const preview = content.querySelector("svg.pele");
+			ticket.value = "Reject";
+			ticket.dispatchEvent(new Event("change"));
+			expect(ticket.value).toBe("Accepted");
+			expect(content.querySelector("svg.pele")).toBe(preview);
+			const save = content.querySelector<HTMLButtonElement>("button.mod-cta")!;
+			expect(save.disabled).toBe(false);
+			save.click();
+			await vi.waitFor(() => expect(onSave.mock.calls).toEqual([[SOURCE.replace("ticket: T-1", "ticket: Accepted")]]));
+		} finally {
+			modal.onClose();
+		}
+	});
+
 	it("opens as a semantic editor and keeps the detail drawer collapsed", () => {
 		const { content, render } = mount();
 		expect(capabilityFor(SOURCE).editor).toBe("kanban");
