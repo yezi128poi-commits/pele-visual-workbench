@@ -194,124 +194,6 @@ export function indent(level: number): string {
 	return "    ".repeat(level);
 }
 
-/* ------------------------------ timeline ------------------------------ */
-
-export interface TimelineEntry {
-	date: string;
-	text: string;
-	extra: string;
-}
-
-export const TIMELINE_SPEC: FormSpec = {
-	id: "timeline",
-	kind: "timeline",
-	title: "时间线",
-	description: "按年份/时间点罗列事件；同一节可以放多个事件。",
-	fields: [
-		{
-			key: "direction",
-			type: "select",
-			label: "方向",
-			options: [
-				{ value: "", label: "自动（默认从左到右）" },
-				{ value: "LR", label: "从左到右 LR" },
-				{ value: "TD", label: "从上到下 TD" },
-			],
-			default: "",
-			help: "TD 适合事件较多、横向空间不足的笔记。选择自动时保留源码里的 timeline，不额外写方向。",
-		},
-		{ key: "title", type: "text", label: "标题", placeholder: "产品发展历程" },
-		{
-			key: "rows",
-			type: "rows",
-			label: "事件",
-			addLabel: "添加事件",
-			help: "事件留空时写为只有时间的节点（period），不会自动补“事件”；补充单独填写时会写成事件后的子项。",
-			columns: [
-				{ key: "section", label: "分组", type: "text", placeholder: "（可空）", width: "90px" },
-				{ key: "date", label: "时间", type: "text", placeholder: "2024 / 第一阶段", width: "110px" },
-				{ key: "text", label: "事件", type: "text", placeholder: "发布 1.0" },
-				{ key: "extra", label: "补充", type: "text", placeholder: "（可空）" },
-			],
-			default: [
-				{ section: "", date: "2024", text: "立项", extra: "" },
-				{ section: "", date: "2025", text: "内测", extra: "" },
-			],
-			emptyRow: { section: "", date: "", text: "", extra: "" },
-		},
-	],
-	parse(source) {
-		const values: FormValues = {};
-		const rows: Row[] = [];
-		let section = "";
-		const { leading, rest } = splitLeading(source);
-		withLeading(values, leading);
-		for (const raw of rest.split(/\r?\n/)) {
-			const line = raw.trim();
-			if (!line || line.startsWith("%%")) continue;
-			const keyword = /^timeline(?:\s+(LR|TD))?\s*$/i.exec(line);
-			if (keyword) {
-				values.direction = (keyword[1] ?? "").toUpperCase();
-				continue;
-			}
-			if (/^timeline\b/i.test(line)) continue;
-			if (/^accTitle\b/i.test(line) || /^accDescr\b/i.test(line)) continue;
-			const titleMatch = /^title\s+(.+)$/i.exec(line);
-			if (titleMatch) {
-				values.title = titleMatch[1].trim();
-				continue;
-			}
-			const sectionMatch = /^section\s+(.+)$/i.exec(line);
-			if (sectionMatch) {
-				section = sectionMatch[1].trim();
-				continue;
-			}
-			// `: 事件` on its own line continues the previous time point.
-			if (line.startsWith(":") && rows.length) {
-				const last = rows[rows.length - 1];
-				const more = line.slice(1).split(":").map((p) => p.trim()).filter(Boolean);
-				last.extra = [last.extra, ...more].filter(Boolean).join(" : ");
-				continue;
-			}
-			const parts = line.split(":").map((p) => p.trim());
-			if (parts.length >= 2 && parts[0]) {
-				rows.push({ section, date: parts[0], text: parts[1] ?? "", extra: parts.slice(2).filter(Boolean).join(" : ") });
-			} else if (parts[0]) {
-				rows.push({ section, date: parts[0], text: "", extra: "" });
-			}
-		}
-		values.rows = rows;
-		return values;
-	},
-	generate(values) {
-		const direction = textValue(values, "direction").toUpperCase();
-		const lines = startWith(values, direction === "LR" || direction === "TD" ? `timeline ${direction}` : "timeline");
-		const title = textValue(values, "title");
-		if (title) lines.push(`    title ${title}`);
-		// Legacy single-section value applies to rows without their own section.
-		const fallback = textValue(values, "section");
-		let current = "";
-		for (const row of rowsValue(values, "rows")) {
-			if (!row.date) continue;
-			const section = (row.section ?? "").trim() || fallback;
-			if (section && section !== current) {
-				lines.push(`    section ${section}`);
-				current = section;
-			}
-			// 只有时间、没有事件时保持 Pele 的 period 语义，不要补一个假的“事件”。
-			const text = (row.text ?? "").trim();
-			const extra = (row.extra ?? "").trim();
-			const parts = [row.date];
-			if (text) parts.push(text);
-			if (extra) {
-				if (!text) parts.push("事件");
-				parts.push(extra);
-			}
-			lines.push(`${section ? "        " : "    "}${parts.join(" : ")}`);
-		}
-		return lines.join(NEWLINE);
-	},
-};
 
 /* ----------------------------- quadrant ----------------------------- */
 
@@ -661,7 +543,7 @@ export const XYCHART_SPEC: FormSpec = {
 
 /* ------------------------------ registry ------------------------------ */
 
-export const FORM_SPECS: FormSpec[] = [TIMELINE_SPEC, QUADRANT_SPEC, XYCHART_SPEC];
+export const FORM_SPECS: FormSpec[] = [QUADRANT_SPEC, XYCHART_SPEC];
 
 export function specForKind(kind: string): FormSpec | null {
 	return FORM_SPECS.find((spec) => spec.kind === kind) ?? null;

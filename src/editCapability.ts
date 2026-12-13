@@ -25,9 +25,10 @@ import { unsupportedQuadrantSyntax } from "./quadrantModel";
 import { unsupportedXychartSyntax } from "./xychartModel";
 import { parseWardley, WardleyUnsupportedError } from "./wardleyModel";
 import { KanbanUnsupportedError, parseKanban } from "./kanbanModel";
+import { parseTimeline, TimelineUnsupportedError } from "./timelineModel";
 
 /** 点击铅笔后实际会打开的编辑器。 */
-export type EditorKind = "flowchart" | "mindmap" | "builder" | "data" | "journey" | "wardley" | "kanban" | "none";
+export type EditorKind = "flowchart" | "mindmap" | "builder" | "data" | "journey" | "wardley" | "kanban" | "timeline" | "none";
 
 /** 给用户看的编辑方式。 */
 export type EditMode = "structure" | "form" | "source";
@@ -99,37 +100,10 @@ function mindmapCapability(source: string): Capability {
 	}
 }
 
-/**
- * Generic forms only understand the fields they expose. These directives carry
- * meaning the form would drop on save, so the block must stay in source mode
- * until the form learns to round-trip them.
- */
-const FORM_ADVANCED_SYNTAX: Record<string, RegExp[]> = {
-	// TD/LR 由时间线表单的“方向”字段承载；其他方向写法、可访问性指令和内部注释
-	// 仍没有安全往返，继续退回源码。
-	timeline: [/^timeline\s+(?!(?:LR|TD)\s*$)\S/i, /^accTitle\b/i, /^accDescr\b/i, /^%%/],
-};
-
-/** Lines after the diagram keyword, ignoring %% comments and frontmatter. */
-function bodyLines(source: string, kind: string, includeComments = false): { text: string; line: number }[] {
-	const lines = source.split(String.fromCharCode(10));
-	const start = lines.findIndex((line) => line.trim().toLowerCase().startsWith(kind.toLowerCase()));
-	if (start === -1) return [];
-	return lines
-		.slice(start)
-		.map((text, index) => ({ text, line: start + index + 1 }))
-		.filter((entry) => entry.text.trim() && (includeComments || !entry.text.trim().startsWith("%%")));
-}
-
-/** Advanced syntax the generic form cannot round-trip; empty means the form is safe. */
 function unsupportedFormSyntax(source: string, kind: string): UnknownSyntax[] {
 	if (kind === "quadrantchart") return unsupportedQuadrantSyntax(source);
 	if (kind === "xychart") return unsupportedXychartSyntax(source);
-	const patterns = FORM_ADVANCED_SYNTAX[kind];
-	if (!patterns) return [];
-	return bodyLines(source, kind, kind === "timeline")
-		.filter((entry) => patterns.some((pattern) => pattern.test(entry.text.trim())))
-		.map((entry) => ({ text: entry.text.trim(), line: entry.line }));
+	return [];
 }
 
 export function capabilityFor(source: string): Capability {
@@ -161,6 +135,17 @@ export function capabilityFor(source: string): Capability {
 			const unknown = error instanceof WardleyUnsupportedError
 				? [{ text: error.text, line: error.line }]
 				: [];
+			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
+		}
+	}
+	if (kind === "timeline") {
+		try {
+			parseTimeline(source);
+			return { editor: "timeline", mode: "structure", kind, safety: "full", unknown: [], reason: "" };
+		} catch (error) {
+			const issue = error instanceof TimelineUnsupportedError ? error : null;
+			const reason = issue ? `第 ${issue.line} 行：${issue.reason}` : "时间线解析失败：" + String(error);
+			const unknown = issue ? [{ text: issue.text, line: issue.line }] : [];
 			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
 		}
 	}

@@ -27,6 +27,7 @@ const styleFiles = [
   "editor-skin.css",
   "wardley.css",
   "kanban.css",
+  "timeline.css",
 ];
 
 if (prod) {

@@ -138,8 +138,8 @@ function eventRanges(raw: string, start: number, line: number): ParsedEvents {
 	let cursor = start;
 	const events: ParsedEvents["events"] = [];
 	while (cursor <= end) {
-		const comma = raw.indexOf(",", cursor);
-		const segmentEnd = comma < 0 || comma >= end ? end : comma;
+		const separator = /,|:(?=\s)/.exec(raw.slice(cursor, end));
+		const segmentEnd = separator ? cursor + separator.index : end;
 		let valueStart = cursor;
 		let valueEnd = segmentEnd;
 		while (valueStart < valueEnd && /\s/.test(raw[valueStart]!)) valueStart += 1;
@@ -211,24 +211,24 @@ function refresh(doc: TimelineDoc): void {
 			continue;
 		}
 
-		const title = /^(\s*)title\s+(.+?)\s*$/.exec(row.raw);
+		const title = /^(\s*title\s+)(\S.*?)\s*$/i.exec(row.raw);
 		if (title) {
 			if (contentStarted || titleSeen) unsupported(line, row.raw, "title 必须在时间线内容前且只能出现一次。");
 			row.kind = "title";
 			row.value = title[2]!;
-			row.valueStart = title[1]!.length + row.raw.slice(title[1]!.length).indexOf(title[2]!);
+			row.valueStart = title[1]!.length;
 			row.valueEnd = row.valueStart + title[2]!.length;
 			doc.title = row.value;
 			titleSeen = true;
 			continue;
 		}
 
-		const accTitle = /^(\s*)accTitle\s*:\s*(.*?)\s*$/.exec(row.raw);
+		const accTitle = /^(\s*accTitle\s*:\s*)(.*?)\s*$/i.exec(row.raw);
 		if (accTitle) {
 			if (contentStarted || accTitleSeen) unsupported(line, row.raw, "accTitle 必须在时间线内容前且只能出现一次。");
 			row.kind = "accTitle";
 			row.value = accTitle[2]!;
-			row.valueStart = accTitle[1]!.length + row.raw.slice(accTitle[1]!.length).indexOf(accTitle[2]!);
+			row.valueStart = accTitle[1]!.length;
 			row.valueEnd = row.valueStart + row.value.length;
 			doc.accTitle = row.value;
 			accTitleSeen = true;
@@ -237,18 +237,18 @@ function refresh(doc: TimelineDoc): void {
 
 		if (/^\s*accDescr\b/i.test(row.raw)) {
 			if (contentStarted || accDescrSeen) unsupported(line, row.raw, "accDescr 必须在时间线内容前且只能出现一次。");
-			const single = /^(\s*)accDescr\s*:\s*(.*?)\s*$/.exec(row.raw);
+			const single = /^(\s*accDescr\s*:\s*)(.*?)\s*$/i.exec(row.raw);
 			if (single) {
 				row.kind = "accDescr";
 				row.value = single[2]!;
-				row.valueStart = single[1]!.length + row.raw.slice(single[1]!.length).indexOf(single[2]!);
+				row.valueStart = single[1]!.length;
 				row.valueEnd = row.valueStart + row.value.length;
 				doc.accDescr = row.value;
 				doc.accDescrFormat = "line";
 				accDescrSeen = true;
 				continue;
 			}
-			if (!/^\s*accDescr\s*\{\s*$/.test(row.raw)) unsupported(line, row.raw, "不支持此 accDescr 格式；仅支持单行冒号形式或独立花括号块。");
+			if (!/^\s*accDescr\s*\{\s*$/i.test(row.raw)) unsupported(line, row.raw, "不支持此 accDescr 格式；仅支持单行冒号形式或独立花括号块。");
 			row.kind = "accDescr";
 			const body: string[] = [];
 			let close = index + 1;
@@ -271,7 +271,7 @@ function refresh(doc: TimelineDoc): void {
 			continue;
 		}
 
-		const section = /^(\s*)section\s+(.+?)\s*$/.exec(row.raw);
+		const section = /^(\s*)section\s+(.+?)\s*$/i.exec(row.raw);
 		if (section) {
 			if (!section[2]!.trim()) unsupported(line, row.raw, "section 缺少分组名称。");
 			row.kind = "section";
@@ -283,20 +283,22 @@ function refresh(doc: TimelineDoc): void {
 			continue;
 		}
 
-		const continuation = /^(\s*):(?!:)\s*(.*?)\s*$/.exec(row.raw);
+		const continuation = /^\s*:(?!:)/.exec(row.raw);
 		if (continuation) {
 			if (!currentPeriod) unsupported(line, row.raw, "续写行没有可关联的前置时间点。");
 			row.kind = "continuation";
 			row.periodUid = currentPeriod.uid;
 			row.sectionUid = currentPeriod.sectionUid;
-			const parsed = eventRanges(row.raw, continuation[1]!.length + row.raw.slice(continuation[1]!.length).indexOf(continuation[2]!), line);
+			const parsed = eventRanges(row.raw, continuation[0].length, line);
 			assignEvents(doc, row, parsed, true, previousEvents.get(row.uid));
 			currentPeriod.events.push(...row.events);
 			contentStarted = true;
 			continue;
 		}
 
-		if (/^\s*:::/i.test(row.raw)) unsupported(line, row.raw, "遇到未知 Timeline 指令。");
+		if (/^(?:::|(?:timeline|title|section|accTitle|direction|classDef|class|style|click|subgraph|end)\b)/i.test(trimmed)) {
+			unsupported(line, row.raw, "遇到未知或格式不完整的 Timeline 指令。");
+		}
 		const colon = row.raw.indexOf(":");
 		if (colon >= 0) {
 			const dateStart = row.indent.length;
@@ -323,12 +325,10 @@ function refresh(doc: TimelineDoc): void {
 			continue;
 		}
 
-		if (/^\s*[:]/.test(row.raw)) unsupported(line, row.raw, "无法解析续写行。");
-		if (/^\s*(?:title|accTitle|accDescr|section)\b/i.test(row.raw)) unsupported(line, row.raw, "指令格式不完整或存在歧义。");
 		row.kind = "period";
 		row.value = trimmed;
 		row.dateStart = row.indent.length;
-		row.dateEnd = row.raw.length;
+		row.dateEnd = row.raw.trimEnd().length;
 		row.sectionUid = currentSection?.uid ?? null;
 		const period: TimelinePeriod = {
 			uid: row.uid, date: trimmed, line, indent: row.indent, sectionUid: row.sectionUid,
@@ -390,16 +390,23 @@ function nextStructuralStart(rows: readonly TimelineRow[], from: number): number
 }
 
 function periodBounds(doc: TimelineDoc, periodIndex: number): { start: number; end: number } {
+	const uid = doc.rows[periodIndex]!.uid;
+	const limit = nextStructuralStart(doc.rows, periodIndex + 1);
+	let end = periodIndex + 1;
+	for (let index = end; index < limit; index += 1) {
+		if (doc.rows[index]?.periodUid === uid) end = index + 1;
+	}
 	return {
 		start: commentStart(doc.rows, periodIndex),
-		end: nextStructuralStart(doc.rows, periodIndex + 1),
+		end,
 	};
 }
 
 function sectionBounds(doc: TimelineDoc, sectionIndex: number): { start: number; end: number } {
+	const next = doc.rows.findIndex((row, index) => index > sectionIndex && row.kind === "section");
 	return {
 		start: commentStart(doc.rows, sectionIndex),
-		end: nextStructuralStart(doc.rows, sectionIndex + 1),
+		end: next < 0 ? doc.rows.length : commentStart(doc.rows, next),
 	};
 }
 
@@ -420,7 +427,7 @@ function insertAtSectionEnd(doc: TimelineDoc, sectionUid: string | null): number
 		return firstSection < 0 ? doc.rows.length : commentStart(doc.rows, firstSection);
 	}
 	const section = sectionRow(doc, sectionUid);
-	return nextStructuralStart(doc.rows, section.index + 1);
+	return sectionBounds(doc, section.index).end;
 }
 
 function insertionIndent(doc: TimelineDoc, sectionUid: string | null, fallbackOffset = 4): string {
@@ -453,17 +460,22 @@ export function serializeTimeline(doc: TimelineDoc): string {
 }
 
 export function setTimelineDirection(doc: TimelineDoc, direction: TimelineDirection): void {
+	if (doc.direction === direction) return;
 	const raw = doc.keywordRaw;
 	const match = /^(\s*timeline)(\s+(?:LR|TD))?(\s*)$/i.exec(raw);
 	if (!match) unsupported(doc.keywordLine, raw, "无法安全改写 Timeline 方向头部。");
 	if (direction === "auto") doc.keywordRaw = match[1]! + match[3]!;
-	else if (match[2]) doc.keywordRaw = match[1]! + " " + direction + match[3]!;
-	else doc.keywordRaw = match[1]! + " " + direction + match[3]!;
+	else doc.keywordRaw = match[1]! + (match[2]?.slice(0, -2) ?? " ") + direction + match[3]!;
 	doc.direction = direction;
 }
 
 export function updateTimelineTitle(doc: TimelineDoc, value: string): void {
 	const row = doc.rows.find((item) => item.kind === "title");
+	if (!value.trim()) {
+		if (row) doc.rows.splice(doc.rows.indexOf(row), 1);
+		refresh(doc);
+		return;
+	}
 	const title = safeValue(value, "标题", /[{}]/);
 	if (row) {
 		replaceSpan(row, row.valueStart!, row.valueEnd!, title);
@@ -474,8 +486,13 @@ export function updateTimelineTitle(doc: TimelineDoc, value: string): void {
 }
 
 export function updateTimelineAccTitle(doc: TimelineDoc, value: string): void {
-	const accTitle = safeValue(value, "accTitle", /[{}]/);
 	const row = doc.rows.find((item) => item.kind === "accTitle");
+	if (!value.trim()) {
+		if (row) doc.rows.splice(doc.rows.indexOf(row), 1);
+		refresh(doc);
+		return;
+	}
+	const accTitle = safeValue(value, "accTitle", /[{}]/);
 	if (row) replaceSpan(row, row.valueStart!, row.valueEnd!, accTitle);
 	else doc.rows.unshift(newRow(doc, `    accTitle: ${accTitle}`));
 	refresh(doc);
@@ -531,7 +548,7 @@ export function addTimelineSection(doc: TimelineDoc, name: string): string {
 export function renameTimelineSection(doc: TimelineDoc, sectionUid: string, name: string): void {
 	const { row } = sectionRow(doc, sectionUid);
 	const title = safeValue(name, "分组名称", /[:{}]/);
-	const match = /^(\s*section\s+)(.+?)\s*$/.exec(row.raw);
+	const match = /^(\s*section\s+)(.+?)\s*$/i.exec(row.raw);
 	if (!match) unsupported(row.line, row.raw, "section 行格式不正确。");
 	replaceSpan(row, match[1]!.length, match[1]!.length + match[2]!.length, title);
 	refresh(doc);
@@ -590,7 +607,10 @@ export function addTimelineEvent(doc: TimelineDoc, periodUid: string, text: stri
 		row.raw = row.raw.slice(0, row.dateEnd) + " : " + value + trailing;
 	} else {
 		const end = row.valueEnd ?? row.raw.length;
-		row.raw = row.raw.slice(0, end) + ", " + value + row.raw.slice(end);
+		const separator = row.events.length > 1
+			? row.raw.slice(row.events[0]!.end, row.events[1]!.start)
+			: " : ";
+		row.raw = row.raw.slice(0, end) + separator + value + row.raw.slice(end);
 	}
 	refresh(doc);
 	return row.events.at(-1)!.uid;
@@ -613,6 +633,7 @@ export function deleteTimelineEvent(doc: TimelineDoc, eventUid: string): void {
 		} else {
 			replaceSpan(row, event.start, row.events[eventIndex + 1]!.start, "");
 		}
+		row.events.splice(eventIndex, 1);
 	} else if (event.continuation) {
 		doc.rows.splice(rowIndex, 1);
 	} else {
@@ -624,6 +645,11 @@ export function deleteTimelineEvent(doc: TimelineDoc, eventUid: string): void {
 export function moveTimelinePeriod(doc: TimelineDoc, periodUid: string, targetSectionUid: string | null, targetIndex: number): void {
 	if (targetSectionUid !== null) sectionRow(doc, targetSectionUid);
 	const found = periodRow(doc, periodUid);
+	if (found.row.sectionUid === targetSectionUid) {
+		const peers = doc.periods.filter((period) => period.sectionUid === targetSectionUid);
+		const current = peers.findIndex((period) => period.uid === periodUid);
+		if (current === Math.max(0, Math.min(targetIndex, peers.length - 1))) return;
+	}
 	const bounds = periodBounds(doc, found.index);
 	const block = doc.rows.splice(bounds.start, bounds.end - bounds.start);
 	refresh(doc);

@@ -3,8 +3,8 @@ import { GALLERY2 } from "../src/gallery2";
 import { capabilityFor, editModeOf } from "../src/editCapability";
 import { detectKind } from "../src/dataModel";
 
-const FORM_TYPES = new Set(["pie", "gantt", "timeline", "quadrantChart", "xychart", "journey", "wardley-beta"]);
-const STRUCTURE_TYPES = new Set(["flowchart", "mindmap", "kanban"]);
+const FORM_TYPES = new Set(["pie", "gantt", "quadrantChart", "xychart", "journey", "wardley-beta"]);
+const STRUCTURE_TYPES = new Set(["flowchart", "mindmap", "kanban", "timeline"]);
 
 describe("editCapability（模板标记与真实编辑入口共用一处判定）", () => {
 	it("每个画廊模板都能判出编辑方式，且覆盖结构/表单/源码三类", () => {
@@ -13,17 +13,17 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			const cap = capabilityFor(item.source);
 			seen.add(cap.mode);
 			expect(cap.mode, item.type).toMatch(/^(structure|form|source)$/);
-			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|none)$/);
+			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|none)$/);
 		}
 		expect(seen).toEqual(new Set(["structure", "form", "source"]));
 	});
 
-	it("flowchart / mindmap / kanban 使用结构编辑器", () => {
+	it("flowchart / mindmap / kanban / timeline 使用结构编辑器", () => {
 		const structure = GALLERY2.filter((item) => editModeOf(item.source) === "structure");
-		expect(structure.map((item) => item.type).sort()).toEqual(["flowchart", "kanban", "mindmap"]);
+		expect(structure.map((item) => item.type).sort()).toEqual(["flowchart", "kanban", "mindmap", "timeline"]);
 	});
 
-	it("pie / gantt / timeline / quadrantChart 走表单编辑", () => {
+	it("pie / gantt / quadrantChart 走表单编辑", () => {
 		const form = GALLERY2.filter((item) => editModeOf(item.source) === "form");
 		expect(form.map((item) => item.type).sort()).toEqual([...FORM_TYPES].sort());
 		for (const item of form) {
@@ -175,7 +175,7 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 		expect(capabilityFor(beta)).toMatchObject({ editor: "builder", mode: "form", kind: "xychart" });
 	});
 
-	it("看板元数据走语义编辑；未知指令回退源码；时间线 LR/TD 由表单方向字段承载", () => {
+	it("看板元数据走语义编辑；未知指令回退源码；时间线 LR/TD 走结构编辑", () => {
 		const kanban = ["kanban", "    待办", "        [卡片]@{ ticket: A-1, priority: High }"].join("\n");
 		const kcap = capabilityFor(kanban);
 		expect(kcap).toMatchObject({ editor: "kanban", mode: "structure", safety: "full" });
@@ -186,7 +186,7 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 
 		for (const direction of ["LR", "TD"]) {
 			const timeline = ["timeline " + direction, "    2026 : 事件"].join("\n");
-			expect(capabilityFor(timeline)).toMatchObject({ editor: "builder", mode: "form", kind: "timeline" });
+			expect(capabilityFor(timeline)).toMatchObject({ editor: "timeline", mode: "structure", kind: "timeline" });
 		}
 
 		const unknownDirection = capabilityFor(["timeline sideways", "    2026 : 事件"].join("\n"));
@@ -194,24 +194,22 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 		expect(unknownDirection.unknown[0]).toMatchObject({ line: 1, text: "timeline sideways" });
 	});
 
-	it("时间线的可访问性指令与内部注释仍退回源码", () => {
-		const acc = ["timeline", "    accTitle: 摘要", "    2026 : 事件"].join("\n");
-		const accCap = capabilityFor(acc);
-		expect(accCap).toMatchObject({ editor: "none", mode: "source", safety: "partial" });
-		expect(accCap.unknown[0]).toMatchObject({ line: 2, text: "accTitle: 摘要" });
-
-		const comment = ["timeline", "    2026 : 事件", "    %% 内部注释"].join("\n");
-		const commentCap = capabilityFor(comment);
-		expect(commentCap).toMatchObject({ editor: "none", mode: "source", safety: "partial" });
-		expect(commentCap.unknown[0]).toMatchObject({ line: 3, text: "%% 内部注释" });
+	it("时间线的无障碍指令、注释、续写及纯时间点均可结构编辑", () => {
+		const source = ["timeline TD", "    accTitle: 摘要", "    accDescr {", "        说明", "    }",
+			"    2025", "    %% 内部注释", "    2026 : 事件", "         : 续写"].join("\n");
+		expect(capabilityFor(source)).toMatchObject({ editor: "timeline", mode: "structure", safety: "full", unknown: [] });
+		const unsupported = capabilityFor(source + "\n    ::: unknown");
+		expect(unsupported).toMatchObject({ editor: "none", mode: "source", safety: "partial" });
+		expect(unsupported.reason).toContain("第 10 行");
+		expect(unsupported.unknown).toEqual([{ line: 10, text: "::: unknown" }]);
 
 		const kanbanAcc = ["kanban", "    accTitle: 摘要", "    待办[待办]"].join("\n");
 		expect(capabilityFor(kanbanAcc)).toMatchObject({ editor: "none", mode: "source", safety: "partial" });
 	});
 
 	it("普通表单语法仍走表单，不因高级检测误伤", () => {
-		expect(capabilityFor(["timeline", "    2026 : 事件"].join("\n"))).toMatchObject({ editor: "builder", mode: "form" });
-		expect(capabilityFor(["timeline TD", "    2026 : 事件"].join("\n"))).toMatchObject({ editor: "builder", mode: "form" });
+		expect(capabilityFor(["timeline", "    2026 : 事件"].join("\n"))).toMatchObject({ editor: "timeline", mode: "structure" });
+		expect(capabilityFor(["timeline TD", "    2026 : 事件"].join("\n"))).toMatchObject({ editor: "timeline", mode: "structure" });
 		expect(capabilityFor(["kanban", "    待办", "        [卡片]"].join("\n"))).toMatchObject({ editor: "kanban", mode: "structure" });
 		expect(capabilityFor(["quadrantChart", "    title 风险", "    项目A: [0.7, 0.8]"].join("\n"))).toMatchObject({ editor: "builder", mode: "form" });
 	});

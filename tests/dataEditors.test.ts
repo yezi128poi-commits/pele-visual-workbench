@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectKind, hasFrontmatter, parseGantt, parsePie, serializeGantt, serializePie } from "../src/dataModel";
-import { specForKind } from "../src/formSpec";
+import { parseTimeline, serializeTimeline } from "../src/timelineModel";
 import { parseKanban, serializeKanban } from "../src/kanbanModel";
 
 describe("pie editor model", () => {
@@ -207,11 +207,8 @@ describe("leading comments before the chart keyword", () => {
 	});
 
 	it("timeline keeps leading comments", () => {
-		const spec = specForKind("timeline")!;
 		const src = ["%% 里程碑", "timeline", "    title 版本", "    2025-01 : 立项"].join("\n");
-		const values = spec.parse!(src);
-		expect(String(values.leading ?? "")).toBe("%% 里程碑");
-		expect(spec!.generate(values).startsWith("%% 里程碑\ntimeline")).toBe(true);
+		expect(serializeTimeline(parseTimeline(src))).toBe(src);
 	});
 
 	it("kanban preserves leading fixture comments in its source model", () => {

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
 	FormValues,
 	QUADRANT_SPEC,
-	TIMELINE_SPEC,
 	XYCHART_SPEC,
 	editableRows,
 	fieldOptions,
@@ -14,124 +13,10 @@ import {
 } from "../src/formSpec";
 import { XYCHART_PALETTE_PRESETS } from "../src/xychartConfig";
 
-describe("timeline spec", () => {
-	it("generates title, section and dated entries", () => {
-		const source = TIMELINE_SPEC.generate({
-			title: "产品发展",
-			section: "公司",
-			rows: [
-				{ date: "2024", text: "立项", extra: "" },
-				{ date: "2025", text: "内测", extra: "北京" },
-			],
-		});
-		expect(source.split(String.fromCharCode(10))[0]).toBe("timeline");
-		expect(source).toContain("title 产品发展");
-		expect(source).toContain("section 公司");
-		expect(source).toContain("2024 : 立项");
-		expect(source).toContain("2025 : 内测 : 北京");
-	});
-
-	it("parses a round-trip back to the same rows", () => {
-		const source = TIMELINE_SPEC.generate({
-			title: "T",
-			section: "S",
-			rows: [{ date: "2024", text: "A", extra: "" }],
-		});
-		const parsed = TIMELINE_SPEC.parse?.(source) ?? {};
-		expect(parsed.title).toBe("T");
-		expect(rowsValue(parsed, "rows")).toEqual([{ section: "S", date: "2024", text: "A", extra: "" }]);
-	});
-
-	it("keeps explicit timeline LR/TD direction and defaults to bare timeline", () => {
-		for (const direction of ["LR", "TD"] as const) {
-			const source = ["timeline " + direction, "    title 排期", "    2026 : A"].join(String.fromCharCode(10));
-			const parsed = TIMELINE_SPEC.parse?.(source) ?? {};
-			expect(parsed.direction).toBe(direction);
-			const out = TIMELINE_SPEC.generate(parsed);
-			expect(out.split(String.fromCharCode(10))[0]).toBe("timeline " + direction);
-			expect(TIMELINE_SPEC.parse?.(out)?.direction).toBe(direction);
-		}
-		const bare = ["timeline", "    2026 : A"].join(String.fromCharCode(10));
-		const parsed = TIMELINE_SPEC.parse?.(bare) ?? {};
-		expect(parsed.direction).toBe("");
-		expect(TIMELINE_SPEC.generate(parsed).split(String.fromCharCode(10))[0]).toBe("timeline");
-	});
-
-	it("ignores accessibility directives in the form parser", () => {
-		const source = ["timeline", "    accTitle: 摘要", "    accDescr: 说明", "    2026 : A"].join(String.fromCharCode(10));
-		const rows = rowsValue(TIMELINE_SPEC.parse?.(source) ?? {}, "rows");
-		expect(rows).toEqual([{ section: "", date: "2026", text: "A", extra: "" }]);
-	});
-
-	it("keeps a bare period instead of inventing an event", async () => {
-		const source = [
-			"timeline",
-			"    title 阶段",
-			"    section 早期",
-			"        2023",
-			"        2024 : 立项",
-			"    section 后期",
-			"        2025",
-		].join(String.fromCharCode(10));
-		const parsed = TIMELINE_SPEC.parse?.(source) ?? {};
-		expect(rowsValue(parsed, "rows")).toEqual([
-			{ section: "早期", date: "2023", text: "", extra: "" },
-			{ section: "早期", date: "2024", text: "立项", extra: "" },
-			{ section: "后期", date: "2025", text: "", extra: "" },
-		]);
-		const out = TIMELINE_SPEC.generate(parsed);
-		expect(out).toContain("        2023");
-		expect(out).toContain("        2025");
-		expect(out).not.toContain("2023 : 事件");
-		expect(out).not.toContain("2025 : 事件");
-		const again = TIMELINE_SPEC.parse?.(out) ?? {};
-		expect(rowsValue(again, "rows")).toEqual(rowsValue(parsed, "rows"));
-		const { parse } = await import("pele");
-		expect(() => parse(out)).not.toThrow();
-	});
-
-	it("keeps the event placeholder only when an extra note is present", () => {
-		const out = TIMELINE_SPEC.generate({
-			rows: [{ date: "2024", text: "", extra: "备注" }],
-		});
-		expect(out).toContain("    2024 : 事件 : 备注");
-	});
-
-	it("keeps non-numeric time points, several sections and continuation lines", () => {
-		const source = [
-			"timeline",
-			"    title 治疗流程",
-			"    section 急性期",
-			"        第一阶段 : 评估",
-			"                 : 镇痛",
-			"    section 恢复期",
-			"        第二阶段 : 行为训练",
-		].join(String.fromCharCode(10));
-		const rows = rowsValue(TIMELINE_SPEC.parse?.(source) ?? {}, "rows");
-		expect(rows).toEqual([
-			{ section: "急性期", date: "第一阶段", text: "评估", extra: "镇痛" },
-			{ section: "恢复期", date: "第二阶段", text: "行为训练", extra: "" },
-		]);
-		const again = TIMELINE_SPEC.generate({ title: "治疗流程", rows });
-		expect(again).toContain("section 急性期");
-		expect(again).toContain("section 恢复期");
-		expect(rowsValue(TIMELINE_SPEC.parse?.(again) ?? {}, "rows")).toEqual(rows);
-	});
-
-	it("generated TD timeline still parses in Pele", async () => {
-		const { parse } = await import("pele");
-		const source = TIMELINE_SPEC.generate({
-			direction: "TD",
-			title: "排期",
-			rows: [{ date: "2026", text: "A", extra: "" }],
-		});
-		expect(source.split(String.fromCharCode(10))[0]).toBe("timeline TD");
-		expect(() => parse(source)).not.toThrow();
-	});
-
+describe("form specs", () => {
 	it("every generated spec output parses in Pele", async () => {
 		const { parse } = await import("pele");
-		for (const spec of [TIMELINE_SPEC, QUADRANT_SPEC, XYCHART_SPEC]) {
+		for (const spec of [QUADRANT_SPEC, XYCHART_SPEC]) {
 			const defaults: Record<string, unknown> = {};
 			for (const field of spec.fields) defaults[field.key] = field.type === "rows" ? field.default ?? [] : field.default ?? "";
 			expect(() => parse(spec.generate(defaults as never)), spec.id).not.toThrow();
@@ -218,11 +103,10 @@ describe("leading frontmatter", () => {
 	it("keeps frontmatter and comments for the available form specs", () => {
 		const leading = ["---", "config:", "  theme: base", "---", "", "%% 来源：验收"].join(String.fromCharCode(10));
 		const bodies: Record<string, string> = {
-			timeline: ["timeline", "    title T", "    2024 : A"].join(String.fromCharCode(10)),
 			quadrantchart: ["quadrantChart", "    甲: [0.2, 0.8]"].join(String.fromCharCode(10)),
 			xychart: ["xychart", "    x-axis [A, B]", "    bar [1, 2]"].join(String.fromCharCode(10)),
 		};
-		for (const spec of [TIMELINE_SPEC, QUADRANT_SPEC, XYCHART_SPEC]) {
+		for (const spec of [QUADRANT_SPEC, XYCHART_SPEC]) {
 			const parsed = spec.parse?.(leading + String.fromCharCode(10) + bodies[spec.kind]) ?? {};
 			expect(parsed.leading, spec.id).toBe(leading);
 			const out = spec.generate(parsed);
@@ -395,7 +279,7 @@ describe("helpers", () => {
 	});
 
 	it("finds specs by kind", () => {
-		expect(specForKind("timeline")?.id).toBe("timeline");
+		expect(specForKind("timeline")).toBeNull();
 		expect(specForKind("kanban")).toBeNull();
 		expect(specForKind("quadrantchart")?.id).toBe("quadrant");
 		expect(specForKind("xychart")?.id).toBe("xychart");

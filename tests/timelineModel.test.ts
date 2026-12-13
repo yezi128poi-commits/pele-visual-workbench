@@ -4,6 +4,7 @@ import {
 	addTimelineEvent,
 	addTimelinePeriod,
 	addTimelineSection,
+	deleteTimelineSection,
 	deleteTimelineEvent,
 	deleteTimelinePeriod,
 	moveTimelinePeriod,
@@ -98,9 +99,9 @@ describe("Timeline physical-line model", () => {
 		const doc = parseTimeline(OFFICIAL_TWO);
 		const first = doc.periods[1]!;
 		const added = addTimelineEvent(doc, first.uid, "Another event");
-		expect(serializeTimeline(doc)).toContain("first time., Another event");
+		expect(serializeTimeline(doc)).toContain("first time. : Another event");
 		updateTimelineEvent(doc, added, "Changed event");
-		expect(serializeTimeline(doc)).toContain("first time., Changed event");
+		expect(serializeTimeline(doc)).toContain("first time. : Changed event");
 		deleteTimelineEvent(doc, added);
 		expect(serializeTimeline(doc)).toBe(OFFICIAL_TWO);
 
@@ -151,6 +152,46 @@ describe("Timeline physical-line model", () => {
 				expect(error).toMatchObject({ line, text: source.split(LF)[line - 1]!.trim() });
 			}
 		}
+	});
+
+	it("appends to the end of a populated section and moves the whole section", () => {
+		const doc = parseTimeline(OFFICIAL_ONE);
+		const older = doc.sections[0]!;
+		const period = addTimelinePeriod(doc, older.uid, "Late arrival");
+		expect(doc.sections[0]!.periods.at(-1)?.uid).toBe(period);
+		moveTimelineSection(doc, older.uid, 1);
+		expect(doc.sections.map((section) => section.name)).toEqual(["Younger islands", "Older islands"]);
+		expect(doc.sections[1]!.periods.map((item) => item.date)).toEqual(["Kauaʻi", "Oʻahu", "Molokaʻi", "Late arrival"]);
+		deleteTimelineSection(doc, older.uid);
+		expect(serializeTimeline(doc)).toBe(OFFICIAL_ONE.split("\n").filter((_, index) => index < 2 || index > 5).join("\n"));
+	});
+
+	it("keeps surviving event identities and both inline separator styles", async () => {
+		const source = "timeline TD\n    2026 : First : Second, Third\n";
+		const doc = parseTimeline(source);
+		const [first, second, third] = doc.periods[0]!.events;
+		expect([first!.text, second!.text, third!.text]).toEqual(["First", "Second", "Third"]);
+		deleteTimelineEvent(doc, first!.uid);
+		updateTimelineEvent(doc, third!.uid, "Updated");
+		expect(doc.periods[0]!.events.map((event) => event.uid)).toEqual([second!.uid, third!.uid]);
+		expect(serializeTimeline(doc)).toBe("timeline TD\n    2026 : Second, Updated\n");
+		const { parse } = await import("pele");
+		expect(() => parse(serializeTimeline(doc))).not.toThrow();
+	});
+
+	it("moves the continuation and its internal comments without moving the separator blank", () => {
+		const source = "timeline\n    section A\n      2024 : First\n      %% detail\n        : More\n\n    section B\n      2025";
+		const doc = parseTimeline(source);
+		moveTimelinePeriod(doc, doc.periods[0]!.uid, doc.sections[1]!.uid, 1);
+		expect(serializeTimeline(doc)).toBe("timeline\n    section A\n\n    section B\n      2025\n      2024 : First\n      %% detail\n        : More");
+	});
+
+	it("changes a title matching its keyword and preserves period whitespace", () => {
+		const doc = parseTimeline("timeline  LR  \n    title title  \n    2026  ");
+		updateTimelineTitle(doc, "New title");
+		setTimelineDirection(doc, "TD");
+		updateTimelinePeriodDate(doc, doc.periods[0]!.uid, "2027");
+		expect(serializeTimeline(doc)).toBe("timeline  TD  \n    title New title  \n    2027  ");
 	});
 
 	it("rejects unsupported accDescr blocks explicitly", () => {

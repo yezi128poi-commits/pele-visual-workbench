@@ -15,6 +15,7 @@ import { MindmapModal } from "./mindmapModal";
 import { JourneyModal } from "./journeyModal";
 import { WardleyModal } from "./wardleyModal";
 import { KanbanModal } from "./kanbanModal";
+import { TimelineModal } from "./timelineModal";
 import { MindmapMultiRootError, MindmapUnsupportedError } from "./mindmapModel";
 import { readBlock, undoLast, writeBlock, type BlockTarget } from "./writeback";
 import type { SaveOutcome } from "./editSession";
@@ -330,9 +331,10 @@ export default class PeleEditorPlugin extends Plugin {
 			}
 			return;
 		}
-		if (cap.editor === "kanban") {
+		if (cap.editor === "kanban" || cap.editor === "timeline") {
 			try {
-				new KanbanModal({
+				const StructureModal = cap.editor === "timeline" ? TimelineModal : KanbanModal;
+				new StructureModal({
 					app: this.app,
 					source,
 					pele,
