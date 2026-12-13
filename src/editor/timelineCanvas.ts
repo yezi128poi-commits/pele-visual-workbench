@@ -218,9 +218,10 @@ export function mountTimelineCanvas(host: HTMLElement, options: TimelineCanvasHo
 	}
 
 	const selectCard = (event: Event): void => {
-		if (!(event.target instanceof win.Element)) return;
-		const card = event.target.closest<HTMLElement>("[data-period]");
-		if (card) select(card.dataset.period ?? null);
+		const target = event.target as Element | null;
+		if (typeof target?.closest !== "function") return;
+		const card = target.closest<HTMLElement>("[data-period]");
+		if (card && host.contains(card)) select(card.dataset.period ?? null);
 	};
 	host.addEventListener("click", selectCard, { signal: listeners.signal });
 	host.addEventListener("focusin", selectCard, { signal: listeners.signal });

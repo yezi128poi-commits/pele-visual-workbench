@@ -314,6 +314,27 @@ describe("TimelineModal", () => {
 });
 
 describe("timelineCanvas", () => {
+	it("selects a card when the click comes from an element created by another window", () => {
+		const host = document.body.createDiv();
+		const frame = document.body.createEl("iframe");
+		const otherWindow = frame.contentWindow!;
+		const model = parseTimeline(SOURCE);
+		const select = vi.fn();
+		const canvas = mountTimelineCanvas(host, { model: () => model, edit: vi.fn(), select, details: vi.fn() });
+		try {
+			const card = host.querySelector<HTMLElement>("[data-period]")!;
+			const target = otherWindow.document.createElement("span");
+			card.append(target);
+			expect(target).not.toBeInstanceOf(window.Element);
+			target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+			expect(select).toHaveBeenCalledWith(model.periods[0]!.uid);
+			expect(card.classList.contains("is-selected")).toBe(true);
+		} finally {
+			canvas.destroy();
+			frame.remove();
+		}
+	});
+
 	it("sorts with keyboard, moves across groups, and cancels and disposes pointer listeners", () => {
 		const host = document.body.createDiv();
 		const win = host.ownerDocument.defaultView!;

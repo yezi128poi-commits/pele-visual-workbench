@@ -422,12 +422,18 @@ function replaceSpan(row: TimelineRow, start: number, end: number, value: string
 }
 
 function insertAtSectionEnd(doc: TimelineDoc, sectionUid: string | null): number {
+	let end: number;
+	let start = 0;
 	if (sectionUid === null) {
 		const firstSection = doc.rows.findIndex((row) => row.kind === "section");
-		return firstSection < 0 ? doc.rows.length : commentStart(doc.rows, firstSection);
+		end = firstSection < 0 ? doc.rows.length : commentStart(doc.rows, firstSection);
+	} else {
+		const section = sectionRow(doc, sectionUid);
+		start = section.index + 1;
+		end = sectionBounds(doc, section.index).end;
 	}
-	const section = sectionRow(doc, sectionUid);
-	return sectionBounds(doc, section.index).end;
+	while (end > start && doc.rows[end - 1]?.kind === "blank") end -= 1;
+	return end;
 }
 
 function insertionIndent(doc: TimelineDoc, sectionUid: string | null, fallbackOffset = 4): string {

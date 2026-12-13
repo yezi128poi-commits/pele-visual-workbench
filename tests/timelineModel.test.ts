@@ -312,6 +312,23 @@ describe("Timeline physical-line model", () => {
 		expect(serializeTimeline(reorder)).toBe(["timeline", "    section A", "      %% between", "      2025 : A2", "      2024 : A1"].join(LF));
 	});
 
+	it("appends periods before separator blanks in ungrouped, named and final sections", () => {
+		const source = [
+			"timeline", "    1900 : Ungrouped", "", "    %% about A", "    section A",
+			"      1910 : First", "        : More", "  ", "", "    %% about B",
+			"    section B", "      1920 : Last", "", "",
+		].join(CRLF);
+		const doc = parseTimeline(source);
+		addTimelinePeriod(doc, null, "1901");
+		addTimelinePeriod(doc, doc.sections[0]!.uid, "1911");
+		addTimelinePeriod(doc, doc.sections[1]!.uid, "1921");
+		expect(serializeTimeline(doc)).toBe([
+			"timeline", "    1900 : Ungrouped", "    1901", "", "    %% about A", "    section A",
+			"      1910 : First", "        : More", "      1911", "  ", "", "    %% about B",
+			"    section B", "      1920 : Last", "      1921", "", "",
+		].join(CRLF));
+	});
+
 	it("edits flat and sectioned periods without disturbing the other lane", () => {
 		const source = ["timeline TD", "    1800 : Flat", "    %% S comment", "    section S", "      1900 : A", "      1910 : B"].join(LF);
 		const doc = parseTimeline(source);
