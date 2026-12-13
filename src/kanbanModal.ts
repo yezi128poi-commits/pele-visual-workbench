@@ -77,6 +77,7 @@ export class KanbanModal extends Modal {
 	private drawerWidth = 260;
 	private canvasHeight = 360;
 	private applyDrawerSizing: (() => void) | null = null;
+	private releaseDrawerResize: (() => void) | null = null;
 
 	constructor(private readonly opts: KanbanOptions) {
 		super(opts.app);
@@ -157,6 +158,8 @@ export class KanbanModal extends Modal {
 	}
 
 	private build(): void {
+		this.releaseDrawerResize?.();
+		this.releaseDrawerResize = null;
 		this.pendingScrollLeft = this.contentEl.querySelector<HTMLElement>(".pg-kanban-board-host")?.scrollLeft ?? this.pendingScrollLeft;
 		this.canvas?.destroy();
 		this.canvas = null;
@@ -169,7 +172,7 @@ export class KanbanModal extends Modal {
 		const splitter = canvasWrap.createDiv({ cls: "pg-kanban-splitter", attr: { role: "separator", tabindex: "0", "aria-label": t("调整看板与详情宽度或高度") } });
 		let startWidth = this.drawerWidth;
 		let startHeight = this.canvasHeight;
-		this.applyDrawerSizing = () => {
+		const applySizing = (): void => {
 			splitter.hidden = !this.drawerOpen;
 			if (!this.drawerOpen) {
 				body.style.gridTemplateColumns = "";
@@ -188,12 +191,15 @@ export class KanbanModal extends Modal {
 			body.style.gridTemplateRows = "minmax(0, 1fr)";
 			body.style.gridTemplateColumns = "minmax(220px, 1fr) " + this.drawerWidth + "px minmax(260px, 0.8fr)";
 		};
+		this.applyDrawerSizing = applySizing;
 		const removeResize = () => {
-			this.runtime!.win.removeEventListener("resize", this.applyDrawerSizing!);
-			this.applyDrawerSizing = null;
+			this.runtime!.win.removeEventListener("resize", applySizing);
+			if (this.applyDrawerSizing === applySizing) this.applyDrawerSizing = null;
+			if (this.releaseDrawerResize === releaseResize) this.releaseDrawerResize = null;
 		};
-		this.runtime!.win.addEventListener("resize", this.applyDrawerSizing);
-		this.runtime!.onDispose(removeResize);
+		this.runtime!.win.addEventListener("resize", applySizing);
+		const releaseResize = this.runtime!.onDispose(removeResize);
+		this.releaseDrawerResize = releaseResize;
 		bindDrawerSplitter(splitter, this.runtime!, (_deltaX, deltaY, phase) => {
 			if (phase === "start") {
 				startWidth = this.drawerWidth;

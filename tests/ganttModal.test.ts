@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { parse } from "pele";
 import { GanttModal } from "../src/ganttModal";
+import { serializeGantt, type GanttDoc } from "../src/ganttModel";
 import { installDomHelpers } from "./domHelpers";
 
 beforeAll(installDomHelpers);
@@ -65,9 +66,9 @@ it("previews motion without writing, cancels on Escape, and commits one undo ste
 it("blocks a cyclic dependency selected in the drawer", () => {
 	const { root, modal } = mount();
 	button(root, "A").click();
-	const choice = root.querySelector<HTMLSelectElement>("select[multiple]")!;
-	expect(choice.options[0]!.textContent).toBe("B · b");
-	choice.options[0]!.selected = true;
+	const choice = root.querySelector<HTMLInputElement>('.pg-gantt-dependency-list input[value="b"]')!;
+	expect(choice.parentElement?.textContent).toContain("B · b");
+	choice.checked = true;
 	button(root, "应用依赖").click();
 	expect(root.querySelector('[role="alert"]')?.textContent).toContain("形成环");
 	expect(button(root, "撤销").disabled).toBe(true);
@@ -96,7 +97,7 @@ it("waits for the active write and writes the latest draft before closing", asyn
 		button(root, "A").click();
 		const end = Array.from(root.querySelectorAll<HTMLInputElement>("aside input")).find((input) => /^\d+d$/.test(input.value))!;
 		end.value = value;
-		end.dispatchEvent(new Event("change"));
+		end.dispatchEvent(new Event("blur"));
 	};
 	changeEnd("4d");
 	await vi.advanceTimersByTimeAsync(300);
@@ -126,9 +127,9 @@ it("disables timestamp bar drag but still commits an end edit", async () => {
 	expect(button(root, "撤销").disabled).toBe(true);
 
 	button(root, "71").click();
-	const end = field(root, "时长 / 结束");
+	const end = field(root, "结束时间");
 	end.value = "72";
-	end.dispatchEvent(new Event("change"));
+	end.dispatchEvent(new Event("blur"));
 	expect(button(root, "撤销").disabled).toBe(false);
 	button(root, "保存").click();
 	await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
@@ -149,13 +150,13 @@ it("disables calendar bar drag but allows title, name, and duration edits", asyn
 	button(root, "A").click();
 	const title = field(root, "图表标题");
 	title.value = "Holiday plan";
-	title.dispatchEvent(new Event("change"));
+	title.dispatchEvent(new Event("blur"));
 	const name = field(root, "任务");
 	name.value = "Kickoff";
-	name.dispatchEvent(new Event("change"));
-	const end = field(root, "时长 / 结束");
+	name.dispatchEvent(new Event("blur"));
+	const end = field(root, "时长");
 	end.value = "4d";
-	end.dispatchEvent(new Event("change"));
+	end.dispatchEvent(new Event("blur"));
 	expect(button(root, "撤销").disabled).toBe(false);
 
 	button(root, "保存").click();
@@ -163,5 +164,40 @@ it("disables calendar bar drag but allows title, name, and duration edits", asyn
 	const written = write.mock.calls[0]![0];
 	expect(written).toContain("title Holiday plan");
 	expect(written).toContain("Kickoff : a, 2026-01-01, 4d");
+	modal.onClose();
+});
+
+it("clears selected dependencies to an absolute date and keeps accessibility fields folded", () => {
+	const { root, modal } = mount();
+	button(root, "B").click();
+	const advanced = root.querySelector<HTMLDetailsElement>(".pg-gantt-drawer > details details")!;
+	expect(advanced.open).toBe(false);
+	expect(advanced.querySelector("summary")?.textContent).toBe("高级选项");
+	const dependency = root.querySelector<HTMLInputElement>('.pg-gantt-dependency-list input[value="a"]')!;
+	expect(dependency.checked).toBe(true);
+	dependency.checked = false;
+	button(root, "应用依赖").click();
+	expect(serializeGantt((modal as unknown as { model: GanttDoc }).model)).toContain("B : b, 2026-01-01, 2d");
+	expect(root.querySelector("[data-gantt-task].is-selected")).not.toBeNull();
+	modal.onClose();
+});
+
+it("cancels a Gantt field edit with Escape and commits invalid input feedback on blur", () => {
+	const { root, modal } = mount();
+	const close = vi.spyOn(modal, "close").mockImplementation(() => {});
+	button(root, "A").click();
+	const name = field(root, "任务");
+	name.value = "Uncommitted";
+	name.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+	expect(name.value).toBe("A");
+	expect(serializeGantt((modal as unknown as { model: GanttDoc }).model)).toContain("A : a,");
+	expect(root.querySelector<HTMLElement>(".pg-gantt-drawer")?.hidden).toBe(false);
+	expect(close).not.toHaveBeenCalled();
+
+	const end = field(root, "时长");
+	end.value = "invalid";
+	end.dispatchEvent(new Event("blur"));
+	expect(end.value).toBe("3d");
+	expect(root.querySelector('[role="alert"]')?.textContent).not.toBe("");
 	modal.onClose();
 });

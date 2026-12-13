@@ -37,6 +37,16 @@ interface GanttOptions {
 
 type Edit = (doc: GanttDoc) => GanttDoc;
 
+function fallbackGanttDate(format: string, now: number): string {
+	const iso = new Date(now).toISOString();
+	if (format === "X" || format === "x") return String(now);
+	if (format === "YYYY") return iso.slice(0, 4);
+	if (format === "YYYY-MM-DD HH:mm") return iso.slice(0, 16).replace("T", " ");
+	if (format === "HH:mm:ss") return iso.slice(11, 19);
+	if (format === "HH:mm") return iso.slice(11, 16);
+	return iso.slice(0, 10);
+}
+
 export class GanttModal extends Modal {
 	private model: GanttDoc;
 	private baseline: string;
@@ -193,6 +203,7 @@ export class GanttModal extends Modal {
 			() => {
 				const field = this.activeField();
 				if (!field) return false;
+				field.dataset.pgCancelEdit = "true";
 				field.blur();
 				return true;
 			},
@@ -241,12 +252,33 @@ export class GanttModal extends Modal {
 		return input;
 	}
 
-	private field(parent: HTMLElement, label: string, value: string, apply: (doc: GanttDoc, value: string) => GanttDoc, multiline = false): void {
+	private field(parent: HTMLElement, label: string, value: string, apply: (doc: GanttDoc, value: string) => GanttDoc, multiline = false, wide = false): HTMLInputElement | HTMLTextAreaElement {
 		const input = this.input(parent, label, value, multiline);
-		input.addEventListener("change", () => {
+		if (wide) input.parentElement?.addClass("pg-gantt-field-wide");
+		input.addEventListener("keydown", (event) => {
+			const keyEvent = event as KeyboardEvent;
+			if (keyEvent.key === "Escape") {
+				input.dataset.pgCancelEdit = "true";
+				input.value = value;
+				keyEvent.preventDefault();
+				keyEvent.stopPropagation();
+				input.blur();
+			} else if (keyEvent.key === "Enter" && !multiline && !keyEvent.isComposing) {
+				keyEvent.preventDefault();
+				input.blur();
+			}
+		});
+		input.addEventListener("blur", () => {
+			if (input.dataset.pgCancelEdit === "true") {
+				delete input.dataset.pgCancelEdit;
+				input.value = value;
+				return;
+			}
+			if (input.value === value) return;
 			if (!this.edit((doc) => apply(doc, input.value), this.selected, false)) input.value = value;
 			else value = input.value;
 		});
+		return input;
 	}
 
 	private renderDrawer(): void {
@@ -255,16 +287,18 @@ export class GanttModal extends Modal {
 		if (task) this.taskFields(task);
 		const settings = this.drawer.createEl("details", { attr: task ? {} : { open: "" } });
 		settings.createEl("summary", { text: t("图表设置") });
-		for (const [key, label] of [["title", "图表标题"], ["accTitle", "无障碍标题"], ["accDescr", "无障碍描述"], ["axisFormat", "坐标轴格式"]] as const) {
-			this.field(settings, t(label), this.model.directives[key] ?? "", (doc, value) => setGanttDirective(doc, key, value), key === "accDescr");
+		for (const [key, label] of [["title", "图表标题"], ["axisFormat", "坐标轴格式"]] as const) {
+			this.field(settings, t(label), this.model.directives[key] ?? "", (doc, value) => setGanttDirective(doc, key, value));
 		}
-		const date = this.input(settings, t("日期格式"), this.model.dateFormat);
+		const advanced = settings.createEl("details");
+		advanced.createEl("summary", { text: t("高级选项") });
+		for (const [key, label] of [["accTitle", "无障碍标题"], ["accDescr", "无障碍描述"]] as const) {
+			this.field(advanced, t(label), this.model.directives[key] ?? "", (doc, value) => setGanttDirective(doc, key, value), key === "accDescr");
+		}
+		const date = this.field(settings, t("日期格式"), this.model.dateFormat, (doc, value) => setGanttDirective(doc, "dateFormat", value));
 		date.setAttribute("list", "pg-gantt-date-formats");
 		const formats = settings.createEl("datalist", { attr: { id: "pg-gantt-date-formats" } });
 		for (const option of GANTT_DATE_FORMAT_OPTIONS) formats.createEl("option", { value: option.value, text: t(option.description) });
-		date.addEventListener("change", () => {
-			if (!this.edit((doc) => setGanttDirective(doc, "dateFormat", date.value), this.selected, false)) date.value = this.model.dateFormat;
-		});
 
 		const groups = this.drawer.createEl("details");
 		groups.createEl("summary", { text: t("分区") });
@@ -294,31 +328,51 @@ export class GanttModal extends Modal {
 	}
 
 	private taskFields(task: GanttTask): void {
-		const fields = this.drawer.createEl("fieldset");
+		const fields = this.drawer.createEl("fieldset", { cls: "pg-gantt-task-fields" });
 		fields.createEl("legend", { text: task.name });
 		this.field(fields, t("任务"), task.name, (doc, value) => renameGanttTask(doc, task.uid, value));
-		const id = this.input(fields, "ID", task.id);
-		id.readOnly = task.explicitId === null;
-		id.addEventListener("change", () => {
-			if (!this.edit((doc) => renameGanttTaskId(doc, task.uid, id.value), task.uid)) id.value = task.id;
-		});
-		const start = task.start.kind === "date" ? task.start.value : task.start.kind === "after" ? "after " + task.start.ids.join(" ") : "";
-		this.field(fields, t("开始 / after"), start, (doc, value) => setGanttTaskStart(doc, task.uid, value));
-		this.field(fields, t("时长 / 结束"), task.end.value, (doc, value) => setGanttTaskEnd(doc, task.uid, value));
-		const dependencies = fields.createEl("label", { cls: "pg-field" });
-		dependencies.createSpan({ text: t("前置任务") });
-		const choices = dependencies.createEl("select", { attr: { multiple: "", size: "4" } });
+		if (task.explicitId !== null) {
+			this.field(fields, "ID", task.id, (doc, value) => renameGanttTaskId(doc, task.uid, value));
+		} else {
+			const id = this.input(fields, "ID", task.id);
+			id.readOnly = true;
+		}
+		const start = task.start.kind === "date" ? task.start.value : "";
+		const startInput = this.field(fields, t("开始时间"), start, (doc, value) => setGanttTaskStart(doc, task.uid, value), false, true);
+		if (task.start.kind === "after") startInput.setAttribute("placeholder", t("由前置任务决定"));
+		this.field(fields, task.end.kind === "duration" ? t("时长") : t("结束时间"), task.end.value,
+			(doc, value) => setGanttTaskEnd(doc, task.uid, value), false, true);
+		const dependencies = fields.createEl("fieldset", { cls: "pg-field pg-gantt-field-wide pg-gantt-dependencies" });
+		dependencies.createEl("legend", { text: t("前置任务") });
+		const choices = dependencies.createDiv({ cls: "pg-gantt-dependency-list" });
 		for (const item of this.model.tasks) {
 			if (item.uid === task.uid) continue;
-			const option = choices.createEl("option", { value: item.id, text: item.name + " · " + item.id });
-			option.value = item.id;
-			option.selected = task.start.kind === "after" && task.start.ids.includes(item.id);
+			const label = choices.createEl("label", { cls: "pg-gantt-dependency-option" });
+			const check = label.createEl("input", { attr: { type: "checkbox", value: item.id } });
+			check.checked = task.start.kind === "after" && task.start.ids.includes(item.id);
+			check.disabled = item.explicitId === null;
+			label.createSpan({ text: item.name + " · " + item.id });
+			if (item.explicitId === null) label.createSpan({ cls: "pg-gantt-dependency-note", text: t("需显式 ID") });
 		}
 		const apply = fields.createEl("button", { text: t("应用依赖"), attr: { type: "button" } });
 		apply.addEventListener("click", () => {
-			const ids = Array.from(choices.selectedOptions, (option) => option.value);
-			if (ids.length) this.edit((doc) => setGanttTaskStart(doc, task.uid, "after " + ids.join(" ")), task.uid);
-			else this.feedback.textContent = t("请选择前置任务，或在开始字段填写绝对日期。");
+			const ids = Array.from(choices.querySelectorAll<HTMLInputElement>("input:checked"), (check) => check.value);
+			if (ids.length) {
+				this.edit((doc) => setGanttTaskStart(doc, task.uid, "after " + ids.join(" ")), task.uid);
+				return;
+			}
+			if (task.start.kind !== "after") {
+				this.feedback.textContent = t("当前任务没有前置依赖。");
+				return;
+			}
+			const absoluteStart = this.model.tasks.find((item) => item.uid !== task.uid && item.start.kind === "date")?.start;
+			const absoluteEnd = this.model.tasks.find((item) => item.uid !== task.uid && item.end.kind === "date")?.end;
+			const fallback = absoluteStart?.kind === "date" ? absoluteStart.value
+				: absoluteEnd?.kind === "date" ? absoluteEnd.value
+					: fallbackGanttDate(this.model.dateFormat, this.now);
+			if (this.edit((doc) => setGanttTaskStart(doc, task.uid, fallback), task.uid)) {
+				this.feedback.textContent = t("前置依赖已清除，开始时间回退为 ") + fallback;
+			}
 		});
 		const tags = fields.createDiv({ cls: "pg-gantt-field-row" });
 		for (const tag of GANTT_TAGS) {

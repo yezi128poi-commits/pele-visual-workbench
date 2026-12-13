@@ -136,6 +136,21 @@ describe("KanbanModal", () => {
 		modal.onClose();
 	});
 
+	it("releases each Kanban resize listener when build redraws and on close", () => {
+		const add = vi.spyOn(window, "addEventListener");
+		const remove = vi.spyOn(window, "removeEventListener");
+		const { modal, content } = mount();
+		content.querySelector<HTMLButtonElement>(".pg-kanban-add-card")!.click();
+		content.querySelector<HTMLButtonElement>('button[aria-label="撤销"]')!.click();
+		const resizeListeners = add.mock.calls.filter(([type]) => type === "resize").map(([, listener]) => listener);
+		const removedListeners = remove.mock.calls.filter(([type]) => type === "resize").map(([, listener]) => listener);
+		expect(resizeListeners.length).toBeGreaterThanOrEqual(2);
+		expect(removedListeners).toContain(resizeListeners[0]);
+		modal.onClose();
+		const allRemoved = remove.mock.calls.filter(([type]) => type === "resize").map(([, listener]) => listener);
+		expect(allRemoved).toContain(resizeListeners.at(-1));
+	});
+
 	it("creates, edits, and deletes cards and columns with one history step each", () => {
 		const { modal, content } = mount();
 		content.querySelector<HTMLButtonElement>(".pg-kanban-add-card")!.click();

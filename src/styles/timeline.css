@@ -96,6 +96,8 @@
 .pg-timeline-canvas.is-td .pg-timeline-card.is-drop-target { box-shadow: 0 -4px var(--pg-selection-ring); }
 .pg-timeline-canvas.is-td .pg-timeline-card.is-drop-after { box-shadow: 0 4px var(--pg-selection-ring); }
 .pg-timeline-drawer fieldset { min-width: 0; margin: 12px 0 0; border: 1px solid var(--pg-border); }
+.pg-timeline-advanced { margin: 8px 0; }
+.pg-timeline-advanced > summary { cursor: pointer; color: var(--text-muted); }
 .pg-timeline-drawer .pg-field { display: grid; gap: 4px; margin-bottom: 8px; min-width: 0; }
 .pg-timeline-drawer :is(input, textarea, select) { width: 100%; min-width: 0; }
 .pg-timeline-event-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }

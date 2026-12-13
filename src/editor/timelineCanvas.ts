@@ -162,14 +162,26 @@ export function mountTimelineCanvas(host: HTMLElement, options: TimelineCanvasHo
 			const input = doc.createElement("input");
 			input.value = value;
 			input.setAttribute("aria-label", label);
+			let cancelled = false;
 			button.replaceWith(input);
 			input.focus();
 			input.select();
-			input.addEventListener("blur", () => input.replaceWith(button), { once: true });
+			input.addEventListener("blur", () => {
+				if (!cancelled && input.dataset.pgCancelEdit !== "true" && input.value !== value) commit(input.value);
+				input.replaceWith(button);
+			}, { once: true });
 			input.addEventListener("keydown", (event) => {
-				if (event.key !== "Enter" || event.isComposing) return;
-				event.preventDefault();
-				if (input.value === value || commit(input.value)) input.blur();
+				if (event.key === "Escape") {
+					cancelled = true;
+					input.dataset.pgCancelEdit = "true";
+					input.value = value;
+					event.preventDefault();
+					event.stopPropagation();
+					input.blur();
+				} else if (event.key === "Enter" && !event.isComposing) {
+					event.preventDefault();
+					input.blur();
+				}
 			});
 		});
 	}

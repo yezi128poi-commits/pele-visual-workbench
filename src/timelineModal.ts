@@ -176,6 +176,7 @@ export class TimelineModal extends Modal {
 			() => {
 				const input = this.activeInput();
 				if (!input) return false;
+				input.dataset.pgCancelEdit = "true";
 				input.blur();
 				return true;
 			},
@@ -208,8 +209,10 @@ export class TimelineModal extends Modal {
 	private renderDetails(): void {
 		this.drawer.empty();
 		this.field(this.drawer, t("图表标题"), this.model.title, (value) => this.edit((doc) => updateTimelineTitle(doc, value), false));
-		this.field(this.drawer, t("无障碍标题"), this.model.accTitle, (value) => this.edit((doc) => updateTimelineAccTitle(doc, value), false));
-		this.field(this.drawer, t("无障碍描述"), this.model.accDescr, (value) => this.edit((doc) => updateTimelineAccDescr(doc, value), false), true);
+		const advanced = this.drawer.createEl("details", { cls: "pg-timeline-advanced" });
+		advanced.createEl("summary", { text: t("高级选项") });
+		this.field(advanced, t("无障碍标题"), this.model.accTitle, (value) => this.edit((doc) => updateTimelineAccTitle(doc, value), false));
+		this.field(advanced, t("无障碍描述"), this.model.accDescr, (value) => this.edit((doc) => updateTimelineAccDescr(doc, value), false), true);
 		const directionField = this.drawer.createEl("label", { cls: "pg-field" });
 		directionField.createSpan({ cls: "pg-label", text: t("方向") });
 		const direction = directionField.createEl("select");
@@ -254,7 +257,21 @@ export class TimelineModal extends Modal {
 		field.createSpan({ cls: "pg-label", text: label });
 		const input = field.createEl(multiline ? "textarea" : "input");
 		input.value = value;
-		input.addEventListener("change", () => {
+		input.addEventListener("keydown", (event) => {
+			const keyEvent = event as KeyboardEvent;
+			if (keyEvent.key !== "Escape") return;
+			input.dataset.pgCancelEdit = "true";
+			input.value = value;
+			keyEvent.preventDefault();
+			keyEvent.stopPropagation();
+			input.blur();
+		});
+		input.addEventListener("blur", () => {
+			if (input.dataset.pgCancelEdit === "true") {
+				delete input.dataset.pgCancelEdit;
+				input.value = value;
+				return;
+			}
 			if (input.value === value) return;
 			if (!commit(input.value)) input.value = value;
 			else value = input.value;
