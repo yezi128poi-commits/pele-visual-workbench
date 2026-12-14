@@ -293,26 +293,22 @@
 .pg-wardley-coords,
 .pg-wardley-options {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
 }
 
-.pg-wardley-card-head .pg-wardley-node-name-input {
-	flex: 1 1 140px;
+.pg-wardley-form :is(.pg-wardley-stage, .pg-wardley-card-head, .pg-wardley-coords, .pg-wardley-options, .pg-wardley-link-row, .pg-wardley-evolve-row, .pg-wardley-note-row) > :is(.pg-input, .pg-field) {
+	min-width: 0;
+	flex: 1 1 min(100%, 100px);
 }
 
-.pg-wardley-coords .pg-field,
-.pg-wardley-options .pg-field {
-	flex: 1 1 90px;
+.pg-wardley-form :is(.pg-wardley-stage-name, .pg-wardley-stage-second, .pg-wardley-node-name-input, .pg-wardley-link-from, .pg-wardley-link-to, .pg-wardley-link-label-input, .pg-wardley-evolve-component, .pg-wardley-note-text).pg-input {
+	flex: 2 1 min(100%, 180px);
 }
 
-.pg-wardley-link-row .pg-wardley-link-from,
-.pg-wardley-link-row .pg-wardley-link-to {
-	flex: 1 1 110px;
-}
-
-.pg-wardley-link-row .pg-wardley-link-label-input {
-	flex: 1 1 120px;
+.pg-wardley-form .pg-wardley-coords .pg-field {
+	flex-basis: min(100%, 136px);
 }
 
 .pg-wardley-check {
@@ -321,10 +317,6 @@
 	gap: 4px;
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
-}
-
-.pg-wardley-note-row .pg-wardley-note-text {
-	flex: 1 1 160px;
 }
 
 @media (max-width: 860px) {

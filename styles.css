@@ -2245,22 +2245,34 @@ body.theme-dark .pg-edge-menu {
 	margin: 0 16px;
 }
 
+.pg-pie-palette-details {
+	margin: 0 16px;
+	flex: 0 1 auto;
+	overflow: auto;
+}
+
+.pg-pie-palette-details > summary {
+	cursor: pointer;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-pie-palette-details[open] {
+	max-height: 35vh;
+}
+
 .pg-pie-palette {
 	display: flex;
 	flex-direction: row;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 10px;
-	margin: 0 16px;
-}
-
-.pg-pie-palette .pg-data-label {
-	margin: 0;
-	white-space: nowrap;
+	margin-top: 8px;
 }
 
 .pg-pie-palette-select {
 	width: auto;
-	min-width: 180px;
+	min-width: min(180px, 100%);
 	max-width: 280px;
 }
 
@@ -2270,14 +2282,14 @@ body.theme-dark .pg-edge-menu {
 
 .pg-pie-palette-controls {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
 	gap: 8px;
-	margin: 8px 16px 0;
+	margin-top: 8px;
 }
 
 .pg-pie-color-slot {
 	display: grid;
-	grid-template-columns: auto 28px minmax(76px, 1fr);
+	grid-template-columns: auto 28px minmax(0, 1fr);
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
@@ -2300,18 +2312,8 @@ body.theme-dark .pg-edge-menu {
 	min-width: 0;
 }
 
-.pg-pie-palette-hint {
-	margin-top: -4px;
-}
-
-@media (max-width: 560px) {
-	.pg-pie-palette-controls {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
-	.pg-pie-palette {
-		flex-wrap: wrap;
-	}
+.pg-pie-palette-details .pg-data-hint {
+	margin: 6px 0 0;
 }
 
 .pg-data-modal .pg-preview {
@@ -3092,6 +3094,29 @@ body.theme-dark .pg-edge-menu {
 	}
 }
 .pg-data-row input { box-sizing: border-box; width: 100%; min-width: 0; }
+.pg-xychart .pg-builder-form {
+	container-type: inline-size;
+}
+.pg-xychart .pg-data-row.has-reorder {
+	grid-template-columns: 64px minmax(120px, 1fr) minmax(150px, 2fr) 56px 32px;
+}
+@container (width < 470px) {
+	.pg-xychart .pg-data-row.is-head {
+		display: none;
+	}
+	.pg-xychart .pg-data-row.has-reorder {
+		grid-template-columns: 64px minmax(0, 1fr) 56px 32px;
+	}
+	.pg-xychart .pg-data-row > :nth-child(2) {
+		grid-column: 2 / -1;
+	}
+	.pg-xychart .pg-data-row > :nth-child(3) {
+		grid-column: 1 / -1;
+	}
+	.pg-xychart .pg-data-move {
+		grid-column: 3;
+	}
+}
 .pg-builder-preview {
 	min-width: 0;
 	min-height: 0;
@@ -3236,6 +3261,18 @@ body.theme-dark .pg-edge-menu {
 	height: 18px;
 	margin: 0 4px;
 	background: var(--background-modifier-border);
+}
+
+.pg-mm-help {
+	flex: 0 1 auto;
+	max-height: 24vh;
+	overflow: auto;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-mm-help > summary {
+	cursor: pointer;
 }
 
 .pg-mm-paste-hint {
@@ -4244,26 +4281,22 @@ body.theme-dark :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, 
 .pg-wardley-coords,
 .pg-wardley-options {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
 }
 
-.pg-wardley-card-head .pg-wardley-node-name-input {
-	flex: 1 1 140px;
+.pg-wardley-form :is(.pg-wardley-stage, .pg-wardley-card-head, .pg-wardley-coords, .pg-wardley-options, .pg-wardley-link-row, .pg-wardley-evolve-row, .pg-wardley-note-row) > :is(.pg-input, .pg-field) {
+	min-width: 0;
+	flex: 1 1 min(100%, 100px);
 }
 
-.pg-wardley-coords .pg-field,
-.pg-wardley-options .pg-field {
-	flex: 1 1 90px;
+.pg-wardley-form :is(.pg-wardley-stage-name, .pg-wardley-stage-second, .pg-wardley-node-name-input, .pg-wardley-link-from, .pg-wardley-link-to, .pg-wardley-link-label-input, .pg-wardley-evolve-component, .pg-wardley-note-text).pg-input {
+	flex: 2 1 min(100%, 180px);
 }
 
-.pg-wardley-link-row .pg-wardley-link-from,
-.pg-wardley-link-row .pg-wardley-link-to {
-	flex: 1 1 110px;
-}
-
-.pg-wardley-link-row .pg-wardley-link-label-input {
-	flex: 1 1 120px;
+.pg-wardley-form .pg-wardley-coords .pg-field {
+	flex-basis: min(100%, 136px);
 }
 
 .pg-wardley-check {
@@ -4272,10 +4305,6 @@ body.theme-dark :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, 
 	gap: 4px;
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
-}
-
-.pg-wardley-note-row .pg-wardley-note-text {
-	flex: 1 1 160px;
 }
 
 @media (max-width: 860px) {

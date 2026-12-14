@@ -202,27 +202,29 @@ export class MindmapModal extends Modal {
 		action(t("折叠全部"), t("折叠全部有子级的节点"), () => this.collapseAll());
 		action(t("展开全部"), t("展开全部节点"), () => this.expandAll());
 
-		body.createDiv({
+		const help = body.createEl("details", { cls: "pg-mm-help" });
+		help.createEl("summary", { text: t("快捷键与帮助") });
+		help.createDiv({
 			cls: "pg-mm-paste-hint",
 			text: t("多行粘贴：按缩进建层级；空行忽略，%% 注释跟随下一个节点；粘贴到所选节点的子级。"),
 		});
-		body.createDiv({
+		help.createDiv({
 			cls: "pg-mm-paste-hint",
 			text: t("Alt+↑/↓ 移动同级；单独方向键仍在输入框内移动光标。"),
 		});
-		body.createDiv({
+		help.createDiv({
 			cls: "pg-mm-paste-hint",
 			text: t("多行 Markdown 标签显示为多行编辑框：Enter 换行，Ctrl/Cmd+Enter 或失焦提交；输入法组词时不触发结构快捷键。"),
 		});
-		body.createDiv({
+		help.createDiv({
 			cls: "pg-mm-paste-hint",
 			text: t("行尾下拉改节点形状：只改源码开闭符号，不改标签和层级；多行标签固定矩形。根节点在窄布局下只有矩形/圆角会保持。"),
 		});
-		body.createDiv({
+		help.createDiv({
 			cls: "pg-mm-paste-hint",
 			text: t("选中节点点「设为根」可把子级与根互换：新根保留自己的子树，原根成为它的子级；可撤销。"),
 		});
-		body.createDiv({
+		help.createDiv({
 			cls: "pg-mm-paste-hint",
 			text: t("「root 写法」= 圆形根 + 裸标签子级；「id 写法」= 每个节点 idN + [方框]。切换会按写法改形状，多行 Markdown 标签保持矩形；整图切换，不分选中分支；可撤销。"),
 		});

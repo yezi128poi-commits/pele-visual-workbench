@@ -86,6 +86,22 @@ describe("WardleyModal", () => {
 		expect(next).toContain('evolve "自研模块" 0.70');
 	});
 
+	it("keeps decimal coordinate and evolution edits available in the field drawer", async () => {
+		const { modal, content, onSave } = mount();
+		content.querySelector<HTMLButtonElement>(".pg-builder-drawer-toggle")!.click();
+		const coordinate = content.querySelector<HTMLInputElement>(".pg-wardley-coords input")!;
+		const evolution = content.querySelector<HTMLInputElement>(".pg-wardley-evolve-target")!;
+		expect(coordinate.value).toBe("95");
+		expect(evolution.value).toBe("70");
+		change(coordinate, "95.1234");
+		change(evolution, "70.1234");
+		content.querySelector<HTMLButtonElement>("button.mod-cta")!.click();
+		await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(
+			SOURCE.replace("[0.95, 0.40]", "[0.9512, 0.40]").replace("0.70", "0.7012"),
+		));
+		modal.onClose();
+	});
+
 	it("拒绝重名并把输入恢复为原名", async () => {
 		const { modal, content, onSave } = mount();
 		const inputs = content.querySelectorAll<HTMLInputElement>(".pg-wardley-node-name-input");

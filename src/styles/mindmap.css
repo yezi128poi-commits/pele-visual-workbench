@@ -44,6 +44,18 @@
 	background: var(--background-modifier-border);
 }
 
+.pg-mm-help {
+	flex: 0 1 auto;
+	max-height: 24vh;
+	overflow: auto;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-mm-help > summary {
+	cursor: pointer;
+}
+
 .pg-mm-paste-hint {
 	padding: 0 2px;
 	font-size: 11px;

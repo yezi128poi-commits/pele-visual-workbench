@@ -71,9 +71,17 @@ describe("Pie editor interactions", () => {
 	});
 
 	it("opens the selected preset's colors for editing without changing its source", () => {
-		const { modal, content } = mount();
+		const { modal, content, onSave } = mount();
 		const currentSource = () => (modal as unknown as { currentSource(): string }).currentSource();
-		const select = content.querySelector<HTMLSelectElement>(".pg-pie-palette-select")!;
+		const details = content.querySelector<HTMLDetailsElement>(".pg-pie-palette-details")!;
+		expect(details.open).toBe(false);
+		const summary = details.querySelector("summary")!;
+		expect(summary.textContent).toBe("配色方案");
+		summary.click();
+		expect(details.open).toBe(true);
+		expect(currentSource()).toBe(SOURCE);
+		expect(onSave).not.toHaveBeenCalled();
+		const select = details.querySelector<HTMLSelectElement>(".pg-pie-palette-select")!;
 		select.value = "cool";
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 		const beforeCustomize = currentSource();
@@ -83,6 +91,15 @@ describe("Pie editor interactions", () => {
 		expect(content.querySelectorAll(".pg-pie-color-slot")).toHaveLength(8);
 		expect((content.querySelector<HTMLInputElement>('.pg-pie-color-hex[aria-label="色值 1"]'))?.value).toBe("#2f6f8f");
 		expect(Array.from(content.querySelectorAll<HTMLInputElement>(".pg-pie-color-hex")).every((input) => !input.disabled)).toBe(true);
+		summary.click();
+		expect(details.open).toBe(false);
+		summary.click();
+		const hex = details.querySelector<HTMLInputElement>('.pg-pie-color-hex[aria-label="色值 1"]')!;
+		expect(hex.disabled).toBe(false);
+		hex.value = "#abcdef";
+		hex.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(currentSource()).toContain('pie1: "#abcdef"');
+		modal.onClose();
 	});
 
 	it("does not change source, dirty state, or save when custom mode is opened without editing a slot", () => {

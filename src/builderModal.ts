@@ -83,6 +83,7 @@ export class BuilderModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-builder");
+		this.modalEl.toggleClass("pg-xychart", this.spec.kind === "xychart");
 		const runtime = new EditorRuntime({
 			app: this.opts.app,
 			modalEl: this.modalEl,
@@ -343,6 +344,7 @@ export class BuilderModal extends Modal {
 				if (column.type === "select") {
 					const select = cell.createEl("select", { cls: "pg-input" });
 					select.dataset.col = column.key;
+					if (this.spec.kind === "xychart") select.setAttribute("aria-label", column.label);
 					for (const option of column.options ?? []) select.createEl("option", { value: option.value, text: option.label });
 					select.value = row[column.key] || column.options?.[0]?.value || "";
 					select.addEventListener("change", () => {
@@ -357,6 +359,7 @@ export class BuilderModal extends Modal {
 				} else {
 					const input = cell.createEl("input", { cls: "pg-input" });
 					input.dataset.col = column.key;
+					if (this.spec.kind === "xychart") input.setAttribute("aria-label", column.label);
 					input.type = column.type === "number" ? "number" : column.type === "date" ? "date" : "text";
 					input.placeholder = column.placeholder ?? "";
 					input.value = row[column.key] ?? "";

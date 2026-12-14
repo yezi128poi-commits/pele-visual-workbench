@@ -506,9 +506,10 @@ export class PieForm {
 	}
 
 	private piePaletteField(parent: HTMLElement): void {
-		const field = parent.createDiv({ cls: "pg-data-field pg-pie-palette" });
-		field.createEl("label", { cls: "pg-data-label", text: t("配色方案") });
-		const select = field.createEl("select", { cls: "pg-data-cell pg-pie-palette-select" });
+		const details = parent.createEl("details", { cls: "pg-pie-palette-details" });
+		details.createEl("summary", { text: t("配色方案") });
+		const field = details.createDiv({ cls: "pg-data-field pg-pie-palette" });
+		const select = field.createEl("select", { cls: "pg-data-cell pg-pie-palette-select", attr: { "aria-label": t("配色方案") } });
 		const current = piePaletteId(this.pie.leading ?? []);
 		const options = [
 			{ id: PIE_PALETTE_THEME, name: t("跟随主题（默认）") },
@@ -521,7 +522,7 @@ export class PieForm {
 		const editable = canEditPiePalette(this.pie.leading ?? []);
 		customize.disabled = !editable;
 		let customEditing = false;
-		const paletteControls = parent.createDiv({ cls: "pg-pie-palette-controls" });
+		const paletteControls = details.createDiv({ cls: "pg-pie-palette-controls" });
 		const defaultPreset = PIE_PALETTE_PRESETS[0];
 		const initialPreset = PIE_PALETTE_PRESETS.find((preset) => preset.id === current) ?? defaultPreset;
 		const renderColorControls = (): void => {
@@ -583,13 +584,13 @@ export class PieForm {
 		});
 		renderColorControls();
 		if (!editable) {
-			parent.createDiv({
+			details.createDiv({
 				cls: "pg-data-hint pg-pie-palette-protected",
 				attr: { role: "status" },
 				text: t("检测到内联或嵌套配置，配色已保持只读，以避免改写原 frontmatter。"),
 			});
 		}
-		parent.createDiv({
+		details.createDiv({
 			cls: "pg-data-hint pg-pie-palette-hint",
 			text: t("8 个色槽按扇区顺序使用，第 9 个扇区回到第 1 色；只写 config.themeVariables.pie1–pie8，其他 frontmatter 保留。方案颜色固定，不随皮肤变化。"),
 		});
