@@ -4676,6 +4676,7 @@ body.theme-dark :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, 
 	background: var(--pg-panel);
 }
 
+.pg-timeline-canvas { grid-area: 1 / 1; }
 .pg-timeline-drawer { grid-area: 2 / 1; }
 .pg-timeline-layout { position: relative; }
 .pg-timeline-splitter {
