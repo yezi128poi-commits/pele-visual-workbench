@@ -1757,7 +1757,7 @@ body.theme-dark {
 	align-items: center;
 	gap: 4px;
 	padding: 4px 10px;
-	border-radius: 999px;
+	border-radius: var(--pg-radius);
 	font-size: var(--font-ui-smaller);
 	border: 1px solid var(--background-modifier-border);
 	background: var(--background-secondary);

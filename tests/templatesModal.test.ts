@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { capabilityFor } from "../src/editCapability";
-import { GALLERY2 } from "../src/gallery2";
-import { setLang } from "../src/i18n";
+import { GALLERY2, GALLERY_CATS } from "../src/gallery2";
+import { setLang, t } from "../src/i18n";
 import { TemplatesModal, type TemplatePick } from "../src/templatesModal";
 import { installDomHelpers } from "./domHelpers";
 
@@ -109,5 +109,24 @@ describe("TemplatesModal two-level board & i18n", () => {
 
 		modal.onClose();
 		enModal.modal.onClose();
+	});
+
+	it("provides English translations for all gallery categories, items, variants, and ribbon label", () => {
+		setLang("en");
+		expect(t("插入 Mermaid 模板")).toBe("Insert Mermaid template");
+		for (const cat of GALLERY_CATS) {
+			expect(t(cat.title), cat.title).not.toBe(cat.title);
+			expect(t(cat.hint), cat.hint).not.toBe(cat.hint);
+		}
+		for (const item of GALLERY2) {
+			expect(t(item.name), `${item.id}.name`).not.toBe(item.name);
+			expect(t(item.desc), `${item.id}.desc`).not.toBe(item.desc);
+			expect(t(item.tag), `${item.id}.tag`).not.toBe(item.tag);
+			for (const variant of item.variants) {
+				expect(t(variant.name), `${item.id}/${variant.id}.name`).not.toBe(variant.name);
+				expect(t(variant.desc), `${item.id}/${variant.id}.desc`).not.toBe(variant.desc);
+				expect(t(variant.tag), `${item.id}/${variant.id}.tag`).not.toBe(variant.tag);
+			}
+		}
 	});
 });
