@@ -1,19 +1,18 @@
 /**
- * 模板画廊 2.0：按「高频工作方式 / 决策和复盘 / 工程产品数据 / 策略与专门图」分组。
- *
- * 每张卡片显示：Pele 实时缩略图 + 说明性短句 + 图表类型 + 用途标签。
- * 点击后：流程图类替换画布内容（可继续可视化编辑）；其余类型以源码插入笔记光标处。
- * 渲染失败的模板会被标记并禁用插入 —— 相当于插入前的语法自检。
+ * 模板画廊 2.0（两级交互）：
+ *  - 一级：按工作方式展示图表语法，醒目标注【✦ 可视化】兼容标签，支持按编辑能力筛选与搜索；
+ *  - 二级：点入某个语法后展示精选通用模板（源自官方 examples 精简），按当前插件语言插入中文或英文源码。
+ * 渲染失败或当前 Pele 不支持的模板会被标记并禁用插入。
  */
 
-import { mountSvg } from "./mountSvg";
 import { Modal, setIcon, type App } from "obsidian";
 import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
-import { GALLERY2, GALLERY_CATS, type GalleryItem } from "./gallery2";
-import { editModeOf } from "./editCapability";
-import { supportsSource } from "./validate";
+import { editModeOf, type EditMode } from "./editCapability";
 import type { Pele } from "./editor/canvas";
+import { GALLERY2, GALLERY_CATS, resolveTemplateSource, type GalleryItem, type TemplateVariant } from "./gallery2";
 import { t } from "./i18n";
+import { mountSvg } from "./mountSvg";
+import { supportsSource } from "./validate";
 
 /** Unique id prefix per thumbnail: many SVGs on one page must not share gradient / marker ids. */
 let thumbSeq = 0;
@@ -28,9 +27,14 @@ export interface TemplatesModalLayout {
 	onResize?: (width: number, height: number) => void;
 }
 
+type CapabilityFilter = "all" | "visual" | "source";
+
 export class TemplatesModal extends Modal {
-	private cards: Array<{ item: GalleryItem; el: HTMLElement }> = [];
+	private cards: Array<{ item: GalleryItem; mode: EditMode; el: HTMLElement }> = [];
 	private sections: Array<{ cat: string; el: HTMLElement; grid: HTMLElement }> = [];
+	private activeSyntax: GalleryItem | null = null;
+	private searchQuery = "";
+	private filterMode: CapabilityFilter = "all";
 
 	constructor(
 		app: App,
@@ -46,68 +50,190 @@ export class TemplatesModal extends Modal {
 		decorateEditorSkin(this.modalEl);
 		this.applySize();
 		this.installResizer();
+		this.activeSyntax = null;
+		this.searchQuery = "";
+		this.filterMode = "all";
+		this.renderView();
+	}
+
+	private renderView(): void {
 		this.contentEl.empty();
 		this.cards = [];
 		this.sections = [];
+		if (this.activeSyntax) {
+			this.renderLevel2(this.activeSyntax);
+			return;
+		}
+		this.renderLevel1();
+	}
 
+	private renderLevel1(): void {
 		const head = this.contentEl.createDiv({ cls: "pg-tpl-head" });
 		head.createEl("h3", { text: t("插入模板") });
 		head.createEl("p", {
 			cls: "pg-tpl-sub",
-			text: t("按工作方式挑选；标记说明插入后点铅笔会进入哪种编辑：结构 / 表单 / 源码。"),
+			text: t("先选图表语法（带星标支持可视化编辑），再选具体通用模板。"),
 		});
 
-		const search = this.contentEl.createEl("input", {
+		const toolbar = this.contentEl.createDiv({ cls: "pg-tpl-toolbar" });
+		const search = toolbar.createEl("input", {
 			cls: "pg-tpl-search",
 			type: "search",
-			placeholder: t("搜索：模板名 / 类型 / 用途标签"),
+			placeholder: t("搜索：语法 / 模板名 / 用途标签"),
+			value: this.searchQuery,
 		});
-		search.addEventListener("input", () => this.filter(search.value));
-		search.focus();
+		search.addEventListener("input", () => {
+			this.searchQuery = search.value;
+			this.applyFilter();
+		});
+
+		const filters = toolbar.createDiv({ cls: "pg-tpl-filters", attr: { role: "group" } });
+		const filterOptions: Array<{ id: CapabilityFilter; label: string; star?: boolean }> = [
+			{ id: "all", label: t("全部") },
+			{ id: "visual", label: t("可视化编辑"), star: true },
+			{ id: "source", label: t("仅源码") },
+		];
+		for (const opt of filterOptions) {
+			const btn = filters.createEl("button", {
+				cls: `pg-tpl-filter${this.filterMode === opt.id ? " is-active" : ""}`,
+				attr: { type: "button", "aria-pressed": String(this.filterMode === opt.id) },
+			});
+			if (opt.star) {
+				const star = btn.createSpan({ cls: "pg-tpl-star" });
+				setIcon(star, "sparkles");
+			}
+			btn.createSpan({ text: opt.label });
+			btn.addEventListener("click", () => {
+				this.filterMode = opt.id;
+				for (const child of Array.from(filters.querySelectorAll("button"))) {
+					child.removeClass("is-active");
+					child.setAttribute("aria-pressed", "false");
+				}
+				btn.addClass("is-active");
+				btn.setAttribute("aria-pressed", "true");
+				this.applyFilter();
+			});
+		}
 
 		for (const cat of GALLERY_CATS) {
 			const heading = this.contentEl.createDiv({ cls: "pg-tpl-section-head" });
-			heading.createEl("span", { cls: "pg-tpl-section-title", text: cat.title });
-			heading.createEl("span", { cls: "pg-tpl-section-hint", text: cat.hint });
+			heading.createEl("span", { cls: "pg-tpl-section-title", text: t(cat.title) });
+			heading.createEl("span", { cls: "pg-tpl-section-hint", text: t(cat.hint) });
 			const grid = this.contentEl.createDiv({ cls: "pg-tpl-grid" });
 			this.sections.push({ cat: cat.id, el: heading, grid });
 			for (const item of GALLERY2.filter((g) => g.cat === cat.id)) {
-				this.cards.push({ item, el: this.card(grid, item) });
+				const source = resolveTemplateSource(item);
+				const mode = editModeOf(source);
+				this.cards.push({ item, mode, el: this.syntaxCard(grid, item, source, mode) });
 			}
+		}
+		this.applyFilter();
+		search.focus();
+	}
+
+	private renderLevel2(item: GalleryItem): void {
+		const source = resolveTemplateSource(item);
+		const mode = editModeOf(source);
+		const head = this.contentEl.createDiv({ cls: "pg-tpl-level2-head" });
+		const back = head.createEl("button", { cls: "pg-tpl-back", attr: { type: "button" } });
+		const backIcon = back.createSpan({ cls: "pg-tpl-back-icon" });
+		setIcon(backIcon, "arrow-left");
+		back.createSpan({ text: t("返回语法列表") });
+		back.addEventListener("click", () => {
+			this.activeSyntax = null;
+			this.renderView();
+		});
+
+		const titleRow = head.createDiv({ cls: "pg-tpl-level2-title" });
+		titleRow.createEl("h3", { text: `${t(item.name)} · ${item.type}` });
+		this.appendModeBadge(titleRow, mode);
+		head.createEl("p", {
+			cls: "pg-tpl-sub",
+			text: `${t(item.desc)} (${item.variants.length} ${t("个模板可用")})`,
+		});
+
+		const grid = this.contentEl.createDiv({ cls: "pg-tpl-grid pg-tpl-variants-grid" });
+		for (const variant of item.variants) {
+			this.variantCard(grid, item, variant);
 		}
 	}
 
-	private card(grid: HTMLElement, item: GalleryItem): HTMLElement {
+	private syntaxCard(grid: HTMLElement, item: GalleryItem, source: string, mode: EditMode): HTMLElement {
 		const card = grid.createDiv({ cls: "pg-tpl-card" });
 		card.dataset.cat = item.cat;
+		card.dataset.mode = mode;
 		const thumb = card.createDiv({ cls: "pg-tpl-thumb" });
 		const meta = card.createDiv({ cls: "pg-tpl-meta" });
-		meta.createEl("strong", { cls: "pg-tpl-name", text: item.name });
+		const titleRow = meta.createDiv({ cls: "pg-tpl-name-row" });
+		titleRow.createEl("strong", { cls: "pg-tpl-name", text: t(item.name) });
+		titleRow.createEl("span", { cls: "pg-tpl-count", text: `${item.variants.length} ${t("个模板")}` });
 		meta.createEl("span", { cls: "pg-tpl-type", text: item.type });
-		meta.createEl("p", { cls: "pg-tpl-desc", text: item.desc });
+		meta.createEl("p", { cls: "pg-tpl-desc", text: t(item.desc) });
 		const badges = meta.createDiv({ cls: "pg-tpl-badges" });
-		badges.createEl("span", { cls: "pg-tpl-tag", text: item.tag });
-		const mode = editModeOf(item.source);
-		card.dataset.mode = mode;
-		const modeText = mode === "structure" ? t("结构编辑") : mode === "form" ? t("表单编辑") : t("源码编辑");
-		badges.createEl("span", {
-			cls: `pg-tpl-mode is-${mode}`,
-			text: modeText,
-			attr: { title: mode === "structure" ? t("插入后点铅笔可进结构编辑器") : mode === "form" ? t("插入后点铅笔可进表单编辑器") : t("暂无专用编辑器，插入后直接改源码") },
-		});
-		// 能力矩阵由 Pele 自己回答：换一台 Obsidian 版本、少了某类图，这里会先知道
-		if (supportsSource(item.source) === false) {
+		this.appendModeBadge(badges, mode);
+		badges.createEl("span", { cls: "pg-tpl-tag", text: t(item.tag) });
+
+		if (supportsSource(source) === false) {
 			card.addClass("is-bad");
-			meta.createEl("span", { cls: "pg-tpl-cap", text: "当前 Pele 不支持" });
-			card.title = `当前 Obsidian 的 Pele 不支持 ${item.type}`;
+			meta.createEl("span", { cls: "pg-tpl-cap", text: t("当前 Pele 不支持") });
+			card.title = `${t("当前 Pele 不支持")} ${item.type}`;
 		}
-		void this.fill(thumb, card, item.source);
+		void this.fill(thumb, card, source);
 		card.addEventListener("click", () => {
 			if (card.hasClass("is-bad")) return;
-			this.onPick({ source: item.source, flowchart: item.type.startsWith("flowchart") });
+			this.activeSyntax = item;
+			this.renderView();
+		});
+		return card;
+	}
+
+	private variantCard(grid: HTMLElement, item: GalleryItem, variant: TemplateVariant): HTMLElement {
+		const source = resolveTemplateSource(variant);
+		const mode = editModeOf(source);
+		const card = grid.createDiv({ cls: "pg-tpl-card is-variant" });
+		card.dataset.mode = mode;
+		const thumb = card.createDiv({ cls: "pg-tpl-thumb" });
+		const meta = card.createDiv({ cls: "pg-tpl-meta" });
+		meta.createEl("strong", { cls: "pg-tpl-name", text: t(variant.name) });
+		meta.createEl("span", { cls: "pg-tpl-type", text: item.type });
+		meta.createEl("p", { cls: "pg-tpl-desc", text: t(variant.desc) });
+		const badges = meta.createDiv({ cls: "pg-tpl-badges" });
+		this.appendModeBadge(badges, mode);
+		badges.createEl("span", { cls: "pg-tpl-tag", text: t(variant.tag) });
+
+		if (supportsSource(source) === false) {
+			card.addClass("is-bad");
+			meta.createEl("span", { cls: "pg-tpl-cap", text: t("当前 Pele 不支持") });
+			card.title = `${t("当前 Pele 不支持")} ${item.type}`;
+		}
+		void this.fill(thumb, card, source);
+		card.addEventListener("click", () => {
+			if (card.hasClass("is-bad")) return;
+			this.onPick({ source, flowchart: item.type.startsWith("flowchart") });
 			this.close();
 		});
 		return card;
+	}
+
+	private appendModeBadge(parent: HTMLElement, mode: EditMode): void {
+		const isVisual = mode === "structure" || mode === "form";
+		const modeText = mode === "structure" ? t("可视化 · 结构") : mode === "form" ? t("可视化 · 表单") : t("仅源码");
+		const badge = parent.createEl("span", {
+			cls: `pg-tpl-mode is-${mode}${isVisual ? " is-visual" : ""}`,
+			attr: {
+				title:
+					mode === "structure"
+						? t("插入后点铅笔可进结构编辑器")
+						: mode === "form"
+							? t("插入后点铅笔可进表单编辑器")
+							: t("暂无专用编辑器，插入后直接改源码"),
+			},
+		});
+		if (isVisual) {
+			const star = badge.createSpan({ cls: "pg-tpl-star" });
+			setIcon(star, "sparkles");
+		}
+		badge.createSpan({ text: modeText });
 	}
 
 	/** 插入前的自检：渲染不了就标出来，并且不让点。 */
@@ -128,11 +254,19 @@ export class TemplatesModal extends Modal {
 		}
 	}
 
-	private filter(raw: string): void {
-		const q = raw.trim().toLowerCase();
-		for (const { item, el } of this.cards) {
-			const hay = `${item.name} ${item.type} ${item.desc} ${item.tag} ${item.cat}`.toLowerCase();
-			el.toggleClass("is-hidden", q.length > 0 && !hay.includes(q));
+	private applyFilter(): void {
+		const q = this.searchQuery.trim().toLowerCase();
+		for (const { item, mode, el } of this.cards) {
+			const modeMatch =
+				this.filterMode === "all" ||
+				(this.filterMode === "visual" && (mode === "structure" || mode === "form")) ||
+				(this.filterMode === "source" && mode === "source");
+			const variantText = item.variants
+				.map((v) => `${v.name} ${t(v.name)} ${v.desc} ${t(v.desc)} ${v.tag} ${t(v.tag)}`)
+				.join(" ");
+			const hay = `${item.name} ${t(item.name)} ${item.type} ${item.desc} ${t(item.desc)} ${item.tag} ${t(item.tag)} ${item.cat} ${variantText}`.toLowerCase();
+			const queryMatch = q.length === 0 || hay.includes(q);
+			el.toggleClass("is-hidden", !(modeMatch && queryMatch));
 		}
 		for (const section of this.sections) {
 			const any = this.cards.some(
