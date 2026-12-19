@@ -18,7 +18,8 @@
   - 发送到 Excalidraw（需 Excalidraw Extras 的 Mermaid 能力）以ex绘制样式插入。
   - svg 插入 Excalidraw 以看见的样式插入。
 - **支持情况**：10类（仍有不完善）flowchart、mindmap、gantt、kanban、timeline、pie、quadrantChart、journey、xychart、wadrley-beta。
-  - <img width="2719" height="1753" alt="PixPin_2026-12-19_22-52-16" src="https://github.com/user-attachments/assets/d39f66e7-ee58-45a0-81d7-6afdb542b7d9" />
+   <img width="2719" height="1753" alt="PixPin_2026-12-19_22-52-16" src="https://github.com/user-attachments/assets/d39f66e7-ee58-45a0-81d7-6afdb542b7d9" />
+
 ---
 
 ## 界面展示
