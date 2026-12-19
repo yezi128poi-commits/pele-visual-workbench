@@ -8,7 +8,7 @@ Pele 可视化工作台是 Obsidian 桌面插件。插件使用宿主 Pele 渲�
 - 源码在 `src/`，单测在 `tests/`，宿主用例在 `tests/fixtures/vault/`。基线标签是 `v0.33.0-baseline`。
 - `npm run build` 先执行 TypeScript 检查，再由 esbuild 校验 `package.json` 与 `manifest.json` 的版本、生成压缩后的 `main.js`。发布时同步两个清单和 lockfile。
 - `npm run build` 和 `npm run dev` 都按 `esbuild.config.mjs` 中的显式顺序逐字节合并 `src/styles/*.css`，生成根目录的 `styles.css`。样式改动在分段源文件中完成，提交时带上重新生成的产物。
-- 安装需要 `main.js`、`styles.css` 与 `manifest.json`。宿主验收目录为 `E:\test\.obsidian\plugins\pele-visual-workbench\`，工作库位于 `D:\NoteALL\笔记`。
+- 安装需要 `main.js`、`styles.css` 与 `manifest.json`。宿主验收目录为 `<test-vault>\.obsidian\plugins\pele-visual-workbench\`，工作库位于 `<work-vault>`。
 - 仅当旧 `pele-editor` 确认为本项目版本时才迁移设置并停用旧插件。身份判定在 `src/migration.ts`。
 
 ## 编辑入口与数据流

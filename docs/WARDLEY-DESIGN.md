@@ -32,13 +32,13 @@
 
 ### 2.1 识别与入口
 
-- 检测：`D:/AIH/OAI/_pele/src/detect.ts:72` 使用正则 `/^\s*wardley-beta/i`。
+- 检测：`<pele-upstream>/src/detect.ts:72` 使用正则 `/^\s*wardley-beta/i`。
 - 插件现有 `gallery2.ts:261-267` 的模板已经是合法的最小 `wardley-beta` 示例，坐标顺序为 `[visibility, evolution]`。
 - 插件当前没有 `wardley` 的 `DataKind`、`EditorKind`、`detectKind` 和入口分发；这是阶段四要补的接入点。
 
 ### 2.2 语法面
 
-`D:/AIH/OAI/_pele/src/diagrams/wardley/parser.ts:89-137` 的词法包含：
+`<pele-upstream>/src/diagrams/wardley/parser.ts:89-137` 的词法包含：
 
 - `size [w, h]`，整数。
 - `title`、`accTitle:`、`accDescr:`/块 `accDescr {}`。
@@ -56,7 +56,7 @@
 
 ### 2.3 坐标语义
 
-`D:/AIH/OAI/_pele/src/diagrams/wardley/model.ts:12-25`：
+`<pele-upstream>/src/diagrams/wardley/model.ts:12-25`：
 
 - 源码顺序是 `[visibility, evolution]`。
 - 内部 `x = evolution`、`y = visibility`。
@@ -361,9 +361,9 @@ interface WardleyStage { name: string; secondName?: string; boundary?: number; }
 - wardley 识别成功进 `wardley`。
 - pipeline/部分边界/重名/未知引用给带行号 reason 并回退 source。
 
-## 12. E:/test 宿主验收
+## 12. <test-vault> 宿主验收
 
-只在 `E:/test` 验收，不动 `D:/NoteALL/笔记`。
+只在 `<test-vault>` 验收，不动 `<work-vault>`。
 
 1. **官方 Tea Shop**：打开不变、拖动 Kettle、保存只改 Kettle 行、重开值持久、预览无报错。
 2. **阶段 + 策略 + 惯性 + 标签偏移 + 连线 + evolve + note**：改 title、拖节点、改 strategy/inertia、改 link 标签；保存后检查未改行逐字节一致。
@@ -383,7 +383,7 @@ interface WardleyStage { name: string; secondName?: string; boundary?: number; }
 4. `wardleyCanvas`：绘制、选择、拖动、键盘、取消。
 5. `WardleyModal`：画布 + 预览 + 抽屉 + 保存/关闭/导出。
 6. 画布/弹窗测试。
-7. 0.33.0 构建部署、E:/test 窄宽验收。
+7. 0.33.0 构建部署、<test-vault> 窄宽验收。
 8. README/HANDOFF/DESIGN/CAPABILITY 更新。
 
 ## 14. 风险与待确认
@@ -409,6 +409,6 @@ interface WardleyStage { name: string; secondName?: string; boundary?: number; }
 
 - `npx tsc --noEmit -skipLibCheck` 通过。
 - `npm test -- --reporter=dot` 全绿，新增模型/画布/弹窗/能力判定测试。
-- 0.33.0 三哈希与 E:/test 部署一致，宿主 `dev:errors` 干净。
+- 0.33.0 三哈希与 <test-vault> 部署一致，宿主 `dev:errors` 干净。
 - 官方 Tea Shop 和阶段/策略/连线/evolve/note 样例在宿主可编辑、可保存、可重开。
 - 所有未支持语法都回退源码并给行号，不出现“保存后源码变短/丢注释”。

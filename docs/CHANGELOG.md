@@ -7,7 +7,7 @@
 - 建立 `v0.33.0-baseline`，归档 21 个临时脚本。
 - 恢复 Flowchart Canvas 的严格类型检查，生产构建压缩并检查版本一致性，9 处运行时 SVG 挂载改走 XML 解析。
 - TypeScript 检查通过。Vitest 755 例、69 个文件通过。新增 2 例验证 SVG 命名空间和坏 XML。
-- Obsidian 1.15.1 在 `E:\test` 打开 Flowchart、Wardley、Pie 三类编辑器。Flowchart 有 2 个节点，Wardley 显示 Customer 标签，Pie 有 2 个扇区。三个 SVG 都有可见尺寸，预览未显示错误。
+- Obsidian 1.15.1 在 `<test-vault>` 打开 Flowchart、Wardley、Pie 三类编辑器。Flowchart 有 2 个节点，Wardley 显示 Customer 标签，Pie 有 2 个扇区。三个 SVG 都有可见尺寸，预览未显示错误。
 
 ## 4. 现状（历史快照，0.9–0.11）
 
@@ -54,7 +54,7 @@
 
 - `npx vitest run` → **275 条 / 16 个文件**（`blocks 9` / `dataEditors 11` / `editSession 7` / `contract 6` / `fixtures 24` / `formSpec 12` / `mindmap 22` / `mindmapAutoExpand 7` / `mindmapMoveRelative 5` / `editCapability 10` / `sourceSession 13` / `sourceAssist 17` / `model 18` / `links 4` / `roundtrip 58` / `syntaxMatrix 52`；`roundtrip.test.ts` 用 npm `pele@1.13.0` 做语义裁判，语料自动展开；`fixtures.test.ts` 守卫手动验收夹具；`contract.test.ts` 只验证 npm Pele 的 SVG 形状与选择器，不替代宿主验收）。
 - `npx tsc --noEmit -skipLibCheck` → 干净。
-- 真实 vault 内用 `obsidian "vault=test" eval code=...` 做 DOM 级断言（节点数、SVG 数、选区、写回后 md5、`editor.undo()` 后的 md5）；测试库为 `E:\test`，不要动 `D:\NoteALL\笔记`。
+- 真实 vault 内用 `obsidian "vault=test" eval code=...` 做 DOM 级断言（节点数、SVG 数、选区、写回后 md5、`editor.undo()` 后的 md5）；测试库为 `<test-vault>`，不要动 `<work-vault>`。
 - 已知环境限制：窗口最小化（`document.hidden === true`）时 Chromium 会节流，编辑器的自动落盘会延迟，测试要用「缓冲区内容」判断而不是立刻看磁盘。
 
 ### 4.3 0.11.1 / 0.11.2 修复记录（表单窗口、表单排版、双击行为）
@@ -67,7 +67,7 @@
   - 饼图/甘特窗补上 `min(720px,86vh)` 固定高度与右下角把手（`src/dataEditors.ts`），表格区 `flex:1 1 auto`、预览区最多 40%。
 - **0.11.2：取消“双击空白处新建节点”**（`src/editor/modal.ts:72-77`）。0.11.0 的 `onDoubleClick` 在空白处调用 `addNodeAndEdit()`，每双击一次就追加一个「新节点」并在节点位置弹出改名框，Pele 重排后框会跳位，连点两次会叠出多个框，体感像“弹窗乱飞”。现在双击只对节点/连线/子图改名；新建节点走工具栏 `+`、Tab（子节点）、Enter（并列节点）。
 - 未改变的部分：代码抽屉里“选中节点 → 源码选区”的高亮仍是 textarea 选区，**没有重新引入 `focus()`**（见 7. 已知坑：抢焦点会让 Delete/Tab 落进文本框）。若需要可见高亮，建议加行背景层而不是聚焦。
-- 0.10.0 存档（用于回滚对比）：`D:\AIH\OAI\_pe_backup\` 下有 `src-0.10.0\`（完整源码）、`plugin-0.10.0\{main.js,manifest.json,styles.css,data.json}`（可直接回装的构建产物）、`styles.0.10.0.css` 以及关键组件 `modal.ts` / `view.ts` / `model.old.ts`。
+- 0.10.0 存档（用于回滚对比）：`<backup-dir>\` 下有 `src-0.10.0\`（完整源码）、`plugin-0.10.0\{main.js,manifest.json,styles.css,data.json}`（可直接回装的构建产物）、`styles.0.10.0.css` 以及关键组件 `modal.ts` / `view.ts` / `model.old.ts`。
 
 ### 4.4 0.11.4 修复记录（属性面板、新建节点、浮层漂移）
 
@@ -93,7 +93,7 @@
 
 **验证与产物**
 - `tsc` 干净；`vitest` **107/107**；`main.js` 208.8 KB。
-- 已部署到 `D:\NoteALL\笔记\.obsidian\plugins\pele-editor\`（manifest 0.11.4），`obsidian "vault=笔记" reload` 后版本确认 0.11.4。
+- 已部署到 `<work-vault>\.obsidian\plugins\pele-editor\`（manifest 0.11.4），`obsidian "vault=笔记" reload` 后版本确认 0.11.4。
 - 用户笔记 md5 `b4b2c114…` 前后一致：测试只开弹窗、未保存，没有任何写回。（**该哈希属于后来发现的已损坏版本，见 §4.9 基线表，不能再用作判据**）
 
 **关于“代码高亮强调色”**
@@ -222,7 +222,7 @@
 | `A e1@--> B` | 整行 unknown（改别处不丢，但不可编辑） | 解析成边并保留 `e1@` |
 | `accDescr {\n…\n}` | 块内文本被当节点，编辑会造出假节点 | 整块原样保留，不再进入模型 |
 
-**验证**：`npx tsc` 干净；`vitest` **156/156**（0.11.24 当时口径：原 107 + 矩阵 49；0.11.25 后矩阵 52、总计 159）；`main.js` 223,830 B；0.11.24 部署到 `D:\NoteALL\笔记\.obsidian\plugins\pele-editor\`。Obsidian 实测（临时笔记）：`flowchart-elk` + markdown 标签 + `e1@` 三节点图打开、改名保存后头/反引号/边 id 全部保真；`accDescr {}` 块与 `` `code` `` 标签原样写回。
+**验证**：`npx tsc` 干净；`vitest` **156/156**（0.11.24 当时口径：原 107 + 矩阵 49；0.11.25 后矩阵 52、总计 159）；`main.js` 223,830 B；0.11.24 部署到 `<work-vault>\.obsidian\plugins\pele-editor\`。Obsidian 实测（临时笔记）：`flowchart-elk` + markdown 标签 + `e1@` 三节点图打开、改名保存后头/反引号/边 id 全部保真；`accDescr {}` 块与 `` `code` `` 标签原样写回。
 
 **已知未覆盖（写进矩阵 §5 的 P1/P2）**：`A@{ shape: rect, label: … }`（Pele 新语法，原样保留）、多行引号标签（Pele 接受但当前按行切分，原样保留）、内联定义节点首次改名会补一行显式定义（语义等价）、子图内建边会移到子图外（语义等价）。是否实现按真实使用频率决定，见 `docs/SYNTAX-MATRIX.md` §5.0。
 
@@ -308,8 +308,8 @@
 **同步与清理**
 
 ```bash
-node scripts/vault-fixtures.mjs --vault "D:\NoteALL\笔记"          # 复制到 <vault>/_pele-editor-test/
-node scripts/vault-fixtures.mjs --vault "D:\NoteALL\笔记" --clean   # 验收完删掉整个目录
+node scripts/vault-fixtures.mjs --vault "<work-vault>"          # 复制到 <vault>/_pele-editor-test/
+node scripts/vault-fixtures.mjs --vault "<work-vault>" --clean   # 验收完删掉整个目录
 node scripts/gen-perf-fixture.mjs                                  # 重新生成 04（120 节点）
 ```
 
@@ -351,7 +351,7 @@ gantt 把真正的头当成尾随行，序列化后 Pele 报语法错误；同�
 `tests/dataEditors.test.ts` 增 4 条前导注释用例。
 
 **验证**：`tsc` 干净；**183/183**；`main.js` 226 900 B；manifest **0.11.27**，部署到
-`D:\NoteALL\笔记\.obsidian\plugins\pele-editor`（md5 `4442F647E23447779C7EA030E785ECCA` 两端一致）。
+`<work-vault>\.obsidian\plugins\pele-editor`（md5 `4442F647E23447779C7EA030E785ECCA` 两端一致）。
 真实 Obsidian：pie 打开标题/开关/4 行/预览正确；改标题等 1.4 s 磁盘不变（草稿）；「放弃」不写且关窗；
 「保存」后缓冲区与磁盘都保留前导注释、`pie showData` 与新标题，后续 gantt 块未受影响；
 kanban 夹具带 `%% fixture: kanban` 时标题为空、正文无该标记，保存后标记只出现一次。
@@ -393,7 +393,7 @@ kanban 夹具带 `%% fixture: kanban` 时标题为空、正文无该标记，保
 | 712×866 窄窗 | 状态条 588×25、画布 620×542、底栏 620×49，无横向溢出 |
 
 **约定**：新增编辑器只接 `shell.ts` 的四个函数，不要自己写标题/状态/预览/底栏；类型差异放在内容区。
-`tsc` 干净；**183/183**；`main.js` 223.5 KB；manifest **0.11.31**，部署到 `D:\NoteALL\笔记\.obsidian\plugins\pele-editor`。
+`tsc` 干净；**183/183**；`main.js` 223.5 KB；manifest **0.11.31**，部署到 `<work-vault>\.obsidian\plugins\pele-editor`。
 
 ---
 
@@ -421,7 +421,7 @@ kanban 夹具带 `%% fixture: kanban` 时标题为空、正文无该标记，保
 
 **踩坑**：`private doc` 与 Obsidian `Modal.doc` getter 冲突（`TypeError: Cannot set property doc of #<Jt> which has only a getter`），字段改名 `tree`。
 
-`tsc` 干净；**197/197**；`main.js` 240.9 KB；manifest **0.11.35**，部署到 `D:\NoteALL\笔记\.obsidian\plugins\pele-editor`（md5 `CD36BC9F1EA10541D758BDE3806B42A1`）。
+`tsc` 干净；**197/197**；`main.js` 240.9 KB；manifest **0.11.35**，部署到 `<work-vault>\.obsidian\plugins\pele-editor`（md5 `CD36BC9F1EA10541D758BDE3806B42A1`）。
 
 ---
 
@@ -754,11 +754,11 @@ decideSave(check, renderable, payload)
 | --- | --- |
 | `npx tsc --noEmit -skipLibCheck` | 干净 |
 | `npx vitest run` | **275 例 / 16 文件** 全部通过（新增 editSession 7、contract 6；editCapability 6→10） |
-| `npm run build` | 见 §9；构建产物部署到 `E:\test` 后做宿主验收 |
+| `npm run build` | 见 §9；构建产物部署到 `<test-vault>` 后做宿主验收 |
 
 `tests/contract.test.ts` 用 npm `pele@1.13.0` + jsdom 验证 `svg.pele`、`g.pele-node[data-id]`、`g.pele-edge[data-id]`、`text.pele-label`、`.internal-link` 与 xychart root class；它**不**证明宿主内 Pele 的运行时版本、真实命中、内链跳转或导出。
 
-### 12.3 宿主验收（E:\test）
+### 12.3 宿主验收（<test-vault>）
 
 | 场景 | 结果 |
 | --- | --- |
@@ -774,7 +774,7 @@ decideSave(check, renderable, payload)
 
 - `src/editCapability.ts`：flowchart 判 `partial` 时 `reason` 置空，避免与 `unknown` 拼出的“N 行/N 处 + 样例”重复；`tests/editCapability.test.ts` 增一条断言。
 - `scripts/obsidian-pele-probe.js`：新增 `electronAppVersion`（`window.electron.remote.app.getVersion()`），并注明它是 Electron 安装版本，不是 Obsidian 或 Pele 的运行时版本。
-- `package.json` / `manifest.json`：0.12.0 → 0.12.1；重新构建并部署到 `E:\test` 后复测。
+- `package.json` / `manifest.json`：0.12.0 → 0.12.1；重新构建并部署到 `<test-vault>` 后复测。
 
 ---
 
@@ -802,9 +802,9 @@ decideSave(check, renderable, payload)
 | `npx tsc --noEmit -skipLibCheck` | 干净 |
 | `npx vitest run` | **288 例 / 18 文件** 全部通过 |
 | `npm run build` | `main.js` **297,020 B**，SHA256 `8B4B47696A8EDEF06C5087E82E9BA77F5CD86044417B787286B233CD99CC42DE` |
-| 部署 | 三个文件复制到 `E:\test\.obsidian\plugins\pele-editor\`，`plugin:reload` 后 manifest 为 **0.12.2** |
+| 部署 | 三个文件复制到 `<test-vault>\.obsidian\plugins\pele-editor\`，`plugin:reload` 后 manifest 为 **0.12.2** |
 
-### 13.3 宿主验收（E:\test）
+### 13.3 宿主验收（<test-vault>）
 
 | 场景 | 结果 |
 | --- | --- |
@@ -856,9 +856,9 @@ decideSave(check, renderable, payload)
 | `npx tsc --noEmit -skipLibCheck` | 干净 |
 | `npx vitest run` | **295 例 / 19 文件** 全部通过 |
 | `npm run build` | `main.js` **305,928 B**，SHA256 `2D3429B48FCD0300BAC3421EE007FC3F4EE5BE28A20B417A63EE82E9095157EE` |
-| 部署 | 三个文件复制到 `E:\test\.obsidian\plugins\pele-editor\`，`plugin:reload` 后 manifest 为 **0.12.3**，宿主文件哈希与构建一致 |
+| 部署 | 三个文件复制到 `<test-vault>\.obsidian\plugins\pele-editor\`，`plugin:reload` 后 manifest 为 **0.12.3**，宿主文件哈希与构建一致 |
 
-### 14.3 宿主验收（E:\test）
+### 14.3 宿主验收（<test-vault>）
 
 | 场景 | 结果 |
 | --- | --- |
@@ -919,11 +919,11 @@ decideSave(check, renderable, payload)
 | `npx tsc --noEmit -skipLibCheck` | 干净 |
 | `npx vitest run` | **300 例 / 20 文件** 全部通过 |
 | `npm run build` | `main.js` **306,623 B**，SHA256 `216F298990B95ED1CBBB5C898C96B57869B80A76CB497DC024788E31C761258C` |
-| 部署 | 三个文件复制到 `E:\test\.obsidian\plugins\pele-editor\`，`plugin:reload` 后 manifest 为 **0.12.4**，宿主文件哈希与构建一致 |
+| 部署 | 三个文件复制到 `<test-vault>\.obsidian\plugins\pele-editor\`，`plugin:reload` 后 manifest 为 **0.12.4**，宿主文件哈希与构建一致 |
 
 改动前 `main.js` 仍是 0.12.3 的 305,928 B / `2D3429B4…5157EE`，与 0.12.3 交付记录一致，说明外部复核那次 `npm run build` 生成的内容与运行前逐字节相同，没有污染产物。
 
-### 15.4 宿主验收（E:\test）
+### 15.4 宿主验收（<test-vault>）
 
 测试笔记：`_pele_test/0.12.3-source-style.md`；`openBlock(file, 0)` 打开 3 节点 / 2 连线流程图。
 
@@ -994,11 +994,11 @@ decideSave(check, renderable, payload)
 | `npx vitest run` | **304 例 / 20 文件** 全部通过；`dataEditors` 从 11 增至 15 |
 | `npm run build` | `main.js` **319,255 B**，SHA256 `E65F411C14419618CC4A10D977609D9709F7B398E7B5D225AFC2D7A78A021B80` |
 | `styles.css` | **37,086 B**，SHA256 `1B81B90A4C8D60AD99F1AA5FC986E23DC450D089B57349B3F5817FD7774EAD12` |
-| 部署 | 三个文件复制到 `E:\test\.obsidian\plugins\pele-editor\`，源与目标逐字节一致；未改 `data.json`；旧插件备份在 `_backup/test-vault-0.12.4` |
+| 部署 | 三个文件复制到 `<test-vault>\.obsidian\plugins\pele-editor\`，源与目标逐字节一致；未改 `data.json`；旧插件备份在 `_backup/test-vault-0.12.4` |
 
 新增/修改的甘特单测覆盖：milestone 标签 + id 三段、无 id 的 `HH:mm` 两段、单段时长、`axisFormat`/`excludes`/`todayMarker` 保留；原有解析、往返和自动编号用例仍通过。另外用 jsdom + npm Pele 复跑了「一天用药与冰敷」8 行（4 次滴药 + 4 次冰敷、`dateFormat HH:mm` + `axisFormat %H:%M`），解析→序列化后 `render` 成功（SVG 4281 B）；这只证明语法与渲染路径，不替代宿主 UI。
 
-### 16.5 宿主验收（`E:\test`）— 待跑
+### 16.5 宿主验收（`<test-vault>`）— 待跑
 
 本次会话的 Obsidian CLI 被 Windows 沙箱挡住本地 socket（Obsidian 已在运行，但 CLI 始终返回 unable to find Obsidian；直接 spawn 也 EACCES），因此没有在宿主内点 UI。产物已部署，需要人工 reload 后复验：
 
@@ -1055,13 +1055,13 @@ obsidian vault=test plugin:reload id=pele-editor
 | `npx vitest run` | **308 例 / 21 文件** 全部通过；新增 `tests/ganttFormats.test.ts` 4 例 |
 | `npm run build` | `main.js` **323,842 B**，SHA256 `6ECFBE35E3828093D1552B5354E6B722BA41E2970DAD96FA591B967718466E58` |
 | `styles.css` | **38,559 B**，SHA256 `7542E462868BD0CC5C934082F84AAF047E3DF2C358C1AA5952C12BE0F28F6D44` |
-| 部署 | `main.js` / `manifest.json` / `styles.css` 复制到 `E:\test\.obsidian\plugins\pele-editor\`，源与目标逐字节一致；旧 0.12.5 备份在 `_backup/test-vault-0.12.5` |
+| 部署 | `main.js` / `manifest.json` / `styles.css` 复制到 `<test-vault>\.obsidian\plugins\pele-editor\`，源与目标逐字节一致；旧 0.12.5 备份在 `_backup/test-vault-0.12.5` |
 
 `tests/ganttFormats.test.ts` 覆盖：`HH:mm` + 空 axis 得 `%H:%M`；`HH:mm` + 已有 `%H:%M` / `%H时` 不覆盖；日期制 `YYYY-MM-DD` / `YYYY-MM-DD HH:mm` 不补；`YYYY` + `%Y` 原样；五个选项的值非空、说明非空、值不重复且含 `HH:mm`。
 
-### 17.4 宿主验收（`E:\test`）— 已跑（2026-11-21）
+### 17.4 宿主验收（`<test-vault>`）— 已跑（2026-11-21）
 
-之前 CLI 连不上管理员权限运行的 Obsidian；本轮用提升权限的持久 watcher（`Start-Process powershell -Verb RunAs` → `_probe/watch.ps1` → `_probe/run.ps1`）打通 `Obsidian.com vault=test`，插件 reload 与 DOM 点击均可用。截图在 `D:/AIH/OAI/_probe/`。
+之前 CLI 连不上管理员权限运行的 Obsidian；本轮用提升权限的持久 watcher（`Start-Process powershell -Verb RunAs` → `_probe/watch.ps1` → `_probe/run.ps1`）打通 `Obsidian.com vault=test`，插件 reload 与 DOM 点击均可用。截图在 `<probe-dir>/`。
 
 | 场景 | 预期 | 结果 |
 | --- | --- | --- |
@@ -1119,16 +1119,16 @@ gantt
 | `npx vitest run` | **310 例 / 21 文件** 全部通过；`dataEditors` 15 → 17 |
 | `npm run build` | `main.js` **324,307 B**，SHA256 `0A0D42B5FE96DDBCCEF9A8F6D6ED5B25EBC1CA38B83198E5724F70C542F84ACF` |
 | `styles.css` | **38,559 B**，SHA256 `7542E462868BD0CC5C934082F84AAF047E3DF2C358C1AA5952C12BE0F28F6D44`（本轮未改） |
-| 部署 | 三个文件复制到 `E:\test\.obsidian\plugins\pele-editor\`，源与目标哈希一致；`plugin:reload id=pele-editor` 成功，manifest 0.12.7 |
+| 部署 | 三个文件复制到 `<test-vault>\.obsidian\plugins\pele-editor\`，源与目标哈希一致；`plugin:reload id=pele-editor` 成功，manifest 0.12.7 |
 
 新增 `dataEditors` 两例：
 
 1. 8 行 frontmatter 的 Gantt Sampler：`hasFrontmatter` 为 true、`detectKind` 为 `gantt`、`leading` 等于 frontmatter 原文、任务 id 依次为 `item71`、`item36`、`item0`、空（第四条没有 id）、milestone 行的标签/开始/时长正确、序列化以 frontmatter + `gantt` 开头、`themeCSS` 与 `numberSectionStyles` 保留、4 行往返一致。
 2. frontmatter + pie：`detectKind` 为 `pie`、行值正确、序列化 frontmatter 原样。
 
-### 18.4 宿主验收（`E:\test`）
+### 18.4 宿主验收（`<test-vault>`）
 
-测试笔记 `E:\test\_probe-gantt.md` 第二块（1-based 行 24–50）就是带 frontmatter 的 Gantt Sampler。
+测试笔记 `<test-vault>\_probe-gantt.md` 第二块（1-based 行 24–50）就是带 frontmatter 的 Gantt Sampler。
 
 | 场景 | 预期 | 结果 |
 | --- | --- | --- |
@@ -1181,7 +1181,7 @@ gantt
 
 `obsidian` 皮肤不挂类、不写变量，所以默认完全跟随宿主。皮肤只覆盖颜色、边框、圆角和 `--pele-series-1..8`；**不覆盖 `--pele-font`**，因为 Pele 先测量文字再排版，运行后换字体会裁字。
 
-### 19.3 宿主前置验收（Obsidian 1.15.1，E:\test）
+### 19.3 宿主前置验收（Obsidian 1.15.1，<test-vault>）
 
 在实施皮肤前先验证变量穿透与级联，结论如下：
 
@@ -1200,7 +1200,7 @@ gantt
 | `npx vitest run` | **314 例 / 22 文件** 全部通过（0.12.8 当时口径；0.12.9 已增至 316/23）；新增 `tests/appearance.test.ts` 4 例 |
 | `npm run build` | `main.js` **338,866 B**，SHA256 `99FA605339C341B8CE3658D42F6A67F18073C13C515369820F524DD264C10E5F` |
 | `styles.css` | **38,559 B**，SHA256 `7542E462868BD0CC5C934082F84AAF047E3DF2C358C1AA5952C12BE0F28F6D44`（本轮未改） |
-| 部署 | 三个文件复制到 `E:\test\.obsidian\plugins\pele-editor\`，源与目标哈希一致；`plugin:reload id=pele-editor` 成功，manifest 0.12.8 |
+| 部署 | 三个文件复制到 `<test-vault>\.obsidian\plugins\pele-editor\`，源与目标哈希一致；`plugin:reload id=pele-editor` 成功，manifest 0.12.8 |
 
 `appearance.test.ts` 覆盖：零特异性规则、只含已验证 token（不含 `--pele-font`）、app/editor 范围与清理、未知 id/scope 规范化、透明背景只删标记 rect、白底重加 rect、两者都保留 XML 声明。
 
@@ -1222,7 +1222,7 @@ gantt
 | 复制 PNG | 剪贴板图片 `400×1024`（与当前 4× 白底一致） |
 | PDF 2× | `%PDF-1.4`，MediaBox `[0 0 150 384]`，透明按白底处理 |
 
-导出产物在 `E:\test\可视化\` 下，命名按 `_probe-appearance[-n].{png,svg,pdf}` 递增；这些是验收临时文件，不是插件数据。
+导出产物在 `<test-vault>\可视化\` 下，命名按 `_probe-appearance[-n].{png,svg,pdf}` 递增；这些是验收临时文件，不是插件数据。
 
 ### 19.6 边界与下一步
 
@@ -1290,7 +1290,7 @@ function clearAppearanceArtifacts(doc: Document): void { /* body 类 + 弹窗类
 
 ### 20.5 部署与宿主清理验收
 
-- 旧插件先备份到 `D:\AIH\OAI\pele-editor\_backup\test-vault-0.12.8`；`main.js` / `manifest.json` / `styles.css` 复制到 `E:\test\.obsidian\plugins\pele-editor\`，源与目标哈希一致。
+- 旧插件先备份到 `<repo>\_backup\test-vault-0.12.8`；`main.js` / `manifest.json` / `styles.css` 复制到 `<test-vault>\.obsidian\plugins\pele-editor\`，源与目标哈希一致。
 - `plugin:reload id=pele-editor` 后 `plugin id=pele-editor` 返回 version **0.12.9**、enabled true。
 - 在宿主 eval 注入 `div.pg-modal.pele-skin-paper#probe-modal`、`body.pele-skin-paper`、`style#pele-editor-skin-styles`，当时返回 `{modal:true,style:true,body:true}`；再次 `plugin:reload` 后返回 `{modal:false,style:false,body:false}`，确认 unload 清理生效。
 - **未点验**：设置页切皮肤时的即时清理（由 appearance 单测覆盖）；宿主内重新导出 PDF（由 exportPdf 单测覆盖固定 2×）。
@@ -1362,9 +1362,9 @@ style A fill:#e7f5ff
 | `styles.css` | **40,875 B**，SHA256 `C3CEA5ADE3C1E0739DC8A8D6742A50CFC183E729AFB2ACCB036BC52C39A9B64F` |
 | `manifest.json` | 393 B，SHA256 `A55C4FDB75BA1B5E5FB0AABD11F1A977864BEF027C80EB1C928B479D2A0E7B71`；manifest/package 均为 0.13.0 |
 
-### 21.5 宿主验收（Obsidian 1.15.1，E:\test）
+### 21.5 宿主验收（Obsidian 1.15.1，<test-vault>）
 
-测试笔记：`E:\test\_probe-appearance.md`；截图在 `D:\AIH\OAI\_probe\appearance-*.png`。
+测试笔记：`<test-vault>\_probe-appearance.md`；截图在 `<probe-dir>\appearance-*.png`。
 
 | 场景 | 结果 |
 | --- | --- |
@@ -1406,12 +1406,12 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - **代码**：`src/editor/inspector.ts` 的 `Inspector.render()`。节点分支先 `renderNode()` / `renderMany()`，再 `appearanceSection()`；未选中分支仍先 `appearanceSection()` 再 `renderEmpty()`；连线、子图分支未改。
 - **验证**：`npx tsc --noEmit -skipLibCheck` 干净；`npx vitest run` **331 例 / 25 文件**通过。没有为该 DOM 顺序新增自动化测试，宿主点验是当前唯一证据。
 - **构建**：`main.js` **371,767 B**，SHA256 `63767DCE7F18C99D623FD9AA0E5609F5216E80ED5D4E8FF9A6E2DFF4BD43940E`；`styles.css` **40,875 B**，SHA256 `C3CEA5ADE3C1E0739DC8A8D6742A50CFC183E729AFB2ACCB036BC52C39A9B64F`；`manifest.json` 393 B / `01F38BCA3A9A77A3176F4EF58E4C84AEBB37919573ED792737A48E9D69BEE426`。
-- **部署**：复制到 `E:\test\.obsidian\plugins\pele-editor`，源/目标哈希一致；`plugin:reload id=pele-editor` 后 `plugin id=pele-editor` 返回 0.13.1、enabled true。旧部署备份在 `_backup/test-vault-0.13.0`。
+- **部署**：复制到 `<test-vault>\.obsidian\plugins\pele-editor`，源/目标哈希一致；`plugin:reload id=pele-editor` 后 `plugin id=pele-editor` 返回 0.13.1、enabled true。旧部署备份在 `_backup/test-vault-0.13.0`。
 - **宿主 UI 点验**（Obsidian 1.15.1，重新打开 `_probe-appearance.md` 第一块）：
   - 未选节点：属性栏标题顺序为 `图表外观` → `属性`，符合“未选中时外观在前”。
   - 单选 A：标题顺序为 `节点` → `图表外观`，节点文字、笔记链接、形状、配色、线宽均在首屏。
   - Shift 多选 A+B：标题顺序为 `已选中 2 个节点` → `图表外观`，形状/配色/打包/删除在首屏。
-  - 截图：`D:/AIH/OAI/_probe/panel-single.png`、`D:/AIH/OAI/_probe/panel-multi.png`。
+  - 截图：`<probe-dir>/panel-single.png`、`<probe-dir>/panel-multi.png`。
 - **未覆盖**：连线/子图分支在 0.13.1 仍把图表外观放在前面；该问题已由 0.13.2 处理（见 §22）。面板顺序的 DOM 自动化回归未做；移动端/触控仍不承诺。
 ---
 
@@ -1436,15 +1436,15 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - 0.13.2 时 `tests/flowAppearance.test.ts` 新增 4 例：同时报告显式 fill 与已定义 classDef；按当前范围过滤；stroke-only 的源码 style 不算 fill 覆盖；只有 classDef、没有 fill 时报告 classDef 但不伪造颜色。0.13.3 把 classDef 用例修正为“只设 stroke 或 fill-opacity 的 classDef 不报告”，新增“含 fill 的 classDef 只报来源、不猜色”与逗号分隔名称拆分两例；`flowAppearance` 最终 16 例。0.13.4 再把中间分号拼接的 classDef 排除，新增 2 例，`flowAppearance` 最终 18 例（见 §24）。
 - `npx tsc --noEmit -skipLibCheck` 干净；`npx vitest run` **335 例 / 25 文件**全部通过（`flowAppearance` 从 10 例增至 14 例）。
 - `npm run build`：`main.js` **374,197 B**，SHA256 `517AF4DF323AFA65CAF58D8CCA574509A3D1696866BBDCCEA69999B1FA0FAB50`；`styles.css` **42,676 B**，SHA256 `170271EF38CDC5AA1068AA484CF17451F946C71E2622D480AB1BAEBB9B0C633A`；`manifest.json` 393 B / `8FD68FF6CF0D772CBE7B85A670CB2056359600A7EDFA8E2B58214FA0AE38AB51`。
-- 部署到 `E:\test\.obsidian\plugins\pele-editor`，源/目标哈希一致；`plugin:reload id=pele-editor` 后插件版本 0.13.2、enabled true。旧部署备份在 `_backup/test-vault-0.13.1`。
+- 部署到 `<test-vault>\.obsidian\plugins\pele-editor`，源/目标哈希一致；`plugin:reload id=pele-editor` 后插件版本 0.13.2、enabled true。旧部署备份在 `_backup/test-vault-0.13.1`。
 
 ### 22.4 宿主验收（Obsidian 1.15.1）
 
-- `E:/test/_probe-overrides.md`：`flowchart TB`，A 有 `style A fill:#ff0000`，B/C 赋给 `classDef hot`。
+- `<test-vault>/_probe-overrides.md`：`flowchart TB`，A 有 `style A fill:#ff0000`，B/C 赋给 `classDef hot`。
   - 单选 A：面板标题为 `节点` → `图表外观`；“源码覆盖”默认折叠，标题含“1 个节点 / 甲 / 源码样式优先”，展开后行内容为 `甲 A style fill: #ff0000`。
   - 范围切“全部节点”：折叠标题为“源码覆盖 3 个节点 甲、乙、丙”；展开后 A 为 `style / fill: #ff0000`，B/C 为 `classDef hot / 存在源码覆盖（无法确定最终颜色）`。
-  - 截图：`D:/AIH/OAI/_probe/overrides-details.png`。
-- `E:/test/_probe-group.md`：连线选中时属性栏只有 `连线` 标题，没有“图表外观”，也没有源码覆盖区；子图标签选中时只有 `子图` 标题，内容为标题/2 个成员/选中成员/取消子图。
+  - 截图：`<probe-dir>/overrides-details.png`。
+- `<test-vault>/_probe-group.md`：连线选中时属性栏只有 `连线` 标题，没有“图表外观”，也没有源码覆盖区；子图标签选中时只有 `子图` 标题，内容为标题/2 个成员/选中成员/取消子图。
 
 ### 22.5 边界
 
@@ -1481,13 +1481,13 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 
 - `manifest.json` / `package.json` 均为 **0.13.3**。
 - `npm run build`：`main.js` **374,372 B**，SHA256 `96C524AC9F656B8F5628C835867DC5C0E59335EEF7DF61E7766B65C5546A0367`；`styles.css` **42,676 B**，SHA256 `170271EF38CDC5AA1068AA484CF17451F946C71E2622D480AB1BAEBB9B0C633A`；`manifest.json` 393 B / `ABE356187964B6AB6B8552F518CD1DCFDD93311281FDEA5D27E0952457D41440`。
-- 旧部署备份在 `D:/AIH/OAI/pele-editor/_backup/test-vault-0.13.2`，新产物复制到 `E:/test/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload id=pele-editor` 后宿主版本 0.13.3、enabled true。
+- 旧部署备份在 `<repo>/_backup/test-vault-0.13.2`，新产物复制到 `<test-vault>/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload id=pele-editor` 后宿主版本 0.13.3、enabled true。
 
 ### 23.5 宿主验收（Obsidian 1.15.1）
 
-- `E:/test/_probe-overrides2.md`：5 个节点 A–E；`classDef foo,bar fill:#ff0000`；`classDef plain stroke:#333333`；`classDef soft fill-opacity:0.5`；A→foo、B→bar、D→plain、E→soft；C 使用 `style fill:#00ff00`。
+- `<test-vault>/_probe-overrides2.md`：5 个节点 A–E；`classDef foo,bar fill:#ff0000`；`classDef plain stroke:#333333`；`classDef soft fill-opacity:0.5`；A→foo、B→bar、D→plain、E→soft；C 使用 `style fill:#00ff00`。
 - 打开结构编辑器，清掉 reload 残留的旧 `.pg-modal`，等 900 ms 后点“全部节点”，等 400 ms，展开“源码覆盖”。DOM 查询返回：标题“源码覆盖 3 个节点 甲、乙、丙”；行 `甲 A classDef foo`、`乙 B classDef bar`、`丙 C style fill: #00ff00`。D/E 均未出现，A/B 都出现，分别证明 P2 与 P3 已修。
-- 截图：`D:/AIH/OAI/_probe/overrides-classdef-133.png`（2834×1478）与 `overrides-classdef-133-details.png`；展开后 inspector `scrollTop=633.5`、`scrollHeight=1194`、`clientHeight=560`。
+- 截图：`<probe-dir>/overrides-classdef-133.png`（2834×1478）与 `overrides-classdef-133-details.png`；展开后 inspector `scrollTop=633.5`、`scrollHeight=1194`、`clientHeight=560`。
 
 ### 23.6 边界
 
@@ -1527,11 +1527,11 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 
 - `manifest.json` / `package.json` 均为 **0.13.4**。
 - `npm run build`：`main.js` **374,910 B**，SHA256 `E817472637FC82CED2934C2802704BB7A59C73EE234F0423D26C641A8D3677A4`；`styles.css` **42,676 B**，SHA256 `170271EF38CDC5AA1068AA484CF17451F946C71E2622D480AB1BAEBB9B0C633A`；`manifest.json` 393 B / `4AF449BB0F937BB2D4B3CD44FB5C2E432029D81C8299B5EE734148651ADE5814`。
-- 旧部署备份在 `D:/AIH/OAI/pele-editor/_backup/test-vault-0.13.3`，新产物复制到 `E:/test/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload id=pele-editor` 后宿主版本 0.13.4、enabled true。
+- 旧部署备份在 `<repo>/_backup/test-vault-0.13.3`，新产物复制到 `<test-vault>/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload id=pele-editor` 后宿主版本 0.13.4、enabled true。
 
 ### 24.5 宿主验收（Obsidian 1.15.1）
 
-- `E:/test/_probe-overrides4.md`：A 使用 `classDef broken fill:#f00;stroke:#333`，B/C 使用 `classDef ok fill:#00ff00;`；A→broken，B/C→ok。
+- `<test-vault>/_probe-overrides4.md`：A 使用 `classDef broken fill:#f00;stroke:#333`，B/C 使用 `classDef ok fill:#00ff00;`；A→broken，B/C→ok。
 - 清掉 reload 残留的 `.pg-modal`，把光标放到 flowchart 行并执行 `pele-editor:edit-mermaid-structure`；等 1200 ms，点“全部节点”，展开“源码覆盖”。
 - 结果：标题“源码覆盖 2 个节点 正常、尾随分号 源码样式优先”；行只有 `正常 B classDef ok` 与 `尾随分号 C classDef ok`，A 不出现。证明中间分号拼接的无效 fill 已被排除，尾随分号仍被识别。
 - 宿主实际渲染核对：A 的 rect inline fill 为空、computed fill 为 `rgb(246, 246, 246)`（默认表面色）；B/C 的 inline 与 computed fill 都是 `rgb(0, 255, 0)`。宿主 Pele 同样没有让中间分号的声明生效，与 npm pele 1.13.0 探针一致。
@@ -1550,7 +1550,7 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 ### 25.1 范围与结论
 
 - 0.13.4 复核确认两处 classDef 修复后，要求先做五套皮肤（obsidian/paper/ink/slate/warm）× light/dark × 代表性图表的可读性验收，尤其 ink 灰阶与文字对比；不扩展新皮肤或新图表外观控件。
-- 验收样例集中在 `E:/test/_probe-skins.md`：flowchart、pie 八系列、mindmap、timeline、gantt 各一块，避免为每套皮肤复制不同源码。
+- 验收样例集中在 `<test-vault>/_probe-skins.md`：flowchart、pie 八系列、mindmap、timeline、gantt 各一块，避免为每套皮肤复制不同源码。
 - 结论：flowchart 节点文字、timeline 事件文字、gantt 任务文字在五套皮肤 light/dark 下均可读；真正的问题是 **pie 的百分比标签**。Pele 在浅色主题给百分比固定白字，在深色主题固定 `rgb(17,17,17)`；ink 原来的浅灰系列让白字落到 1.92，dark 的中灰也让深字落到 3.29。0.13.5 只改 ink 的 series 色阶，其它皮肤不动。
 - 不把 WCAG AA 4.5 当全体门槛：默认 Obsidian light 的 pie 白字本身最低约 2.09；paper/slate/warm light 的最小值约 3.36–3.42；ink 修复后 light 最小 3.45、dark 最小 4.52。该门槛用于指出“不可读的极端值”，不是宣称所有皮肤达到 AA。
 
@@ -1560,7 +1560,7 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - 宿主 Obsidian 1.15.1；切皮肤必须直接改 `document.body` 的 `theme-light` / `theme-dark` 与 `pele-skin-*` 类。`app.changeTheme('dark')` 只改配置，不会立即切 body 类；只改配置就截图会得到同一张图。
 - ink light 修复后实测 slices：`rgb(17), rgb(58), rgb(92), rgb(112), rgb(138), rgb(46), rgb(102), rgb(74)`，pct 全白；对比度 `18.88, 11.37, 6.69, 4.95, 3.45, 13.58, 5.74, 8.86`，最小 3.45。旧版最差 1.92。
 - ink dark 修复后 slices 含 `rgb(124)`，pct 全 `rgb(17)`；对比度最小 4.52。旧版最差 3.29。
-- 截图：`D:/AIH/OAI/_probe/skins-ink-light-fixed.png`、`skins-ink-dark-fixed.png`；五套皮肤完整截图与两张 contact sheet：`skins-contact-light.png`、`skins-contact-dark.png`（pie 区域）、`skins-low-contact-light.png`、`skins-low-contact-dark.png`（timeline/gantt 区域）。
+- 截图：`<probe-dir>/skins-ink-light-fixed.png`、`skins-ink-dark-fixed.png`；五套皮肤完整截图与两张 contact sheet：`skins-contact-light.png`、`skins-contact-dark.png`（pie 区域）、`skins-low-contact-light.png`、`skins-low-contact-dark.png`（timeline/gantt 区域）。
 - 五套皮肤代码：`skins-paper-light/dark.png`、`skins-slate-light/dark.png`、`skins-warm-light/dark.png`、`skins-obsidian-light/dark.png`。paper/slate/warm 只做视觉与 token/对比度核对，没有改色。
 
 ### 25.3 实现
@@ -1575,7 +1575,7 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - `npx tsc --noEmit -skipLibCheck` 干净；`npx vitest run` **340 例 / 25 文件**通过。
 - `manifest.json` / `package.json` 均为 **0.13.5**。
 - `npm run build`：`main.js` **374,910 B**，SHA256 `1BF10FF5F03A48D9A7A54E73FE43C8A93B58684EC5E9A2FA4940A943A8DEAFAD`；`styles.css` 42,676 B，SHA256 `170271EF38CDC5AA1068AA484CF17451F946C71E2622D480AB1BAEBB9B0C633A`；`manifest.json` 393 B / `BA5E3DA649217A2185A3E55B26E4ABC96E34E618D11CEE91B72BE2E746AB8007`。
-- 旧部署备份 `D:/AIH/OAI/pele-editor/_backup/test-vault-0.13.4`；新产物复制到 `E:/test/.obsidian/plugins/pele-editor`，源/目标哈希一致；禁用/启用后宿主插件 0.13.5、enabled true。
+- 旧部署备份 `<repo>/_backup/test-vault-0.13.4`；新产物复制到 `<test-vault>/.obsidian/plugins/pele-editor`，源/目标哈希一致；禁用/启用后宿主插件 0.13.5、enabled true。
 
 ### 25.5 宿主验收与证据
 
@@ -1644,11 +1644,11 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - `npx tsc --noEmit -skipLibCheck` 干净；`npx vitest run` **353 例 / 27 文件**通过。
 - `manifest.json` / `package.json` 均为 **0.13.6**。
 - `npm run build`：`main.js` **374,807 B**，SHA256 `0FD18E57D4643284134BED6BA45CCD9C0A6F22F2D91306144096630B3482D484`；`styles.css` **42,676 B**，SHA256 `170271EF38CDC5AA1068AA484CF17451F946C71E2622D480AB1BAEBB9B0C633A`；`manifest.json` 393 B / `0803A2F77DBEFFC973D58107A7F4C62F12515C5F3428ED5FE59994DB736F74D5`。
-- 旧部署备份 `D:/AIH/OAI/pele-editor/_backup/test-vault-0.13.5`；新产物复制到 `E:/test/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload` 后宿主插件 0.13.6、enabled true。
+- 旧部署备份 `<repo>/_backup/test-vault-0.13.5`；新产物复制到 `<test-vault>/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload` 后宿主插件 0.13.6、enabled true。
 
 ### 26.7 宿主验收
 
-- 测试笔记 `E:/test/_probe-forms.md`：timeline、kanban、quadrantChart 三块都带 `--- config: theme: base ---` 头。
+- 测试笔记 `<test-vault>/_probe-forms.md`：timeline、kanban、quadrantChart 三块都带 `--- config: theme: base ---` 头。
 - timeline：表单显示“语法有效 · 11 行”，标题“产品复盘”、section 2024/2025、Q1/Q2/Q3；把标题改成“产品复盘 X”保存后，frontmatter 8 行逐字节保留，只有标题变化。
 - kanban：表单显示“语法有效 · 10 行”，3 张裸卡片（选题池/大纲/初稿）分到待写/写作中两列；把可选标题填“写作流程”保存后，frontmatter 保留，输出为 `%% 写作流程` + `col1[待写]` / `card1_1` / `card1_2` / `col2[写作中]` / `card2_1`，卡片不再丢失、id 稳定。
 - quadrantChart：表单显示“语法有效 · 14 行”，标题、两轴、四个象限、两个点都在；把标题改成“需求价值 vs 成本 X”保存后，frontmatter 与 config 保留，其余行不变。
@@ -1673,9 +1673,9 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 
 ### 27.2 Pele 事实
 
-- `D:/AIH/OAI/_pele/src/svg/theme.ts:145` 的 `SERIES` 是 8 色回退；`:148-151` 的 `seriesColor(index)` 使用 `var(--pele-series-${k+1},…)`，其中 `k = ((index % 8) + 8) % 8`，因此第 9 个扇区复用第 1 色。
-- `D:/AIH/OAI/_pele/src/svg/palette.ts:9-17` 定义 `pie: { prefix: "pie", first: 1 }`；`:89` 读取 `vars[prefix + (first + i)]` 共 8 槽。
-- `E:/test/pele-插件工程/examples/pie.md:13-22` 的官方例子允许 `config:` 下同时写 `pie:` 与 `themeVariables:`；`CSS.md:162-188` 说明 `pie1–pie8` 写入后固定，不随主题变化。
+- `<pele-upstream>/src/svg/theme.ts:145` 的 `SERIES` 是 8 色回退；`:148-151` 的 `seriesColor(index)` 使用 `var(--pele-series-${k+1},…)`，其中 `k = ((index % 8) + 8) % 8`，因此第 9 个扇区复用第 1 色。
+- `<pele-upstream>/src/svg/palette.ts:9-17` 定义 `pie: { prefix: "pie", first: 1 }`；`:89` 读取 `vars[prefix + (first + i)]` 共 8 槽。
+- `<test-vault>/pele-插件工程/examples/pie.md:13-22` 的官方例子允许 `config:` 下同时写 `pie:` 与 `themeVariables:`；`CSS.md:162-188` 说明 `pie1–pie8` 写入后固定，不随主题变化。
 - Pie 的 `path.pele-slice[data-id]` 是标签文本，不是索引；重复标签会合并成同一个扇区。源码 `style/classDef/linkStyle` 在 Pie 里被 Pele 拒绝。
 
 ### 27.3 实现
@@ -1693,16 +1693,16 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - 新增 `tests/piePalette.test.ts` 9 例：每个方案恰 8 色；从空 leading 创建最小 frontmatter 且 Pie 正文不变；保留 title/tags/config.theme/themeVariables.pieOuterStrokeWidth/config.pie.textPosition；已有 config 无 themeVariables 时插入；theme 只删 pieN；theme 后删除空 frontmatter；partial/unknown → custom 且 custom 不改；重复 pieN 去重并在 slot 顺序重建；frontmatter 前有 `%%` 注释时保留。
 - `npx tsc --noEmit -skipLibCheck` 干净；`npx vitest run` **362 例 / 28 文件**通过。
 - `npm run build`：`main.js` **383,828 B**，SHA256 `766767122A0ACACCD802FE558F966E74194C1EAB3D7991C85E78CEF95D2B0966`；`styles.css` **42,981 B**，SHA256 `28F70D7DE07F89CE6CB68B9359AA73A5B9BDC192AAE404DE1546DBCDCABE2D2B`；`manifest.json` 393 B / `D0A34FE6D79345793BABF5DF99941E93FA9ED048824839A2A612E3E0DF203F7A`。
-- 旧部署备份 `D:/AIH/OAI/pele-editor/_backup/test-vault-0.13.6`；新产物复制到 `E:/test/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload` 后宿主插件 0.13.7。
+- 旧部署备份 `<repo>/_backup/test-vault-0.13.6`；新产物复制到 `<test-vault>/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload` 后宿主插件 0.13.7。
 
 ### 27.5 宿主验收
 
-- 测试笔记 `E:/test/_probe-pie-palette.md`：9 个扇区，块内 frontmatter 含 `title`、`tags`、`config.theme: base`、`themeVariables.pieOuterStrokeWidth: 5px`。
+- 测试笔记 `<test-vault>/_probe-pie-palette.md`：9 个扇区，块内 frontmatter 含 `title`、`tags`、`config.theme: base`、`themeVariables.pieOuterStrokeWidth: 5px`。
 - 打开 Pie 表单：状态“语法有效 · 20 行”，底部“配色方案”下拉默认值为“跟随主题（默认）”，选项为 theme/classic/cool/warm/soft；预览正常。
 - 选“经典”保存后读文件：原有 frontmatter 与 `config.theme` / `pieOuterStrokeWidth` 保留，只新增 `pie1–pie8`；除 Pie 行缩进按序列化器规范化外，非配色行逐字节一致。
 - 读宿主 SVG：前 8 个 `path.pele-slice` 的 computed fill 依次为 `rgb(76,120,168)`、`rgb(245,133,24)`、`rgb(84,162,75)`、`rgb(228,87,86)`、`rgb(114,183,178)`、`rgb(238,202,59)`、`rgb(178,121,162)`、`rgb(157,117,93)`；第 9 个为 `rgb(76,120,168)`，与第 1 个相同。
 - 重新打开表单时下拉回显“经典”；切回“跟随主题”保存后，文件里 `pie1–pie8` 被删除，`title`/tags/`config.theme`/`pieOuterStrokeWidth` 保留。
-- 截图：`D:/AIH/OAI/_probe/pie-palette-form.png`、`pie-palette-classic-clean.png`。
+- 截图：`<probe-dir>/pie-palette-form.png`、`pie-palette-classic-clean.png`。
 
 ### 27.6 边界
 
@@ -1740,15 +1740,15 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - `tests/piePalette.test.ts` 9→15 例：内联 `themeVariables` 原样保留且 custom；内联 `config` 原样保留；嵌套 `themeVariables` 不被当直接子键；嵌套 `pie1` 不被当直接色槽；内联配置选预设 `changed=false / active=custom / leading 不变`；预设真正变化才 `changed=true`，同预设再次选择 false，切回主题 true。
 - `npx tsc --noEmit -skipLibCheck` 干净；`npx vitest run` **368 例 / 28 文件**通过。
 - `npm run build`：`main.js` **386,793 B**，SHA256 `0FA390F7C0957FD3173360C7C29A9AD977A4F82A8C9E1E91C0BD8D5EF2E9C6CF`；`styles.css` **42,981 B**，SHA256 `28F70D7DE07F89CE6CB68B9359AA73A5B9BDC192AAE404DE1546DBCDCABE2D2B`；`manifest.json` 393 B / `444FF07D2A6B3B487F9B932D58B198CE4ADE4B9EC758093AA6447C14D773339E`。
-- 旧部署备份 `D:/AIH/OAI/pele-editor/_backup/test-vault-0.13.7`；新产物复制到 `E:/test/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload` 后宿主插件 0.13.8。
+- 旧部署备份 `<repo>/_backup/test-vault-0.13.7`；新产物复制到 `<test-vault>/.obsidian/plugins/pele-editor`，源/目标哈希一致；`plugin:reload` 后宿主插件 0.13.8。
 
 ### 28.5 宿主验收
 
-- 测试笔记 `E:/test/_probe-pie-fidelity.md` 三块：① 内联 `themeVariables: {pie1:#ff0000, pie2:#00aa00, pieOuterStrokeWidth:5px}`；② 块状手写 `pie1:#123456`、`pie2:#654321`、`pieOuterStrokeWidth:6px`，并带 title/tags/config.theme；③ 嵌套 `config.pie.themeVariables.pie1` 与外层 `themeVariables.pieOuterStrokeWidth`。
+- 测试笔记 `<test-vault>/_probe-pie-fidelity.md` 三块：① 内联 `themeVariables: {pie1:#ff0000, pie2:#00aa00, pieOuterStrokeWidth:5px}`；② 块状手写 `pie1:#123456`、`pie2:#654321`、`pieOuterStrokeWidth:6px`，并带 title/tags/config.theme；③ 嵌套 `config.pie.themeVariables.pie1` 与外层 `themeVariables.pieOuterStrokeWidth`。
 - 块①：下拉回显“自定义（保留现有）”；选“经典”后仍回 custom、包含 custom 选项、标题无脏标，文件逐字节不变；预览扇区为 `rgb(255,0,0)` / `rgb(0,170,0)`。
 - 块②：初始 custom；选“经典”后 custom 选项消失、标题出现脏标，预览为 `rgb(76,120,168)` / `rgb(245,133,24)`；保存后文件只新增 `pie1–pie8`，`pieOuterStrokeWidth` / title / tags / config.theme 保留。重开回显“经典”。切“跟随主题”保存后只删 `pie1–pie8`，`pieOuterStrokeWidth` 等保留；预览回主题色 `rgb(8,109,221)` / `rgb(236,117,0)`。
 - 块③：初始 theme；选“经典”保存后在外层 `themeVariables` 下新增 `pie1–pie8`，嵌套 `config.pie.themeVariables.pie1:#ff00ff` 与外层 `pieOuterStrokeWidth:4px` 原样保留；切回主题后只删外层 `pie1–pie8`，嵌套键与描边宽度仍保留。
-- 截图：`D:/AIH/OAI/_probe/pie-fidelity-inline-form.png`、`pie-fidelity-block2-form.png`、`pie-fidelity-note.png`。
+- 截图：`<probe-dir>/pie-fidelity-inline-form.png`、`pie-fidelity-block2-form.png`、`pie-fidelity-note.png`。
 
 ### 28.6 边界
 
@@ -1780,7 +1780,7 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - **安全回退**：`classDef` 行、点上的 `:::`、未知点样式键都返回源码编辑并给物理行号；标签里的 `color:`/`radius:` 与注释不误判。
 - **导出**：`BuilderModal` 底部新增“导出”，复用 `showExportMenu` 与当前预览 SVG；PNG/SVG/复制 PNG 按设置倍率/背景，PDF 固定 2×。`FooterAction.onClick` 改为接收 `MouseEvent` 以便菜单定位。
 - **测试**：新增 `tests/quadrantModel.test.ts` 13 例、`tests/quadrantExport.test.ts` 2 例（jsdom，检查 `circle.pele-point` 与快照的 `r/fill/stroke/stroke-width`）；`formSpec` 15 例、`editCapability` 15 例；全量 **389 例 / 30 文件**，tsc 干净。
-- **构建**：`main.js` 408,448 B / `A509F54D…`；`styles.css` 43,051 B / `F6C72807…`；manifest 0.14.3。已部署 `E:\test` 并 reload。
+- **构建**：`main.js` 408,448 B / `A509F54D…`；`styles.css` 43,051 B / `F6C72807…`；manifest 0.14.3。已部署 `<test-vault>` 并 reload。
 - **宿主验收**：普通块打开表单，单点写 `radius 9 / color #ff0000 / stroke #00aa00 / stroke-width 3px` 保存后只改该行；frontmatter/config/注释/未改点逐字节保留；无修改重开保存文件 SHA256 不变；`classDef`/`:::` 与未知样式块打开源码面板并提示；表单导出 PNG 1500×1500（红点绿描边）、SVG（`r=9`、`fill:rgb(255, 0, 0)`、`stroke:rgb(0, 170, 0)`）、PDF 28,221 B，与笔记一致。
 - **边界**：只支持直接点属性；`classDef` 最终颜色不计算、`:::`/未知键退源码；不编辑象限背景、轴样式或点标签内联样式之外的内容。表单导出使用当前草稿，未保存修改也会导出。
 
@@ -1795,7 +1795,7 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - **导出说明**：表单“导出”按钮 `title` 与菜单禁用首项都写明“导出当前预览，包含尚未保存的修改”。
 - **CRLF 与空白入口**：`QuadrantTemplate` 记录源换行，parse/serialize 在直接调用时保留 CRLF（单测覆盖往返与单点改色）；宿主实测 Obsidian 编辑器 buffer 已统一 LF，保存后磁盘也是 LF，不能宣传为跨宿主保留 CRLF。空白 `quadrantChart` 会预填两个示例点，填写标题/轴/象限/两点后保存、重开、Pele 渲染与 PNG 导出一致。
 - **测试**：`quadrantModel` 15 例、`formSpec` 15 例（含描边断言）、`quadrantExport` 2 例；全量 **391 例 / 30 文件**，tsc 干净。
-- **构建**：`main.js` 409,496 B / `E306A435C81F210087B29890636A92CBBEC51BE80F8CF90FE7A1FE7E2741D140`；`styles.css` 43,051 B / `F6C72807B8BD88E4BAD11DEB6D5A2C44D88994805EEC09B82DC7073951933876`；manifest 393 B / `78BB16BF81D776560236591DA46D83B38F3B4BA4B1DDC42DDD372F23CD3783F8`。已部署 `E:\test`，旧部署备份 `_backup/test-vault-0.14.3`。
+- **构建**：`main.js` 409,496 B / `E306A435C81F210087B29890636A92CBBEC51BE80F8CF90FE7A1FE7E2741D140`；`styles.css` 43,051 B / `F6C72807B8BD88E4BAD11DEB6D5A2C44D88994805EEC09B82DC7073951933876`；manifest 393 B / `78BB16BF81D776560236591DA46D83B38F3B4BA4B1DDC42DDD372F23CD3783F8`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.14.3`。
 - **宿主验收**：`_probe-quadrant-precision.md` 只改颜色、只改 X、只改 Y 均按预期保留另一轴；描边警告与导出说明可见；`_probe-quadrant-new.md` 空白入口完成新建/保存/重开/PNG 导出；`_probe-quadrant-crlf.md` 确认宿主入口统一 LF。
 - **边界**：不替用户补默认 `stroke-width`；空白入口的示例点只是起步内容；CRLF 仅模型层保真；真实触控、设置页下拉点击、分屏 + realtime 快速切色、Esc 偶发吞键仍未覆盖。
 
@@ -1811,8 +1811,8 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - **属性面板卡片**：`Inspector` 构造改为接收 root 容器，`section()` 包出 `.pg-inspector-section`；无选择/单选/多选各 2 张卡，连线/子图各 1 张，标题顺序保持 0.13.1/0.13.2 的“内容优先、外观辅助”。
 - **状态与焦点**：状态条、安全提示、面板标题/提示改用 token；三类弹窗控件补 `:focus-visible` 2px info 环；窄窗 inspector 阴影与顶边框调整。
 - **测试**：新增 `tests/uiTokens.test.ts` 4 例（对比度、深色非纯黑、radius、选中/目标环与 reduced-motion）；`tests/inspectorPanel.test.ts` 7 → 12 例（五态卡片数量与标题）；全量 **400 例 / 31 文件**，tsc 干净。
-- **构建**：`main.js` 410,022 B / `3DC9229CCF2531FE1FAA6B195AE6A6B8C68BC24EA8F071A17FC839617CE77826`；`styles.css` 46,692 B / `425391E154F5DA899B1F5BA78FE43A7445D086A326E23B082AF0063A06104682`；manifest 393 B / `80935073BA32E6F049D9ECAFD99BC763C9AC34B0262AEF57186B12E57E1C24EF`。已部署 `E:/test`，旧部署备份 `_backup/test-vault-0.14.4`。
-- **宿主验收**：Obsidian 1.15.1 下打开 4 节点/2 连线/1 子图样例；无选择 2 卡（图表外观→属性），单选 2 卡（节点→图表外观），选中节点 computed filter 为四向 `rgb(59,130,246)`；浅色/深色截图见 `D:/AIH/OAI/_probe/ui-cards-light.png`、`ui-selected-light.png`、`ui-selected-dark.png`。
+- **构建**：`main.js` 410,022 B / `3DC9229CCF2531FE1FAA6B195AE6A6B8C68BC24EA8F071A17FC839617CE77826`；`styles.css` 46,692 B / `425391E154F5DA899B1F5BA78FE43A7445D086A326E23B082AF0063A06104682`；manifest 393 B / `80935073BA32E6F049D9ECAFD99BC763C9AC34B0262AEF57186B12E57E1C24EF`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.14.4`。
+- **宿主验收**：Obsidian 1.15.1 下打开 4 节点/2 连线/1 子图样例；无选择 2 卡（图表外观→属性），单选 2 卡（节点→图表外观），选中节点 computed filter 为四向 `rgb(59,130,246)`；浅色/深色截图见 `<probe-dir>/ui-cards-light.png`、`ui-selected-light.png`、`ui-selected-dark.png`。
 - **边界**：Phase 2/3 未做（按钮 hover/active/disabled、拖拽禁止态红色、保存成功动画、全控件 6px 圆角）；对比度是 token 测试，不是逐元素运行时审计；子图选中/批量选择/键盘焦点路径/窄窗三档/真实 reduced-motion 未逐项截图。
 
 ---
@@ -1824,7 +1824,7 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - **圆角**：四类弹窗（结构 / 模板 / 数据 / 帮助）里的按钮、文本输入、下拉、取色器统一 `var(--pg-radius)`（6px）；弹窗外 `.pg-embed-edit`、`.pg-block-edit`、`.pg-edit-badge`、连线菜单、行内编辑、甘特格式菜单也统一 6px。保留 4 个药丸 `999px`、圆形色点 `50%`、分段单元格 `0`（外框 6px）、`.pg-code` 0 圆角。
 - **按钮三态**：中性按钮 hover 灰-100、active 灰-200；主按钮 `.mod-cta` 只改 `filter: brightness(0.96/0.9)`，不改色值；原生 `disabled` 统一 `opacity: 0.45` + `not-allowed`；工具栏 `.is-disabled` 保持 0.35 并禁掉 hover 背景。
 - **测试**：`tests/uiTokens.test.ts` 4 → 6 例：统一圆角扫描（过滤 `999px` 后不允许裸 px，并断言药丸恰好 4 个）与三态选择器/禁用透明度/排除色块断言；全量 **402 例 / 31 文件**，tsc 干净。
-- **构建**：`main.js` 410,022 B / `3DC9229CCF2531FE1FAA6B195AE6A6B8C68BC24EA8F071A17FC839617CE77826`（CSS-only，JS 未变）；`styles.css` 49,781 B / `0D2C2910413D3A1ACA43BDF3D304B9043AFE70A94FA24A1B7289B0BF41C1D356`；manifest 393 B / `6D600669C6ACDF340D9C1F0DBF9662827FA47ADD1F8172F1B49E352D54542A23`。已部署 `E:/test`，旧部署备份 `_backup/test-vault-0.15.0`。
+- **构建**：`main.js` 410,022 B / `3DC9229CCF2531FE1FAA6B195AE6A6B8C68BC24EA8F071A17FC839617CE77826`（CSS-only，JS 未变）；`styles.css` 49,781 B / `0D2C2910413D3A1ACA43BDF3D304B9043AFE70A94FA24A1B7289B0BF41C1D356`；manifest 393 B / `6D600669C6ACDF340D9C1F0DBF9662827FA47ADD1F8172F1B49E352D54542A23`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.15.0`。
 - **宿主验收**：浅色 `还原` hover `rgb(245,245,245)`、主按钮 `brightness(0.96/0.9)`；深色中性 hover `rgb(39,39,42)`；`.is-disabled:hover` 透明、原生 disabled 0.45；输入框/取色器/下拉/缩放/卡片/分段器外框 6px、分段单元格 0。真实指针与 CDP `CSS.forcePseudoState` 两条路径都验过；截图 `_probe/phase2-light-hover-real.png`、`phase2-light-base-final.png`、`phase2-light-active-final.png`、`phase2-dark-hover-final.png`、`phase2-dark-active-final.png`。
 - **边界**：拖拽禁止态红色环、保存成功动画、全控件三态巡检未做；`.is-disabled` 不是原生 `disabled`，仍可聚焦；对比度仍是 token 测试。
 
@@ -1838,7 +1838,7 @@ Open objectives: 0.13.0 交付；Pie 扇区颜色、非 flowchart 外观、五�
 - **接入**：流程图、思维导图、通用表单、数据表单、源码面板五类编辑器保存成功且确实有修改时才弹“已保存到笔记”；未修改关闭、保存失败、冲突拒绝仍走原状态条 / Notice。错误仍用 Obsidian Notice，不改成 Toast。
 - **样式**：`--pg-shadow-toast`（浅/深两套）、`.pg-toast-host` fixed 底部居中、`.pg-toast` 使用 surface/border/text token 与 6px 圆角；`prefers-reduced-motion` 下关闭过渡，四类弹窗内动效压到 0.01ms。
 - **测试**：新增 `tests/toast.test.ts` 3 例（aria/图标/文本、自动消失与 host 清理、堆叠与 `clearToasts`）；`tests/uiTokens.test.ts` 6 → 7 例（toast token/结构/reduced-motion）；全量 **406 例 / 32 文件**，tsc 干净。
-- **构建**：`main.js` 412,411 B / `6D4F69196E0BAE8C807C11C2D8E5F3698A4F8ECDAB1F8A2C722CEC82B0D93F81`；`styles.css` 51,722 B / `FA963487C2B07E222E116AE3A074C750063679F13807C96A957CEA2B7B01811A`；manifest 393 B / `E3B672F10358AA2CEA7157FB349B12E07EF8CF63CE660B465C175C0835B72D92`。已部署 `E:/test`，旧部署备份 `_backup/test-vault-0.15.1`。
+- **构建**：`main.js` 412,411 B / `6D4F69196E0BAE8C807C11C2D8E5F3698A4F8ECDAB1F8A2C722CEC82B0D93F81`；`styles.css` 51,722 B / `FA963487C2B07E222E116AE3A074C750063679F13807C96A957CEA2B7B01811A`；manifest 393 B / `E3B672F10358AA2CEA7157FB349B12E07EF8CF63CE660B465C175C0835B72D92`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.15.1`。
 - **宿主验收**：Obsidian 1.15.1 打开 `_probe-appearance.md` 第一块，新建节点后保存；弹窗关闭、`.pg-toast` 文本为“✓已保存到笔记”，class `pg-toast is-success is-in`，opacity 1。浅色截图 `_probe/toast-save.png`，深色截图 `_probe/toast-save-dark.png`。
 - **边界**：Toast 只有成功文案，无撤销/打开笔记操作；不替代 Notice；拖拽禁止态、全控件动效巡检和其它 Phase 3 动画尚未做。
 
@@ -1857,7 +1857,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **输入框 hover**：未聚焦、未禁用的 input/textarea/select hover 边框 `--pg-gray-400`、120ms；焦点环优先。
 - **inspector**：`scroll-behavior: smooth`、`overscroll-behavior: contain`；reduced-motion 下 auto。
 
-验证：`uiTokens` 7→12 例；`tsc` 干净，全量 **411 例 / 32 文件**。构建：`main.js` **412,860 B** / `49A47C8F00117722429A654985B3D8D6DB718E6C9E73B413C8ACAC4DDDC65801`；`styles.css` **57,311 B** / `258CB7DFAC687EC7E50D0E7D5CB1917DB0C8F30F47DFA53D21CA312565E70DFF`；manifest 393 B / `A4030B0F958C4452F389112A878093B319D6804AD3109607DE64CD9D5C789791`。旧部署备份 `_backup/test-vault-0.16.0-pre-css`，已部署 `E:\test` 并完成宿主 computed 验收（色块 1.12/1.06、窄窗 560/360、菜单 0.12s、2dppx 1.5px、spinner 0.65s、输入 hover `rgb(163,163,163)`、inspector smooth/contain）。
+验证：`uiTokens` 7→12 例；`tsc` 干净，全量 **411 例 / 32 文件**。构建：`main.js` **412,860 B** / `49A47C8F00117722429A654985B3D8D6DB718E6C9E73B413C8ACAC4DDDC65801`；`styles.css` **57,311 B** / `258CB7DFAC687EC7E50D0E7D5CB1917DB0C8F30F47DFA53D21CA312565E70DFF`；manifest 393 B / `A4030B0F958C4452F389112A878093B319D6804AD3109607DE64CD9D5C789791`。旧部署备份 `_backup/test-vault-0.16.0-pre-css`，已部署 `<test-vault>` 并完成宿主 computed 验收（色块 1.12/1.06、窄窗 560/360、菜单 0.12s、2dppx 1.5px、spinner 0.65s、输入 hover `rgb(163,163,163)`、inspector smooth/contain）。
 
 边界：原生 `<select>` 弹层不能动画；realtime `flush()` 未包 loading；0.16.1 已补拖拽禁止态，全控件动效巡检仍未做；色块 `scale(1.12)` 在父容器 `overflow: hidden` 下可能被裁剪。
 
@@ -1870,7 +1870,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **实现**：新增纯函数 `src/editor/connectTarget.ts`；`canvas.ts` 的 link 手势增加 `forbidden` 状态，`pointermove` 时给源节点加 `pg-drop-forbidden`、stage 加 `is-drop-forbidden`，`pointerup` / `pointercancel` 清空目标、红环与边菜单。
 - **样式**：红色四向 `drop-shadow(2px 0 0 var(--pg-color-error))`，`@media (min-resolution: 2dppx)` 下 1.5px；`cursor: not-allowed`。规则放在选中环之后，红色覆盖蓝色选中环，但不改节点真实填充/描边。
 - **测试**：新增 `tests/connectTarget.test.ts` 3 例（空→none、A→A→forbidden、A→B→valid）；`uiTokens` 12→13 例。`tsc` 干净，全量 **415 例 / 33 文件**。
-- **构建**：`main.js` **413,951 B** / `44FCE5CE40BBF8AF46A94C39630107E8A769F9297443E4C5032ADAB62E21D50D`；`styles.css` **58,162 B** / `A4D76E0C0DF55F0F9D744D9992569D233796822E1CED31AE1EB3D95363D0AF43`；manifest 393 B / `1AB850FB4265CA104E0BD88FB62DA948EDACEF544DF5E020F4825F0DF26B8A4D`。已部署 `E:\test`，旧部署备份 `_backup/test-vault-0.16.1-pre`。
+- **构建**：`main.js` **413,951 B** / `44FCE5CE40BBF8AF46A94C39630107E8A769F9297443E4C5032ADAB62E21D50D`；`styles.css` **58,162 B** / `A4D76E0C0DF55F0F9D744D9992569D233796822E1CED31AE1EB3D95363D0AF43`；manifest 393 B / `1AB850FB4265CA104E0BD88FB62DA948EDACEF544DF5E020F4825F0DF26B8A4D`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.16.1-pre`。
 - **宿主验收**：Obsidian 1.15.1、dpr=2，`_probe-appearance.md` 第一块。从 A 拖回 A 时 A 获红环、computed 四向 `rgb(239,68,68) 1.5px`、`cursor: not-allowed`、无合法目标；`pointerup` 后清空。A→B 时 B 获 `pg-connect-target`、A 无红环；`pointercancel` 后清空。截图 `_probe/drag-forbidden-0161.png`。
 - **边界**：只禁 self-loop；空白不画红环；1dppx 的 2px 只由 CSS 保证，宿主未重跑 1dppx；宿主用合成 `PointerEvent`，真实鼠标/触控尚未重跑。
 
@@ -1887,7 +1887,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **安全回退**：点标签（`line [25 "上线", 45]`）、未知指令、重复 title/axis 无法安全对应字段，整图退回源码面板并提示“这个图包含表单暂未覆盖的语法，已改用源码编辑，避免保存时丢失。”，不做逐行猜测。
 - **数量不一致**：分类数与系列数值数不一致时状态条标黄，提示 Pele 会按分类数截断或留空、笔记里的数值不会被删除；不阻止保存。
 - **测试**：新增 `xychartModel` 13 例、`formSpec` 3 例、`editCapability` 1 例；`tsc` 干净，全量 **432 例 / 34 文件**。
-- **构建**：`main.js` **440,598 B** / `43B72B899B846527B9AC8C9BD62D379635CC4078FF58B5931D34C10909CF5204`；`styles.css` **58,373 B** / `DCF70518489EB2A533F791E593408925BF0EE2018BA4234BA6A6A386CDE051EB`；manifest 393 B / `F50D998455E1D0508C7D9BE252300C79F5FCC20BD2524894351176B13B88B8B6`。已部署 `E:\test`，旧部署备份 `_backup/test-vault-0.17.0-pre`。
+- **构建**：`main.js` **440,598 B** / `43B72B899B846527B9AC8C9BD62D379635CC4078FF58B5931D34C10909CF5204`；`styles.css` **58,373 B** / `DCF70518489EB2A533F791E593408925BF0EE2018BA4234BA6A6A386CDE051EB`；manifest 393 B / `F50D998455E1D0508C7D9BE252300C79F5FCC20BD2524894351176B13B88B8B6`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.17.0-pre`。
 - **宿主验收**：`_probe-xychart-form.md` 第一块普通图未修改保存前后 676 B / SHA256 完全一致；只改标题只动 title 行；切数值轴只重写 x-axis；添加并上移系列后按新顺序输出；分类数不一致显示 `is-warn`；第二块 frontmatter + beta + horizontal + accTitle + 注释只改标题、其余逐字节保留；第三/四块点标签与未知指令都打开源码面板并给提示。
 - **边界**：配色 `plotColorPalette` 与显示设置留到下一段；点标签不做逐点编辑；frontmatter 内部字段只保留不在表单编辑；数量不一致只是警告；系列重排会重写该图所有 series 行。
 
@@ -1904,7 +1904,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **直接子键**：读取/写入/清理都只认 `config` → `themeVariables` → `xyChart` → `plotColorPalette` 与 `config` → `xyChart` → 三个布尔键的直接层；嵌套同名键不误伤。需要时自动建 frontmatter 与父 map，只清理因本次操作变空的 map 和空 frontmatter。
 - **代码**：新增 `src/xychartConfig.ts`（read/apply/blocked）、`src/yamlBlock.ts`（行级 YAML 工具，Pie 复用）、`src/palettePresets.ts`（4 套共用 8 色）；`serializeXychart` 增加可选 `leading`，只改 config 时也能重建；`XYCHART_SPEC` 的 select 支持函数 options、字段支持 disabled；BuilderModal 支持动态选项与禁用态。
 - **测试**：新增 `xychartConfig` 14 例、`xychartModel` 3 例、`formSpec` 5 例；`tsc` 干净，全量 **454 例 / 35 文件**。
-- **构建**：`main.js` **453,312 B** / `4221A662C456E71CC21043BD4507A665FD72E6DA7B9420F3389499B1E3E6F411`；`styles.css` 58,373 B / `DCF70518489EB2A533F791E593408925BF0EE2018BA4234BA6A6A386CDE051EB`（未变）；manifest 393 B / `F6710F967C7C2E0A01DDE8E51D0BCEF53DB64C8C7AE9B465B601A9DDF11100BC`。已部署 `E:\test`，旧部署备份 `_backup/test-vault-0.17.1-pre`。
+- **构建**：`main.js` **453,312 B** / `4221A662C456E71CC21043BD4507A665FD72E6DA7B9420F3389499B1E3E6F411`；`styles.css` 58,373 B / `DCF70518489EB2A533F791E593408925BF0EE2018BA4234BA6A6A386CDE051EB`（未变）；manifest 393 B / `F6710F967C7C2E0A01DDE8E51D0BCEF53DB64C8C7AE9B465B601A9DDF11100BC`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.17.1-pre`。
 - **宿主验收**：`_probe-xychart-appearance.md` 第一块无 frontmatter，选经典并开数值标签后自动写入 config，正文 6 行不变；第二块 custom 2 色 + `width: 900` + `showTitle: false`，只开 dataLabel，其他配置保留且未改保存逐字节相同；第三块内联 `config: {theme: base}` 时字段禁用、改标题后内联 config 原样保留。
 - **边界**：只写三个显示布尔与 palette，不控制轴标签/刻度/轴线或宽高；颜色不随五套 CSS 皮肤变化；内联 config 不局部改写；点标签/未知指令仍整图退源码。
 
@@ -1916,7 +1916,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **保留行尾注释**：`xychartConfig` 新增 `splitComment()`，改 `plotColorPalette` 或 `showTitle/showLegend/showDataLabel` 时只替换键值，`# 演示时隐藏` 与 `# 手写两色` 原样保留；引号内的 `#` 不计为注释，行首或空白后的 `#` 才算。
 - **预设大小写统一**：8 个颜色值与内置预设一致即识别为预设，大小写不敏感；4 色、9 色或值不一致仍回显 `custom`。实现、测试和文档统一为这一契约。
 - **文档与元数据**：README 的结构化编辑范围补 xychart，路线图把 xychart 从 0.16.x 候选移出；`manifest.json` 描述补“四象限、XY 图表单”，`package.json` 描述改为通用 Pele-native Mermaid editor。
-- **测试/构建**：`xychartConfig` 14→16 例，全量 **456 例 / 35 文件**；`main.js` **454,250 B** / `456B1E1A913BC694DED4B3D2C5E5679B95286F941DF8F73D770F9553EBD5DCD0`；`styles.css` 58,373 B / `DCF70518…`（未变）；manifest 402 B / `8A5D505F…`。已部署 `E:\test`，旧部署备份 `_backup/test-vault-0.17.2-pre`。
+- **测试/构建**：`xychartConfig` 14→16 例，全量 **456 例 / 35 文件**；`main.js` **454,250 B** / `456B1E1A913BC694DED4B3D2C5E5679B95286F941DF8F73D770F9553EBD5DCD0`；`styles.css` 58,373 B / `DCF70518…`（未变）；manifest 402 B / `8A5D505F…`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.17.2-pre`。
 - **宿主验收**：`_probe-xychart-fidelity.md` 块 1 改经典配色与标题显示后，两处行尾注释都在；块 2 的 8 色大写列表回显 classic，未改保存前后 SHA256 一致。
 - **边界**：只保留键值行尾注释，不做通用 YAML 注释搬家；内联 config 仍整块保留并禁用字段；预设颜色固定，不随五套皮肤变化。
 
@@ -1928,7 +1928,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **折叠全部/展开全部**：工具栏新增两个按钮。折叠全部只收起有子级的后代，默认排除根，保留顶层分支可见；展开全部清空折叠集合。两者都只改编辑器内的视图状态，不写 Mermaid 源码、不标脏、不压历史。选中节点若被折叠隐藏，会回退到从根往下第一个被折叠的祖先；单节点小三角折叠也走同一规则。
 - **同级上移/下移**：工具栏新增两个按钮，只允许在同一父级内换位；子树随节点整体移动。移动后标脏、压历史、重渲染并聚焦；根节点、首节点上移、末节点下移使用原生 `disabled`。禁用按钮不再有 hover 反馈。
 - **没有 Alt+↑/↓**：节点文字在输入框里编辑，某些平台会把 Alt+方向键用于光标/文本导航；先保留可发现的按钮入口，等真实宿主按键验收后再决定是否加快捷键。
-- **测试/构建**：新增 `tests/mindmapSiblings.test.ts` 8 例，覆盖根/首尾边界、上移保子树、下移换序与缩进往返、边界不产生改写、`branchIds` 根/叶子、`includeRoot`、折叠选中回退、未知 id。全量 **464 例 / 36 文件**；`main.js` **457,419 B** / `C16E4B779409C39679E20DBDEC70CF79F61F697AF205A70509991E7526E002B4`；`styles.css` **58,388 B** / `DB9F8D8E44DB07595EBD868BC0F8745BE723E0194AF302C8F947D7C2F400B88F`；manifest **402 B** / `5FC9968A346489C65CB261FDD42833D6315A89CDAA240786671E83C9A898371A`。已部署 `E:\test`，旧部署备份 `_backup/test-vault-0.18.0-pre`。
+- **测试/构建**：新增 `tests/mindmapSiblings.test.ts` 8 例，覆盖根/首尾边界、上移保子树、下移换序与缩进往返、边界不产生改写、`branchIds` 根/叶子、`includeRoot`、折叠选中回退、未知 id。全量 **464 例 / 36 文件**；`main.js` **457,419 B** / `C16E4B779409C39679E20DBDEC70CF79F61F697AF205A70509991E7526E002B4`；`styles.css` **58,388 B** / `DB9F8D8E44DB07595EBD868BC0F8745BE723E0194AF302C8F947D7C2F400B88F`；manifest **402 B** / `5FC9968A346489C65CB261FDD42833D6315A89CDAA240786671E83C9A898371A`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.18.0-pre`。
 - **宿主验收**：`_probe-mindmap-018.md` 三层图打开后 10 个节点全可见；折叠全部后 6 个二级隐藏、根与 3 个顶层可见、标题无脏点；展开全部恢复；选中二级节点后折叠父级，选中上移到父级；下移“前端”后顺序变“后端 / 前端 / 文档”并出现脏点，撤销恢复顺序且文件未保存。
 - **边界**：折叠状态关闭即丢失；同级移动不跨父级；Alt+↑/↓、多行粘贴、方向键导航留后续评估；分支复制已由 0.18.1 补。
 
@@ -1940,7 +1940,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **复制分支**：工具栏在“添加同级”后新增按钮；选中非根节点后可用。复制子树全部换新 id，插入原节点之后并选中副本根；复制根标签追加当前语言的“副本”（英文 copy），子节点标签保持。复制根前的分区注释不复制，子节点注释与 `::icon` directives 保留。
 - **Mermaid id 保真**：复制节点保留原 prefix，因此源码写成 `前端(前端 副本)`；同一图里可能出现重复 `data-id`，Pele 不合并节点。若以后需要全局唯一 id，要单独评审改写 prefix 对内链/样式的影响。
 - **边界**：只复制非根节点；不提供自定义后缀 UI，默认后缀取当前语言（中文“副本”/英文 copy）；多行粘贴、方向键导航、Alt+↑/↓ 仍未做。
-- **测试/构建**：新增 `tests/mindmapDuplicate.test.ts` 6 例，全量 **470 例 / 37 文件**；`main.js` **459,188 B** / `9E0AC1487BB82157F59CEBFD57EFB4AC09ECA5821CFDD892F26B52B85A57A7F5`；`styles.css` **58,388 B** / `DB9F8D8E44DB07595EBD868BC0F8745BE723E0194AF302C8F947D7C2F400B88F`；manifest **402 B** / `D887209F2F83F47135211C2B9AA76EF221A1772324E0680EA9D9CC6A38026E43`。已部署 `E:\test`，旧部署备份 `_backup/test-vault-0.18.0`。
+- **测试/构建**：新增 `tests/mindmapDuplicate.test.ts` 6 例，全量 **470 例 / 37 文件**；`main.js` **459,188 B** / `9E0AC1487BB82157F59CEBFD57EFB4AC09ECA5821CFDD892F26B52B85A57A7F5`；`styles.css` **58,388 B** / `DB9F8D8E44DB07595EBD868BC0F8745BE723E0194AF302C8F947D7C2F400B88F`；manifest **402 B** / `D887209F2F83F47135211C2B9AA76EF221A1772324E0680EA9D9CC6A38026E43`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.18.0`。
 - **宿主验收**：`_probe-mindmap-018.md` 三层图 10 行，选中“前端”后复制，行数 10→13，副本 id m21–m23，选中 m21；保存后源码为“前端 / 前端 副本 / 后端 / 文档”。
 
 ---
@@ -1950,7 +1950,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **版本 0.18.2（重建摘要）**
 - **问题**：复制分支保留 Mermaid prefix 后，原节点与副本可能同标签、同 `data-id`；`mindmapModal.ts` 的 `syncPreviewSelection()` 原先按标签文本找第一个 SVG 元素，选中副本里的“构建工具”会高亮到原分支。
 - **修复**：`src/mindmapModel.ts` 新增 `previewTarget(doc,id)`，返回 `key = prefix || label` 与同名出现序号；`src/mindmapModal.ts` 改用该序号从 `g.pele-node[data-id]` 中取对应元素，根节点用 `.pele-root`。不改 Mermaid prefix，不改 Pele SVG。
-- **测试/构建**：新增 `tests/mindmapPreviewSelection.test.ts` 2 例（jsdom + npm Pele），覆盖副本子节点/副本根的序号、同名 `data-id` 两组、根节点定位与未知 id；全量 **472 例 / 38 文件**。`main.js` **459,989 B** / `AA5048941DE6B885866A299B5C1F90A7619B23BF59627142B099E3B49F082F02`；`styles.css` **58,388 B** / `DB9F8D8E44DB07595EBD868BC0F8745BE723E0194AF302C8F947D7C2F400B88F`；manifest **402 B** / `C611F9727BFF2765F171EFCBFC927BA6A1CF2151F235D78C837FF8C5B698F1C7`。已部署 `E:\test`，旧部署备份 `_backup/test-vault-0.18.1`。
+- **测试/构建**：新增 `tests/mindmapPreviewSelection.test.ts` 2 例（jsdom + npm Pele），覆盖副本子节点/副本根的序号、同名 `data-id` 两组、根节点定位与未知 id；全量 **472 例 / 38 文件**。`main.js` **459,989 B** / `AA5048941DE6B885866A299B5C1F90A7619B23BF59627142B099E3B49F082F02`；`styles.css` **58,388 B** / `DB9F8D8E44DB07595EBD868BC0F8745BE723E0194AF302C8F947D7C2F400B88F`；manifest **402 B** / `C611F9727BFF2765F171EFCBFC927BA6A1CF2151F235D78C837FF8C5B698F1C7`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.18.1`。
 - **宿主验收**：0.18.1 先复现“选中副本子节点却高亮第 1 个（原节点）”；0.18.2 同一场景 `copyIndex 4 / origIndex 1`，两边都是“构建工具”，选中原节点时回第 1 个，测试笔记未保存、仍 356 B。
 - **边界**：只修预览高亮；源码里的重复标签/重复 `data-id` 仍在，若以后要稳定唯一 id 需单独评审改写 prefix 的影响。多行粘贴由 0.18.3 补上；方向键导航、Alt+↑/↓ 仍未做。
 
@@ -1962,7 +1962,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **行为**：把多行剪贴板文本粘贴成**所选节点的子分支**，追加到现有子级之后，当前节点文字不覆盖，选中移到第一个粘贴节点；单行粘贴保持浏览器原生输入。
 - **映射**：缩进决定层级（tab=4，先减去所有节点行最小缩进，再按相对缩进栈挂到前一个节点，输出用当前 `doc.unit`）；空行忽略；`%%` 注释附着下一个节点、末尾注释附着最后节点；`::icon(...)`/`:::class` 附着前一个节点；Markdown 列表前缀与 `1.`/`1)` 去掉；`前缀[标签]`/`前缀((标签))`/`前缀{{标签}}` 保留 prefix 与形状，只有“前缀不含空白”才按 Mermaid 形状解析；首行 `mindmap` 跳过。
 - **实现**：`src/mindmapModel.ts` 新增 `pasteOutline(doc,parentId,text)` 与 `PasteOutlineResult`，内部 `visualIndent`/`stripPastedMarker`/`parsePastedNode`；`src/mindmapModal.ts` 在每行 input 监听 `paste`，剪贴板非空行 <2 时放行原生输入，否则 `preventDefault()`、提交当前文字编辑并追加子树；工具栏下有 `.pg-mm-paste-hint`。
-- **测试/构建**：新增 `tests/mindmapPaste.test.ts` 8 例，覆盖缩进/列表/tab/空行/复选框/形状前缀/`%%` 与 `::icon` 附着/跳过 `mindmap`/粘到根/无结果不改源；全量 **480 例 / 39 文件**。`main.js` **464,567 B** / `F0E4DB9449E310DC3DD141BBB145F39F0437F179A98ADE9AE6D93DCD4F45316D`；`styles.css` **58,493 B** / `8D2072930776ABA15B24760EE50625C300E2D86990138CB65C70685DACADFD80`；manifest **402 B** / `A4D3B5C21C54569E3F4FF7D5CA018003C1ACCA0E8AF19B8B25BB7753C79A74EB`。已部署 `E:\test`，旧部署备份 `_backup/test-vault-0.18.2`。
+- **测试/构建**：新增 `tests/mindmapPaste.test.ts` 8 例，覆盖缩进/列表/tab/空行/复选框/形状前缀/`%%` 与 `::icon` 附着/跳过 `mindmap`/粘到根/无结果不改源；全量 **480 例 / 39 文件**。`main.js` **464,567 B** / `F0E4DB9449E310DC3DD141BBB145F39F0437F179A98ADE9AE6D93DCD4F45316D`；`styles.css` **58,493 B** / `8D2072930776ABA15B24760EE50625C300E2D86990138CB65C70685DACADFD80`；manifest **402 B** / `A4D3B5C21C54569E3F4FF7D5CA018003C1ACCA0E8AF19B8B25BB7753C79A74EB`。已部署 `<test-vault>`，旧部署备份 `_backup/test-vault-0.18.2`。
 - **宿主验收**：`_probe-mindmap-paste.md` 在“前端”行粘贴六行（`%% 分支说明` / `- 小程序[小程序]` / 子项注释 / 微信 / 支付宝 / `- 移动端`），事件被 preventDefault，大纲新增“小程序（微信、支付宝）/ 移动端”作为前端子级，注释进入源码但不成为节点；保存后层级与注释位置符合预期。
 - **边界**：只追加为子级，不提供“替换当前分支/插入为同级”；缩进按文本列数，不读 Markdown 列表层级；不承诺 frontmatter/完整 Mermaid 源码粘贴；宿主用合成 ClipboardEvent，未测真实系统剪贴板/触控，撤销沿用现有历史但未单独点验。
 
@@ -1976,7 +1976,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **移动的是焦点节点**：`moveSelected(direction, id = this.selected)` 接受事件来源的节点 id，避免 input 还聚焦、`selected` 未同步时移错节点；移动后 `afterEdit(id)` 标脏、压历史、恢复焦点。
 - **界面**：工具栏下增加第二行提示 `Alt+↑/↓ 移动同级；单独方向键仍在输入框内移动光标。`，中英文同步。
 - **测试**：新增 `tests/mindmapShortcuts.test.ts` 5 例，覆盖 Alt 映射、普通方向键、Ctrl/Meta/Shift、repeat、非方向键；全量 **485 例 / 40 文件**。
-- **构建**：`main.js` **465,534 B** / `7726B0DC120477FC1CB9E789FADD0F747E2CD8D7A9C9854CE8BDDA3F1B937267`；`styles.css` **58,493 B** / `8D2072930776ABA15B24760EE50625C300E2D86990138CB65C70685DACADFD80`；manifest 402 B；已部署 `E:\test` 并校验哈希。
+- **构建**：`main.js` **465,534 B** / `7726B0DC120477FC1CB9E789FADD0F747E2CD8D7A9C9854CE8BDDA3F1B937267`；`styles.css` **58,493 B** / `8D2072930776ABA15B24760EE50625C300E2D86990138CB65C70685DACADFD80`；manifest 402 B；已部署 `<test-vault>` 并校验哈希。
 - **宿主验收**：`_probe-mindmap-alt.md` 6 节点，合成事件下 Alt+Down 把“前端/后端”换位并保持焦点、Alt+Up 恢复；普通 ArrowDown、Alt+Shift+Down、repeat 都不移动，根节点 Alt+Up 不变，撤销恢复原顺序。真实键盘用 `AttachThreadInput` 抢回前台后 `SendKeys` 触发 Alt+Down/Up，顺序同样换位并恢复。
 - **边界**：不支持方向键导航（在节点间移动焦点）；repeat 被忽略，长按不会连续移动；真实键盘只点验 Alt+Down/Up 各一次，未覆盖 IME 组合输入、不同键盘布局、真实触控；测试笔记未保存。
 
@@ -1989,7 +1989,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **回退边界**：只接受 `timeline`、`timeline LR`、`timeline TD`；`timeline sideways` 等未知方向退回源码。含 `accTitle`/`accDescr` 或内部 `%%` 注释的 timeline 也退回源码，因为当前模型无法安全往返这些行。
 - **kanban 旁路**：解析时跳过 `accTitle`/`accDescr`，不再把它们当成卡片；遇到这类行仍走源码回退。
 - **实现**：`src/formSpec.ts` 增加 direction 字段与首行生成；`src/editCapability.ts` 的 `FORM_ADVANCED_SYNTAX` 对 timeline 保留注释参与检测，并把匹配对象改成 `entry.text.trim()`，缩进的 `accTitle` 不再漏判。
-- **测试/构建**：新增 formSpec 3 例、editCapability 2 例；全量 **489 例 / 40 文件**，tsc 干净。`main.js` **466,967 B** / `C0ED88821AFE657923E82734EE0C9FF457CCB5398999C7F4EB5325375EA4172B`；`styles.css` **58,493 B** / `8D2072930776ABA15B24760EE50625C300E2D86990138CB65C70685DACADFD80`；manifest 402 B / `007BB45F0E87051388BE3606984973CAF690240C574D13907824BC18EF0983F8`。已部署 `E:\test` 并校验哈希。
+- **测试/构建**：新增 formSpec 3 例、editCapability 2 例；全量 **489 例 / 40 文件**，tsc 干净。`main.js` **466,967 B** / `C0ED88821AFE657923E82734EE0C9FF457CCB5398999C7F4EB5325375EA4172B`；`styles.css` **58,493 B** / `8D2072930776ABA15B24760EE50625C300E2D86990138CB65C70685DACADFD80`；manifest 402 B / `007BB45F0E87051388BE3606984973CAF690240C574D13907824BC18EF0983F8`。已部署 `<test-vault>` 并校验哈希。
 - **宿主验收**：`_probe-timeline-019.md` 第一块 TD 预览纵向（viewBox 528×236，日期 x 固定、y 递增），改标题后首行仍 `timeline TD`；第二块 LR 保存后首行 `timeline LR`，重开回显 LR，切回自动后首行 `timeline`；无修改直接保存，文件 SHA256 前后一致；`accTitle`、内部注释、kanban `accTitle` 三块都打开源码面板并提示。截图 `_probe/timeline-019-td.png`、`_probe/timeline-019-form-td.png`。
 - **边界**：timeline 内部注释仍不能进表单；方向只支持 LR/TD/自动；真实触控、IME 未覆盖。
 
@@ -2001,7 +2001,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **窄窗属性栏避让**：`src/editor/modal.ts` 的同一断点 resize 不再直接 return；属性栏 open 时延迟 `fitSelectionAroundInspector(true, true)` 重算。`refresh()` 在 selection 原因、属性栏 open、非 wide 布局下也走同一条 refit；refit 不覆盖首次打开的 pan 备份，关闭面板仍能恢复。
 - **mindmap after 落点线**：新增纯函数 `lastVisibleInSubtree(doc, id, collapsed)`，沿可见子树找到最后一个节点。dragover 的 after 标记从目标行移到该行，并用目标输入框左边界减 marker 行左边界写 `--pg-drop-left`，线缩进到最终层级；inside 仍用整行虚线框 + 左侧内阴影。drop 仍调用 `moveNodeRelative(..., "after")`，模型不变。
 - **flowchart 源码定位高亮**：`src/editor/drawer.ts` 在 textarea 后加只读 `.pg-code-focus-line`，按 anchor 的起止行、padding 与 lineHeight 定位；输入、关闭抽屉或 typing 时隐藏，textarea 滚动时重定位。选区、光标与保存逻辑不变，高亮层 `pointer-events:none`。
-- **测试/构建**：`mindmapMoveRelative` 7 例（新增 2 例覆盖子树最后可见行与折叠边界）、新增 `drawerFocusLine` 2 例。全量 **493 例 / 41 文件**，tsc 干净。`main.js` **470,836 B** / `78CE64F0ACC6843AAF8F863EA28C14BA5EFD538798C7FE11700236406CA1B61D`；`styles.css` **59,234 B** / `2A78914EF6DD0FF430B0FA27FCB096E04B072FBEAA5C486BEEEA617E0200001B`；manifest 402 B / `72825E7BBCA67278E382C100D6B6DA7E398D8227D026628E5A8BD21C5A8DBCD3`。已部署 `E:\test`，三文件哈希一致；reload 前先 `await app.plugins.loadManifests()`。
+- **测试/构建**：`mindmapMoveRelative` 7 例（新增 2 例覆盖子树最后可见行与折叠边界）、新增 `drawerFocusLine` 2 例。全量 **493 例 / 41 文件**，tsc 干净。`main.js` **470,836 B** / `78CE64F0ACC6843AAF8F863EA28C14BA5EFD538798C7FE11700236406CA1B61D`；`styles.css` **59,234 B** / `2A78914EF6DD0FF430B0FA27FCB096E04B072FBEAA5C486BEEEA617E0200001B`；manifest 402 B / `72825E7BBCA67278E382C100D6B6DA7E398D8227D026628E5A8BD21C5A8DBCD3`。已部署 `<test-vault>`，三文件哈希一致；reload 前先 `await app.plugins.loadManifests()`。
 - **宿主验收**：600px narrow 属性栏打开时选中节点 C 右边界 248.4 < 面板左边 268.4；切选 A 后 `overlap:false`，500px tiny 与 450×620 也完全可见。mindmap 把“文档”拖到“前端”下沿，落点线出现在最后可见行“测试”下沿、`--pg-drop-left:60px`，放下后文档在整个前端子树之后，撤销恢复。flowchart 选中边 A→B2 时 textarea 选区 66–76（第 5 行），未聚焦时高亮条 `startLine:"4"`、3px 左条 + 15% 蓝底。截图 `_probe/narrow-refit-0191.png`、`_probe/mindmap-drop-after-0191-fixed.png`、`_probe/source-band-0191-final.png`。
 - **边界**：窄窗只测 600/500/450 三档；mindmap 真实鼠标拖拽仍只验合成 drag 事件；源码条只覆盖 anchor 起止范围，不解析跨多行节点定义。不改 Mermaid 源码模型、保存/撤销契约与图表类型。
 
@@ -2015,7 +2015,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **为什么没换 CodeMirror**：独立视图会引入 focus、选区、IME、undo、关闭生命周期的新风险；镜像约 40 行，保留原 textarea，输入/保存/撤销契约不变。
 - **淡入**：`pg-focus-line-in 140ms ease-out`；`prefers-reduced-motion: reduce` 下 `animation: none`。
 - **mindmap**：子级投放从纯 hover 背景改成 7% accent + hover，保留 3px 左条并加 1px accent 内描边；落点判定、autoExpand 与模型不变。
-- **测试/构建**：`drawerFocusLine` 3 例（新增软换行测量）、`uiTokens` 14 例（淡入 + drop tint）；全量 **495 例 / 41 文件**，tsc 干净。`main.js` **474,077 B** / `F5D2C95E6917155E44DD201F73A026E8D81A5B15A2A1829981EC772FB353E07D`；`styles.css` **59,545 B** / `A921DC87AFD16485FDD661464111CB9EECF53695F20B93428FC904A5C4677470`；manifest **404 B** / `34ACF362EF0EF63C63C5AB868425A8C79CA48C827EA49D06367FCADCBA42C836`。已部署 `E:\test`，三文件哈希一致。
+- **测试/构建**：`drawerFocusLine` 3 例（新增软换行测量）、`uiTokens` 14 例（淡入 + drop tint）；全量 **495 例 / 41 文件**，tsc 干净。`main.js` **474,077 B** / `F5D2C95E6917155E44DD201F73A026E8D81A5B15A2A1829981EC772FB353E07D`；`styles.css` **59,545 B** / `A921DC87AFD16485FDD661464111CB9EECF53695F20B93428FC904A5C4677470`；manifest **404 B** / `34ACF362EF0EF63C63C5AB868425A8C79CA48C827EA49D06367FCADCBA42C836`。已部署 `<test-vault>`，三文件哈希一致。
 - **宿主验收**：D→E 修复后 band 705–740、height 35、镜像 delta 0，`scrollTop=109`；窄抽屉 clientWidth 234 时 band 宽 210、height 55、delta 0；手动滚回顶部 band 同步下移 113px；no-preference 下淡入 0.14s、宿主 reduced-motion 下 none；深色 15% 蓝底 + 3px 蓝边。mindmap inside 连续 4 次 dragover 稳定，7% 背景 + 1px 内描边。截图 `_probe/softwrap-fixed-0192-v2.png`、`_probe/softwrap-fixed-dark-0192.png`、`_probe/mindmap-inside-0192.png`。
 - **边界**：已选中后只缩窄抽屉、不重新选择时，条会重测宽度但不会自动重居中，底部可能被裁约 13px；根因是抽屉固定高度 + `overflow:hidden`，而 `scrollTop` 未随软换行后的条高同步，后续按需做最小滚动调整，不用 `scroll-margin`/`contain:layout`/宽度阈值。真实鼠标拖拽/触控、IME 未重跑，已列入 HANDOFF §47.6 的后续 P2/P3。测试笔记未保存，可留样例。
 
@@ -2027,7 +2027,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **边界规则**：定位范围本身高于 textarea 可视高度时无法完整展示，固定显示范围起始处，避免上、下越界调整来回拉扯；用户主动滚动或拖抽屉高度期间不抢滚动。
 - **纯函数**：新增 `src/editor/focusLineScroll.ts` 的 `focusLineScrollTop()`，按 `scrollTop/clientHeight/padding/contentTop/height/maxScroll` 返回最小调整；完整可见返回 `null`，超高范围直接取 `clamp(contentTop,0,maxScroll)`，其余只处理上/下越界并夹取。
 - **drawer 接入**：窗口/抽屉宽度变化后 160ms 防抖重测；拖动抽屉期间不 settle，`pointerup/pointercancel` 后按需调整；textarea `scroll` 只更新时间戳并重绘，不反向改 `scrollTop`；`focusSelection` 的居中滚动也按 viewport 计算，超高时滚到范围起始。
-- **测试/构建**：新增 `focusLineScroll` 7 例；全量 **502 例 / 42 文件**，tsc 干净。`main.js` **477,249 B** / `2F2057193C0C90DDBFA10667B3B49CB7D5EB2F2BAAA9FC9DED97294E2B4667EA`；`styles.css` **59,545 B** / `A921DC87AFD16485FDD661464111CB9EECF53695F20B93428FC904A5C4677470`；manifest **403 B** / `5107D53ACFFE85860099286CFE36D6D1E22C11575081E737AFF15E6BD533A495`。已部署 `E:\test`，三文件哈希一致。
+- **测试/构建**：新增 `focusLineScroll` 7 例；全量 **502 例 / 42 文件**，tsc 干净。`main.js` **477,249 B** / `2F2057193C0C90DDBFA10667B3B49CB7D5EB2F2BAAA9FC9DED97294E2B4667EA`；`styles.css` **59,545 B** / `A921DC87AFD16485FDD661464111CB9EECF53695F20B93428FC904A5C4677470`；manifest **403 B** / `5107D53ACFFE85860099286CFE36D6D1E22C11575081E737AFF15E6BD533A495`。已部署 `<test-vault>`，三文件哈希一致。
 - **宿主验收**：正常选 D→E 时 band 702–737；modal 缩到 600px、textarea clientWidth 517→314 后 scrollTop 自动 112→132.5，band 701.5–736.5 完整可见。超高范围图在 400px 下 band height 176 > viewport 84，contentTop=scrollTop=43，band top 锚定 textarea top + padding 8，底部越出但不再上下调整。
 - **边界**：只处理纵向滚动；用户主动滚动后 200ms 内不自动调整；拖抽屉只覆盖 pointer 事件，真实触控/IME 未重跑；不改 Mermaid 源码、保存/撤销契约与图表类型。
 
@@ -2040,7 +2040,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **宿主复现**：`_probe-softwrap-0192.md` 选中 D→E 后立即 600→500 + resize，等 340ms 仍是 scrollTop 173、band 721–776、area 662–766.5、`bandVisible:false`；再 resize 一次才到 190 / 704–759 / 可见，证明第一次 settle 被跳过。
 - **为什么不做 expected 值匹配**：曾记录 expectedProgrammaticScrollTop 再比对，宿主仍失败；布局变化本身也会触发 `scroll`，无法可靠反推“这次是谁滚的”。最终改成只认明确用户输入。
 - **实现**：新增 `src/editor/scrollIntent.ts`（`markUser()` / `lastUserAt` / `isRecentUser(200ms)`）；`drawer.ts` 的 `scroll` 只调 `positionFocusLine()`，在 `wheel`（passive）/ `touchstart`（passive）/ `pointerdown` / `keydown` 时才标记；`applyScrollTop()` 只 clamp 后赋值，不再登记预期值。
-- **测试/构建**：新增 `scrollIntent` 1 例；`drawerFocusLine` 增至 4 例（scroll 不算用户、wheel 才算）。全量 **504 例 / 43 文件**，tsc 干净。`main.js` **477,964 B** / `BF8683979A182227E9DF3AB0BF3532BA4D5F4B336779AB0C4B7F3B43C9ADA1F8`；`styles.css` **59,545 B** / `A921DC87AFD16485FDD661464111CB9EECF53695F20B93428FC904A5C4677470`；manifest **403 B** / `847330BAD4700B093CBFE73A6400B3C7F2CD014A5AE908E8A403C2C2EB89A297`。已部署 `E:\test`，三文件哈希一致。
+- **测试/构建**：新增 `scrollIntent` 1 例；`drawerFocusLine` 增至 4 例（scroll 不算用户、wheel 才算）。全量 **504 例 / 43 文件**，tsc 干净。`main.js` **477,964 B** / `BF8683979A182227E9DF3AB0BF3532BA4D5F4B336779AB0C4B7F3B43C9ADA1F8`；`styles.css` **59,545 B** / `A921DC87AFD16485FDD661464111CB9EECF53695F20B93428FC904A5C4677470`；manifest **403 B** / `847330BAD4700B093CBFE73A6400B3C7F2CD014A5AE908E8A403C2C2EB89A297`。已部署 `<test-vault>`，三文件哈希一致。
 - **宿主验收**：选中 D→E 后立即 600→500 + resize，等 340ms：scrollTop 190、scrollHeight 318、clientWidth 214、band 704–759、`bandVisible:true`；手动滚轮 + scrollTop 80 后再缩到 450，scrollTop 仍 80，未被 settle 抢回。
 - **边界**：用户输入后 200ms 保护窗保留；“明确输入”只覆盖 wheel / touchstart / pointerdown / keydown，真实触控板惯性、IME 与所有平台键盘布局未重跑；不改 Mermaid 源码、保存/撤销契约与定位条几何。
 
@@ -2050,10 +2050,10 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 
 - **版本 0.19.5（重建摘要）**
 - **缺口**：Pele 的 timeline 用单独一行 `2023` 表示 period，用 `2024 : 事件` 表示事件。旧表单生成时用 `row.text || "事件"` 兜底，用户只改标题或其它行，原来的 period 会被写成 `2023 : 事件`，语义从“只有时间的节点”变成事件。
-- **实现**：`D:/AIH/OAI/pele-editor/src/formSpec.ts` 的 timeline 行生成先取非空 `text` / `extra`：两者都空只写日期；有事件保留 `日期 : 事件`；只有补充没有事件时写 `日期 : 事件 : 补充`。行字段提示同步说明“事件留空时写为只有时间的节点（period）”。
+- **实现**：`<repo>/src/formSpec.ts` 的 timeline 行生成先取非空 `text` / `extra`：两者都空只写日期；有事件保留 `日期 : 事件`；只有补充没有事件时写 `日期 : 事件 : 补充`。行字段提示同步说明“事件留空时写为只有时间的节点（period）”。
 - **不变**：方向字段、`accTitle`/`accDescr` 与内部 `%%` 注释回退、保存/撤销契约、其他图表都不动。
-- **测试/构建**：`formSpec` 新增 2 例（裸时期往返 + Pele `parse()` 不抛；只有补充时保留事件占位）。全量 **506 例 / 43 文件**，tsc 干净。`main.js` **478,449 B** / `BFE40BCBD0BA581298A958E84D37CF45AD5A46AAE841B113FDB878429BFA6E52`；`styles.css` **59,545 B** / `A921DC87AFD16485FDD661464111CB9EECF53695F20B93428FC904A5C4677470`；`manifest.json` 403 B / `B2A6715880A9084189063194005603EC5FDD2D30CAB67FF288B626F1E070D22D`。已部署 `E:\test`，三文件哈希一致。
-- **宿主验收**：`E:/test/_probe-timeline-period.md` 第一块含 `2023`、`2024 : 立项`、`2025`；只改标题保存后两个裸时期仍是裸行，没有被写成 `2023 : 事件` / `2025 : 事件`；预览 `svg.pele.pele-timeline` 文本为 `阶段验收 0.19.5 早期 2023 2024 立项 后期 2025`。
+- **测试/构建**：`formSpec` 新增 2 例（裸时期往返 + Pele `parse()` 不抛；只有补充时保留事件占位）。全量 **506 例 / 43 文件**，tsc 干净。`main.js` **478,449 B** / `BFE40BCBD0BA581298A958E84D37CF45AD5A46AAE841B113FDB878429BFA6E52`；`styles.css` **59,545 B** / `A921DC87AFD16485FDD661464111CB9EECF53695F20B93428FC904A5C4677470`；`manifest.json` 403 B / `B2A6715880A9084189063194005603EC5FDD2D30CAB67FF288B626F1E070D22D`。已部署 `<test-vault>`，三文件哈希一致。
+- **宿主验收**：`<test-vault>/_probe-timeline-period.md` 第一块含 `2023`、`2024 : 立项`、`2025`；只改标题保存后两个裸时期仍是裸行，没有被写成 `2023 : 事件` / `2025 : 事件`；预览 `svg.pele.pele-timeline` 文本为 `阶段验收 0.19.5 早期 2023 2024 立项 后期 2025`。
 - **边界**：没有新增“时期/事件”类型列，用“事件留空”表达 period；通用表单仍会规范化缩进与区域顺序，不承诺未改保存逐字节相同；只有补充没有事件时仍写“事件”占位。
 
 ---
@@ -2061,10 +2061,10 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 ## 51. 0.19.6 的甘特多标签编辑（行内复选面板、保序去重、只改目标行、两段 Esc、宿主验收与边界）。
 
 - **版本 0.19.6（重建摘要）**
-- **缺口**：0.19.5 的标签单元格是单选（`src/dataEditors.ts:554-565`，只取 `row.tags?.[0]`，change 时替换成 `[select.value]`）。源码里的 `done, crit` 在表单里只显示 `done`，改成 `active` 保存后 `crit` 被静默丢弃。Pele 的 `D:/AIH/OAI/_pele/src/diagrams/gantt/db.ts:162-164` 会连续应用多个标签，`done/active/crit/milestone/vert` 是独立布尔；parse/serialize 本来就保留全部标签，缺的只是表单编辑层。
+- **缺口**：0.19.5 的标签单元格是单选（`src/dataEditors.ts:554-565`，只取 `row.tags?.[0]`，change 时替换成 `[select.value]`）。源码里的 `done, crit` 在表单里只显示 `done`，改成 `active` 保存后 `crit` 被静默丢弃。Pele 的 `<pele-upstream>/src/diagrams/gantt/db.ts:162-164` 会连续应用多个标签，`done/active/crit/milestone/vert` 是独立布尔；parse/serialize 本来就保留全部标签，缺的只是表单编辑层。
 - **实现**：`src/dataModel.ts` 新增 `normalizeGanttTags`（trim/小写/合法/去重保序）、`toggleGanttTag`（非法忽略，有则删无则追加）、`ganttTagLabel`（空 `—`、单个标签、多个 `首个 +N`）。`src/dataEditors.ts` 把标签下拉换成按钮 + 行内 `.pg-tag-editor` 复选面板（5 个 checkbox，change 调 `toggleGanttTag`、刷新按钮并 `touch()`）；点面板外关闭，`renderTable/buildBody/onClose` 清面板。标签按钮有 `aria-haspopup`/`aria-expanded` 和完整 title。
 - **Esc 分层**：document/panel 的 keydown 都抢不到 Obsidian Modal 的 scope，最终覆盖 `DataEditorModal.onEscapeKey(event)`：面板开时 `preventDefault()` 只关面板，否则 `this.close()`。宿主验证第 1 次 Esc 只关面板、第 2 次关表单；点面板外也只关面板。
-- **测试/构建**：新增 `tests/ganttTags.test.ts` 5 例（normalize/toggle/label/parse+serialize 保留 `done, crit`）。全量 **511 例 / 44 文件**，tsc 干净。`main.js` **482,468 B** / `FDD06E3633FFA3D2F1B2B502DE9CF243FA1539DC032F813DD293C453525704E1`；`styles.css` **60,323 B** / `28C11FD9DCBB2C979CFDD95450A930A4E75CE45590D663F0A5F75690A827DA70`；`manifest.json` **403 B** / `BC326875CED26CAF776F9195DFB119AD48FB139BEE9FFDC3C7BA9460DEABBE87`。已部署 `E:\test`，三文件哈希一致；旧部署备份 `_backup/test-vault-0.19.5`。
+- **测试/构建**：新增 `tests/ganttTags.test.ts` 5 例（normalize/toggle/label/parse+serialize 保留 `done, crit`）。全量 **511 例 / 44 文件**，tsc 干净。`main.js` **482,468 B** / `FDD06E3633FFA3D2F1B2B502DE9CF243FA1539DC032F813DD293C453525704E1`；`styles.css` **60,323 B** / `28C11FD9DCBB2C979CFDD95450A930A4E75CE45590D663F0A5F75690A827DA70`；`manifest.json` **403 B** / `BC326875CED26CAF776F9195DFB119AD48FB139BEE9FFDC3C7BA9460DEABBE87`。已部署 `<test-vault>`，三文件哈希一致；旧部署备份 `_backup/test-vault-0.19.5`。
 - **宿主验收**：`_probe-gantt-tags.md` 第一块 `完成关键 : done, crit, t1, 2026-11-01, 2d`、第二块 `进行关键 : active, crit, t2, 2026-11-03, 2d`；按钮回显 `done +1` / `active +1`，title 为完整列表；第一行勾选 milestone 后按钮 `done +2`，保存只改该行为 `完成关键 :done, crit, milestone, t1, 2026-11-01, 2d`，第二行未动；重开回显 `done +2` / `active +1`。截图 `_probe/gantt-tags-0196.png`。
 - **边界**：标签组合仍是 Pele 原生语义，多个布尔同时生效时颜色/状态优先级由 Pele 决定；插件只保证不丢标签。面板是编辑器 UI 状态，不写源码、不进撤销历史；未重跑真实触控、IME 与其他图表。
 
@@ -2078,7 +2078,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **Mermaid 原生路径**：调用 Extras 的 `addMermaid(source)`，成功时插入框/文字/连线等独立元素；Git graph 等返回整图时插入 image 并明确提示“已作为图像插入”。
 - **SVG 元素路径**：用 Pele 对当前草稿重新渲染自包含 SVG，默认透明背景，调用 `importSVG()` 后插入；成功提示可能被 Excalidraw 近似处理。
 - **目标画布**：只列已打开且可编辑的 Excalidraw；active 优先，同一文件多分屏按路径去重；0 个提示“请先打开一个 Excalidraw 画布”，1 个直接写，多个先弹选择。写入前复核 leaf/view/path/只读，转换耗时后目标关闭或切换会取消并提示。
-- **测试/构建**：新增 `tests/excalidrawTargets.test.ts` 6 例、`tests/migration.test.ts` 5 例；全量 **522 例 / 46 文件**，tsc 干净。`main.js` **499,393 B** / `7621563FF03A6B7F968A9ABE6474ECCFE6536E0EE7840327B9691A5AF0EF6088`；`styles.css` **61,464 B** / `6936FF8C40809A9747AF0AED10001653FAAE9833C89E2B7433C8BB3209CB15F7`；`manifest.json` **466 B** / `D62D7CD3CA9DC5EE0AA31CEEBDBAFC2C3DD4A4BA9BC2075E315F944DC510F83F`。已部署 `E:\test\.obsidian\plugins\pele-visual-workbench`。
+- **测试/构建**：新增 `tests/excalidrawTargets.test.ts` 6 例、`tests/migration.test.ts` 5 例；全量 **522 例 / 46 文件**，tsc 干净。`main.js` **499,393 B** / `7621563FF03A6B7F968A9ABE6474ECCFE6536E0EE7840327B9691A5AF0EF6088`；`styles.css` **61,464 B** / `6936FF8C40809A9747AF0AED10001653FAAE9833C89E2B7433C8BB3209CB15F7`；`manifest.json` **466 B** / `D62D7CD3CA9DC5EE0AA31CEEBDBAFC2C3DD4A4BA9BC2075E315F944DC510F83F`。已部署 `<test-vault>\.obsidian\plugins\pele-visual-workbench`。
 - **宿主验收**：旧版启用状态下启用新版后，新版 enabled、旧版 disabled，设置带入；flowchart 原生路径 8 元素（3 rectangle + 3 text + 2 arrow，绑定关系正确）；xychart 先改标题再点 SVG，插入 35 元素且柱/文字独立、中文保留；gitGraph 返回 1 个 image；普通 kanban 与回退源码 kanban 入口可用；多画布选择、同文件多分屏去重（3 leaf 列 2 项）、0 画布、目标关闭竞态、Extras 缺失都通过；flowchart 插入后 undo 460→452 并重开仍 452，SVG 路径也可撤销。
 - **边界**：只写已打开画布，不创建/切换文件；不反向写回 Mermaid；整图回退时不可拆成节点；SVG 外观是 Excalidraw 近似；真实用户 Ctrl+Z 的合成事件无法作为证据（Excalidraw 不处理 untrusted 事件），撤销结论来自 `api.history.undo()` + 重开；触控、Excalidraw 深色/多窗口与实际鼠标全流程未覆盖。
 
@@ -2102,7 +2102,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **P2 发布前复核**：0.20.1 在 `addElementsToView()` 前复核，但 Excalidraw 2.29.4 会先异步处理文本再更新画布。0.20.2 改走 `view.addElements({ ..., validateBeforePublish })`，把 `assertTargetUsable()` 放进回调；回调在文本解析后、`updateScene` 前同步执行，目标关闭/换文件/只读时抛错，Excalidraw 不发布。旧版 Excalidraw 没有 `view.addElements` 时退回共享 `addElementsToView()`，仍保留写入前复核。
 - **P3 实例释放**：`acquireAutomate(view)` 返回 `{ ea, owned }`；有 `getAPI` 时 `owned:true`，旧版共享实例 `owned:false`。`sendToTarget()` 在 `finally` 中只对 `owned` 实例调 `destroy()`，成功、转换失败、发布拒绝都不会留下转换元素/图像。
 - **测试**：`tests/excalidrawBridge.test.ts` 的 FakeView 在 `addElements()` 中依次执行 `beforePublish`、`validateBeforePublish`、计数写入；新增“进入写入后、发布前目标失效”与“转换失败也释放实例”2 例；全量 **532 例 / 48 文件**，tsc 干净。
-- **构建产物**：`main.js` 503,514 B / `BFED8D093B03FA598AEB36298C9C04C98CAD4D75C7EECB6489FE0F95193B0CAD`；`styles.css` 61,464 B / `6936FF8C40809A9747AF0AED10001653FAAE9833C89E2B7433C8BB3209CB15F7`；`manifest.json` 466 B / `CA35990EC0D2727CCEA0E201646D8A18EF0D9B9D0E53C2033AF5DC3ADF300D49`。已部署 `E:\test` 并 reload。
+- **构建产物**：`main.js` 503,514 B / `BFED8D093B03FA598AEB36298C9C04C98CAD4D75C7EECB6489FE0F95193B0CAD`；`styles.css` 61,464 B / `6936FF8C40809A9747AF0AED10001653FAAE9833C89E2B7433C8BB3209CB15F7`；`manifest.json` 466 B / `CA35990EC0D2727CCEA0E201646D8A18EF0D9B9D0E53C2033AF5DC3ADF300D49`。已部署 `<test-vault>` 并 reload。
 - **宿主证据**：宿主 0.20.2、`typeof view.addElements === "function"`；P2 在发布回调中把 `viewModeEnabled=true`，结果场景 **452→452**、`wrote:false`、Notice 为“目标画布已关闭、切换或变为只读，本次插入已取消。”；P3 连续两次 Mermaid 发送得到 `created:2 / destroyed:2`。
 - **边界**：当前 Excalidraw 没有 `view.addElements` 时只能走共享实例回退；`destroy()` 只释放 `getAPI` 创建的实例，旧版共享实例由 Excalidraw 管理。真实用户键盘 Ctrl+Z 仍受合成事件限制，撤销证据以 `api.history.undo()` + 重开为准。
 
@@ -2116,7 +2116,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **反转与保存**：反转会反转完整 stops 数组，不再只交换首尾；seriesColorsFromStops 对“节点数 = 色标数”直接返回原数组，避免插值漂移；ManagedSeries.stops 与预设保存都保留完整 16 色，两色旧格式仍按首尾插值。
 - **宿主修复**：Obsidian 的 window.prompt() 会直接抛 “prompt() is not supported.”，导致“保存为色序列预设”静默不可用。0.21.1 新增 src/editor/namePrompt.ts，用 Obsidian Modal + Setting 取名、Enter 提交、空名取消；颜色预设与色序列预设都改走它。
 - **Pie 保真**：顺带修复 pie title 八段占比 这类同行标题在 Pie 表单打开再保存时丢失的问题；parsePie 现在先取 pie 后文本，识别同行 title 与 showData，并保留不相关内容。
-- **测试/构建**：新增 tests/colorRoutes.test.ts 10 例、tests/dataEditors.test.ts 同行 title 2 例；全量 **544 例 / 49 文件**，tsc 干净。main.js **513,117 B** / DB7936E882DD8DDF9F4EC2625916C2E5B100304B4EC52ED11B97F809736CF83B；styles.css **61,464 B** / 6936FF8C40809A9747AF0AED10001653FAAE9833C89E2B7433C8BB3209CB15F7；manifest.json **465 B** / 9FE99E6896EDEBE4A878EEFF9A2E3F6992FC448F7BBC24A24E5FBE6193187312。备份 _backup/test-vault-0.21.0，三文件已部署 E:/test，宿主 0.21.1 enabled。
+- **测试/构建**：新增 tests/colorRoutes.test.ts 10 例、tests/dataEditors.test.ts 同行 title 2 例；全量 **544 例 / 49 文件**，tsc 干净。main.js **513,117 B** / DB7936E882DD8DDF9F4EC2625916C2E5B100304B4EC52ED11B97F809736CF83B；styles.css **61,464 B** / 6936FF8C40809A9747AF0AED10001653FAAE9833C89E2B7433C8BB3209CB15F7；manifest.json **465 B** / 9FE99E6896EDEBE4A878EEFF9A2E3F6992FC448F7BBC24A24E5FBE6193187312。备份 _backup/test-vault-0.21.0，三文件已部署 <test-vault>，宿主 0.21.1 enabled。
 - **宿主证据**：Flow 16 节点渲染逐色等于四组预设，紫黄首 #9383ca 末 #f6e9bf；紫黄 min 对比 4.98、A16 13.6，蓝橙 6.34、青柠 7.18；粉紫反转后 A1 #8e7ad8、A16 #f7b5cd。Pie 四组均写入 pie1–pie8，青柠渲染 8 个 path.pele-slice 为 rgb(66,189,178)…rgb(244,237,175)，标题“八段占比”保留。XY 8 系列四组分别写入 8 色 plotColorPalette，渲染 8 根柱逐色一致；单系列只使用第 1 槽。预设保存弹窗成功写入 16 个 stop 到 data.json，色块 title 为“16 色 · #42bdb2 → #f4edaf”。导出 SVG 保留全部 16 个 RGB fill，PNG 3× 为 6327×192；Pie PNG 1200×1056、XY PNG 2100×1500 均正常。
 - **边界**：16 色短路线相邻色标差异较小，适合表达顺序/渐变语义，不适合需要强区分的分类；Pie 的 8 个浅色扇区在浅色主题下相邻对比有限，但百分比与图例仍可读。演示色带仍是固定 HEX，不随皮肤变化；未改纸感/墨线/石板/暖砂皮肤。
 
@@ -2128,7 +2128,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **目标**：按用户要求把 Outrun / Sunset / Flame / Iceberg 四组内置两色预设从色序列列表移除；内置只保留紫黄夕阳 / 蓝橙时刻 / 粉紫微光 / 青柠清晨四组 16 色短路线。
 - **实现**：`BUILTIN_SERIES_PRESETS` 改为 `[...COLOR_ROUTE_PRESETS]`；设置页说明改为“内置色序列只有四组 16 色短路线……旧的两色序列若已保存在设置里仍可读取”。
 - **兼容**：只删内置列表，不删除设置、不迁移用户数据。旧两色预设仍按 `{first,last}` 读取：`seriesPresetStops` 返回规范化小写首尾，`seriesColors` 仍按两色插值，`cleanSeriesPreset` 仍接受。
-- **测试/构建**：`tests/colorRoutes.test.ts` 改为断言四个旧 id 不在内置列表、且字面旧数据仍能读出 `#1d90d7 → #c421bf`；全量 **544 例 / 49 文件**，tsc 干净。`main.js` **512,898 B** / `CA172EEDB5E2F97ADD2FB3DDDCBBCE3D39C7825F827B6975DF40BBD75EB483BD`；`styles.css` **61,464 B** / `6936FF8C40809A9747AF0AED10001653FAAE9833C89E2B7433C8BB3209CB15F7`；`manifest.json` **465 B** / `9F126CB83908B924D19D102AF50641E56CEC795D3F09182B2A887DF66D40BB39`。备份 `_backup/test-vault-0.21.1`，三文件部署 `E:\test`。
+- **测试/构建**：`tests/colorRoutes.test.ts` 改为断言四个旧 id 不在内置列表、且字面旧数据仍能读出 `#1d90d7 → #c421bf`；全量 **544 例 / 49 文件**，tsc 干净。`main.js` **512,898 B** / `CA172EEDB5E2F97ADD2FB3DDDCBBCE3D39C7825F827B6975DF40BBD75EB483BD`；`styles.css` **61,464 B** / `6936FF8C40809A9747AF0AED10001653FAAE9833C89E2B7433C8BB3209CB15F7`；`manifest.json` **465 B** / `9F126CB83908B924D19D102AF50641E56CEC795D3F09182B2A887DF66D40BB39`。备份 `_backup/test-vault-0.21.1`，三文件部署 `<test-vault>`。
 - **宿主证据**：打开 `_probe-appearance.md` 流程图，切“全部节点”后 `.pg-preset-chip button` 只有“紫黄夕阳 / 蓝橙时刻 / 粉紫微光 / 青柠清晨”，弹窗 innerHTML 不含 Outrun；宿主 0.21.2 enabled，modals 0、presets 0。
 - **边界**：本次只改内置预设展示与默认列表，不改色带算法、Pie/XY 采样、皮肤或写回格式；已保存的旧两色预设仍可用，但不会自动转成 16 色 stops。
 
@@ -2142,7 +2142,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **CSS**：`--pg-focus-ring` 浅色 `#2196f3` / 深色 `#64b5f6`；四套皮肤 × 浅/深共 8 组 `data-skin-sync` token（surface / panel / text / text-muted / border / color-info / gray 50/100/200/400/500/600/900 / radius）；[data-skin-sync] 容器把 Obsidian 的 primary/secondary/interactive/text 变量映射到 `--pg-*`；固定形状 `.pg-chip` 9999px、色块/圆点 50%、缩放条 6px。
 - **生命周期**：Flow / Builder / Mindmap / Source / Templates / Help / Assist / Excalidraw 目标选择弹窗 onOpen 调统一函数，onClose 清理；设置页切皮肤/范围/开关同时更新主窗口与设置页所在文档，已打开弹窗即时更新；主题切换纯 CSS 级联。
 - **设置预览**：`.pg-skin-preview` 与正式弹窗共用选择器，含示例按钮、输入框、面板、说明与 Pele 缩略图；不保存、不拖拽、不写回、无额外渲染循环。
-- **测试/构建**：新增 `tests/editorSkinSync.test.ts` 8 例（默认/旧字段/字符串 true、属性显隐、即时更新、obsidian 不挂、scope 独立、四皮肤浅深 token、focus ring 与固定形状、preview）；全量 **552 例 / 50 文件**，tsc 干净。`main.js` **519,235 B** / `961369EF8ED093CABD33A1F2905077521F51F160AE4133159B73D8AA942FFF0C`；`styles.css` **68,706 B** / `1865A04C555B762CE9295A2AAD56E8B92B6567A7CB5F84E827336AB31625B3BF`；`manifest.json` **465 B** / `4CA3312137D5EDE09F44EBE23D712CF84D91215AA1937E7E1AB8DBC7951E562A`。备份 `_backup/test-vault-0.21.2`，三文件部署 `E:\test`。
+- **测试/构建**：新增 `tests/editorSkinSync.test.ts` 8 例（默认/旧字段/字符串 true、属性显隐、即时更新、obsidian 不挂、scope 独立、四皮肤浅深 token、focus ring 与固定形状、preview）；全量 **552 例 / 50 文件**，tsc 干净。`main.js` **519,235 B** / `961369EF8ED093CABD33A1F2905077521F51F160AE4133159B73D8AA942FFF0C`；`styles.css` **68,706 B** / `1865A04C555B762CE9295A2AAD56E8B92B6567A7CB5F84E827336AB31625B3BF`；`manifest.json` **465 B** / `4CA3312137D5EDE09F44EBE23D712CF84D91215AA1937E7E1AB8DBC7951E562A`。备份 `_backup/test-vault-0.21.2`，三文件部署 `<test-vault>`。
 - **宿主证据**：四皮肤浅/深 computed 与规范表一致（paper 4px、ink 0px、slate 6px、warm 8px）；ink 弹窗普通按钮 0px、chip 9999px、zoombar 6px；focus-visible outline `2px solid rgb(33,150,243)`（深色 `rgb(100,181,246)`）；scope editor 时 body 无皮肤类、弹窗仍有 attr；关闭同步 attr 即时移除、close 后 class/attr 均无；同源图同步开关前后 SVG SHA256 均 `52098CC0…`、PNG 均 `95479EE2…`。
 - **边界**：设置页在 Obsidian popout 文档时需同时更新主窗口与 popout（0.22.0 已显式两处调用）；同步只改编辑器容器，不碰 Obsidian 原生 Modal 外壳与全局侧栏；导出仍只读源码与 `--pele-*`，snapshot 只复制 `pele-skin-*`；未做真实键盘 Tab 自动截图（用 `:focus-visible` computed 验证）。
 
@@ -2155,8 +2155,8 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **模型**：`src/mindmapModel.ts` 新增 `MindmapUnsupportedError` 与 `readMultilineMarkdown`，从开头的 `["` 起拼后续物理行直到结束的 ``"]``，保留 prefix / 开闭符号 / 额外缩进 / 末行；`parseMindmap` 改为索引循环，先读多行标签再判断形状。`nodeLabelText` / `setNodeLabelText` 在包装内读写内容，内容里出现会提前结束标签的 ASCII 双引号序列时拒绝。复制分支的后缀加在 Markdown 内容里，不破坏包装。
 - **交互**：`src/mindmapModal.ts` 对多行标签行渲染 `<textarea class="pg-mm-label-area">`，Enter 换行、Ctrl/Cmd+Enter 提交并失焦、Tab 切焦点、单独 Alt+↑/↓ 仍移动同级、输入法组词不触发结构快捷键；粘贴在 textarea 内保持原生。普通单行节点仍是 input，行为不变。
 - **回退**：未闭合或缺少右方括号时抛 `MindmapUnsupportedError`，入口 Notice「这个思维导图的多行 Markdown 标签没有结束反引号或右方括号，暂不能结构化编辑，请直接编辑源码。」并打开源码面板，不写文件。
-- **测试/构建**：新增 `tests/mindmapMultiline.test.ts` 10 例、`tests/mindmapLabelShortcuts.test.ts` 5 例；全量 **568 例 / 52 文件**，tsc 干净。`main.js` **524,485 B** / `FE973DC84AFF68FDE2697A7EBB1EE4E80E2FF614F24D5BC8F355C09F2E922586`；`styles.css` **69,015 B** / `E37A053F7E172E5A748C8CEC529A92E7E3A446CE1B853FE1CCF27AB42D54C39C`；`manifest.json` **465 B** / `C130FC77E84A9A62260106E5225478EEF4496C175F1502714AF58BB2FFF8E2A7`。备份 `_backup/test-vault-0.22.0`，三文件部署 `E:\test`。
-- **宿主证据**：块3 未闭合打开源码面板并显示原因、文件不变；块4 单行标签 Enter 仍新增同级，放弃后文件不变；块1 多行标签保存后重开两行 textarea 值正确，导出 SVG 22,000 B / PNG 60,715 B（1476×309）均含三行文本与加粗/斜体/emoji。截图见 `D:/AIH/OAI/_probe/mindmap-multiline-export-023.png`。
+- **测试/构建**：新增 `tests/mindmapMultiline.test.ts` 10 例、`tests/mindmapLabelShortcuts.test.ts` 5 例；全量 **568 例 / 52 文件**，tsc 干净。`main.js` **524,485 B** / `FE973DC84AFF68FDE2697A7EBB1EE4E80E2FF614F24D5BC8F355C09F2E922586`；`styles.css` **69,015 B** / `E37A053F7E172E5A748C8CEC529A92E7E3A446CE1B853FE1CCF27AB42D54C39C`；`manifest.json` **465 B** / `C130FC77E84A9A62260106E5225478EEF4496C175F1502714AF58BB2FFF8E2A7`。备份 `_backup/test-vault-0.22.0`，三文件部署 `<test-vault>`。
+- **宿主证据**：块3 未闭合打开源码面板并显示原因、文件不变；块4 单行标签 Enter 仍新增同级，放弃后文件不变；块1 多行标签保存后重开两行 textarea 值正确，导出 SVG 22,000 B / PNG 60,715 B（1476×309）均含三行文本与加粗/斜体/emoji。截图见 `<probe-dir>/mindmap-multiline-export-023.png`。
 - **边界**：首版继续现有大纲编辑器，不迁移 Flow 树形画布；只支持 Pele 已支持的 ``["`…`"]`` 形式；输入框不渲染行内 Markdown；未做真实触控、IME 全链路和大笔记虚拟滚动。
 
 ---
@@ -2169,8 +2169,8 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **模型**：`src/mindmapModel.ts` 新增 `MIND_SHAPES`、`nodeShape`、`canSetNodeShape`、`setNodeShape`。`nodeShape` 只按 open/close 精确匹配，多行 Markdown 标签固定返回矩形；`setNodeShape` 只重写 `open/close`，保留 prefix、label、extra、indent、children、leading、directives，未改动时仍逐字节一致。
 - **规则**：带 id 前缀的节点不能选“默认”（Mermaid 没有保留 id 的无形状写法）；无前缀节点可以移除形状。标签为空，或含 `)` `]` `}` `"` 时拒绝套形状并提示原因。多行标签的下拉禁用，固定矩形。根节点在纵向/窄布局下只有矩形/圆角会保持，其它形状 Pele 会强制成胶囊。
 - **交互**：改形状不重建树，只 markDirty + pushHistory + schedulePreview + 保持选中；改名后刷新下拉的 disabled / title。提示新增“行尾下拉改节点形状：只改源码开闭符号，不改标签和层级；多行标签固定矩形。根节点在窄布局下只有矩形/圆角会保持。”
-- **测试/构建**：新增 `tests/mindmapShapes.test.ts` 9 例（六形状识别、只改符号、root/无前缀、默认移除、多行固定、custom 归一化、危险标签、空标签、CRLF）；全量 **577 例 / 53 文件**，tsc 干净。`main.js` **534,011 B** / `C0256AB99733E533A14CE0B92285A339BA59B883E557470FBABF38381E0ADD3A`；`styles.css` **69,960 B** / `7FFBAEB952B829C8C636918A65F705FFF899DAA15B268EB6ADFF991AB55C612B`；`manifest.json` **466 B** / `D3148F8FDFFE98F497A932C612984BD2863CCBF82D05C60CA6B1B27C94094D4E`。备份 `_backup/test-vault-0.23.0`，三文件部署 `E:\test`。
-- **宿主证据**：`E:\test\_probe-mindmap-shapes-024.md`。块1 `root[根]` 改圆角 → `root(根)`，`a[矩形]` 改圆形 → `a((矩形))`，无前缀 `plain` 改矩形 → `[plain]`；块2 无前缀根选默认 → 裸行 `无前缀根`；块3 标签 `x)` 改圆形被拒绝并显示“标签里含有 ) ] } 或引号…”；块4 `custom((半开)` 显示“自定义（保持）”，改六边形 → `custom{{半开}}`。9 行下拉的值、选项和 disabled 状态与源码一一对应；截图 `_probe/mindmap-shapes-024.png`。
+- **测试/构建**：新增 `tests/mindmapShapes.test.ts` 9 例（六形状识别、只改符号、root/无前缀、默认移除、多行固定、custom 归一化、危险标签、空标签、CRLF）；全量 **577 例 / 53 文件**，tsc 干净。`main.js` **534,011 B** / `C0256AB99733E533A14CE0B92285A339BA59B883E557470FBABF38381E0ADD3A`；`styles.css` **69,960 B** / `7FFBAEB952B829C8C636918A65F705FFF899DAA15B268EB6ADFF991AB55C612B`；`manifest.json` **466 B** / `D3148F8FDFFE98F497A932C612984BD2863CCBF82D05C60CA6B1B27C94094D4E`。备份 `_backup/test-vault-0.23.0`，三文件部署 `<test-vault>`。
+- **宿主证据**：`<test-vault>\_probe-mindmap-shapes-024.md`。块1 `root[根]` 改圆角 → `root(根)`，`a[矩形]` 改圆形 → `a((矩形))`，无前缀 `plain` 改矩形 → `[plain]`；块2 无前缀根选默认 → 裸行 `无前缀根`；块3 标签 `x)` 改圆形被拒绝并显示“标签里含有 ) ] } 或引号…”；块4 `custom((半开)` 显示“自定义（保持）”，改六边形 → `custom{{半开}}`。9 行下拉的值、选项和 disabled 状态与源码一一对应；截图 `_probe/mindmap-shapes-024.png`。
 - **边界**：只覆盖 Pele 支持的六种规范形状与默认；不处理逐节点颜色/图标；不改 Pele 布局；多行标签仍固定矩形。
 
 ---
@@ -2181,8 +2181,8 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **目标**：选中任意非根节点，沿“根 → 选中节点”路径反向重挂，把它变成新根；旧根与路径上每一级成为子级，路径外的其它子级仍归原父级。
 - **模型**：`src/mindmapModel.ts` 新增 `findPath`、`canPromoteToRoot`、`promoteToRoot`。先摘掉路径上的父子边，再从下往上反向接回；`doc.root` 换成选中节点，按旧根缩进与 `doc.unit` 递归重排每个节点的 `indent`、`leading` 和 `directives`，保留注释、`::icon`/`:::class`、子树顺序与 CRLF。
 - **交互**：工具栏“降级”后新增「设为根」，当前根/未知节点 disabled。点击先提交输入框草稿，成功清空折叠状态并保持选中，可撤销；失败 Notice「这个节点不能设为根。」。提示说明新根保留自己的子树，原根成为它的子级。
-- **测试/构建**：新增 `tests/mindmapRoot.test.ts` 6 例（直接子级、深层重挂、根/未知 id 禁用、注释/directives/缩进、CRLF、两次提升回原形）。全量 **583 例 / 54 文件**，tsc 干净。`main.js` **537,201 B** / `D45D27EDBBE22D0C8E7B2AF72A65B4FE247FBE69B9EFB7A5AD32D05228FD48EA`；`styles.css` **69,960 B** / `7FFBAEB952B829C8C636918A65F705FFF899DAA15B268EB6ADFF991AB55C612B`；`manifest.json` **466 B** / `9A559431C3EC5900D650DF3A6151645337FB6398B766367E72F27DDF5A22BF45`。备份 `_backup/test-vault-0.24.0`，三文件部署 `E:\test`。
-- **宿主证据**：`E:\test\_probe-mindmap-root-025.md`。块1 `root[根]/a[甲]/b[乙]/c[丙]` 选中「乙」提升后源码变为 `b[乙]` 根、`c[丙]` 子级、`root[根]→a[甲]`；块2 深层 `丙` 提升后为 `c[丙]` 根、`a[甲]→root[根]→b[乙]` 与 `c1[丙1]` 两个子级，撤销恢复、重做再次提升；保存后源码与预览一致。
+- **测试/构建**：新增 `tests/mindmapRoot.test.ts` 6 例（直接子级、深层重挂、根/未知 id 禁用、注释/directives/缩进、CRLF、两次提升回原形）。全量 **583 例 / 54 文件**，tsc 干净。`main.js` **537,201 B** / `D45D27EDBBE22D0C8E7B2AF72A65B4FE247FBE69B9EFB7A5AD32D05228FD48EA`；`styles.css` **69,960 B** / `7FFBAEB952B829C8C636918A65F705FFF899DAA15B268EB6ADFF991AB55C612B`；`manifest.json` **466 B** / `9A559431C3EC5900D650DF3A6151645337FB6398B766367E72F27DDF5A22BF45`。备份 `_backup/test-vault-0.24.0`，三文件部署 `<test-vault>`。
+- **宿主证据**：`<test-vault>\_probe-mindmap-root-025.md`。块1 `root[根]/a[甲]/b[乙]/c[丙]` 选中「乙」提升后源码变为 `b[乙]` 根、`c[丙]` 子级、`root[根]→a[甲]`；块2 深层 `丙` 提升后为 `c[丙]` 根、`a[甲]→root[根]→b[乙]` 与 `c1[丙1]` 两个子级，撤销恢复、重做再次提升；保存后源码与预览一致。
 - **边界**：只支持单根树（Pele 本身不支持多根）；不重排兄弟顺序、不自动改标签；根节点不能提升；重新缩进会按 `doc.unit` 统一，极少数手写混合缩进会规范化。
 
 ---
@@ -2202,8 +2202,8 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **模型**：新增 `bareLabelIssue`、`labelCanShape`、`rootShapePlan`、`idShapePlan`；`mindmapNotation` 判定 root/id/mixed；`canConvertToRoot` 全量预检；`toRootNotation` 根改 circle、非根清前缀并裸标签（安全时）或 rounded；`toIdNotation` 根也补 id 并全部改 rect；失败返回原因且一个字符都不写。`canSetNodeShape(none)` 拒绝不安全裸标签。
 - **规则**：Markdown 多行标签固定 `["`…`"]` 矩形；根标签无法安全套 `((`/`))`、裸标签含 `[](){}` 或 `::`/`%%` 开头、方框标签会提前闭合时整体拒绝；不改变标签、层级、注释、directives；纯标签节点 nodeId 仍是标签文本。
 - **交互**：工具栏「root 写法 / id 写法」；当前写法 disabled+active，mixed 时都可点；点击先提交输入框，成功才标脏、压撤销并刷新按钮；提示写明会改形状、多行标签保持矩形。
-- **测试/构建**：`tests/mindmapSyntax.test.ts` 重写为 13 例；`drawerFocusLine` 增加无 `localStorage` 1 例；`package.json` 补 `engines.node >=20`；全量 **597 例 / 55 文件**，tsc 干净。`main.js` **545,826 B** / `C4F44692ABFE01B14D23FC5472EB866D53B0932B8E07E041EE800516BC47C2F6`；`styles.css` **70,202 B** / `DFE111B3C4FB94D9090D04FA7701F5B65D26CFD833EBB7D394F491DAFD2EB6DB`；`manifest.json` **465 B** / `108008987B3C1BDD6201C05B43E8B8B4C869E4B75727D8017C0A20295EF23CCA`。备份 `_backup/test-vault-0.27.0`，三文件部署 `E:\test`。
-- **宿主证据**：`E:\test\_probe-mindmap-notation-028.md` 两块。块1 root 初始 `194×294`、rect=3；点 id 后 modal `728×158`、rect=6，保存为 `id1[Hawaiʻi]`…`id6[Culture]`，重开宿主 `218×402`、rect=6；再点 root 后 modal `641×110`、rect=2+circle=1，保存恢复 `root((Hawaiʻi))` + 裸子级，重开 `194×294`、rect=3。块2 未动；初始 root 源码与最终 root 源码逐字节一致。按钮状态随源码切换。截图 `_probe/mindmap-028-id-all.png`、`_probe/mindmap-028-both.png`。
+- **测试/构建**：`tests/mindmapSyntax.test.ts` 重写为 13 例；`drawerFocusLine` 增加无 `localStorage` 1 例；`package.json` 补 `engines.node >=20`；全量 **597 例 / 55 文件**，tsc 干净。`main.js` **545,826 B** / `C4F44692ABFE01B14D23FC5472EB866D53B0932B8E07E041EE800516BC47C2F6`；`styles.css` **70,202 B** / `DFE111B3C4FB94D9090D04FA7701F5B65D26CFD833EBB7D394F491DAFD2EB6DB`；`manifest.json` **465 B** / `108008987B3C1BDD6201C05B43E8B8B4C869E4B75727D8017C0A20295EF23CCA`。备份 `_backup/test-vault-0.27.0`，三文件部署 `<test-vault>`。
+- **宿主证据**：`<test-vault>\_probe-mindmap-notation-028.md` 两块。块1 root 初始 `194×294`、rect=3；点 id 后 modal `728×158`、rect=6，保存为 `id1[Hawaiʻi]`…`id6[Culture]`，重开宿主 `218×402`、rect=6；再点 root 后 modal `641×110`、rect=2+circle=1，保存恢复 `root((Hawaiʻi))` + 裸子级，重开 `194×294`、rect=3。块2 未动；初始 root 源码与最终 root 源码逐字节一致。按钮状态随源码切换。截图 `_probe/mindmap-028-id-all.png`、`_probe/mindmap-028-both.png`。
 - **边界**：只做命名/形状约定，不做“设为根”、不改颜色/图标；root 的圆形在窄/纵向布局可能被 Pele 压成 stadium；多行标签固定矩形；重复裸标签会重复 nodeId；多根仍退源码；同文件多 leaf 的自动刷新与真实触控/IME 未覆盖。
 
 ---
@@ -2216,8 +2216,8 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **契约**：`src/editor/formCanvas.ts` 定义 `FormCanvasSpec` / `FormCanvasHost` / `FormCanvasController`；`src/editor/snapshotHistory.ts` 是 60 步快照历史，相同快照不重复、新编辑清 redo。`builderModal` 在 `FormSpec.canvas` 存在时挂画布与撤销/重做按钮，`Mod+Z` / `Mod+Shift+Z` / `Mod+Y` 生效，输入框内保留原生撤销；取消回到基线后不标脏。
 - **模型**：`src/quadrantModel.ts` 新增 `QUADRANT_NUDGE`、`QUADRANT_BIG_NUDGE`、`quantizeQuadrant`、`formatQuadrant`、`nudgeQuadrant`、`quadrantKeyboardDelta`；空白/无效基值从 0.5 起算，落点 clamp 0–1 并保留两位小数。保存仍走原有逐行重写，只改点位所在的 `[x, y]`，样式、frontmatter、config、注释、行序不动。
 - **布局**：宽屏画布跨两列、表单与预览左右；≤860px 变三行，画布高度 `clamp(160px,20vh,190px)`，表单滚动、预览固定底部；修了预览 SVG 溢出盖住 footer 的问题。
-- **测试/构建**：新增 `tests/snapshotHistory.test.ts` 4、`tests/quadrantNudge.test.ts` 3、`tests/quadrantCanvas.test.ts` 7、`tests/builderQuadrantCanvas.test.ts` 4；全量 **615 例 / 59 文件**，tsc 干净。`main.js` **567,966 B** / `671EE21EC87221E78AD6CD327A1B2AEA873BD5B4D86AF7D9BBACBDE71693DF8A`；`styles.css` **74,975 B** / `F79C008B5CD6F21B2078E5BBD8D2894ED3FD55D62164B2BB467BE711865C5304`；`manifest.json` **465 B** / `262B8B1C97F71401BA746786999E2FB51AC44FCCEB902D5756371B0CEE11AA05`。备份 `_backup/test-vault-0.28.0`，三文件部署 `E:\test`。
-- **宿主证据**：`E:\test\_probe-quadrant-canvas-029.md` 两块。块1 拖 (0.2,0.9)→(0.6,0.75)，表格 60%/25%、预览与标题 ● 同步；撤销回 (0.2,0.9)、重做回 (0.6,0.75)；ArrowRight→0.61、Shift+ArrowUp→0.85；pointercancel 与拖动中 Esc 都提示已取消并恢复；Delete 第三点剩 2 行，撤销恢复。保存只有第16行变成 `离线导出: [0.61, 0.85]`，其余逐字节不变。块2 带 frontmatter/config/注释与点样式，拖到 (0.55,0.65) 后只改该行，样式原样保留。宽屏/窄窗截图 `_probe/quadrant-029-wide-final.png`、`_probe/quadrant-029-narrow-final.png`。
+- **测试/构建**：新增 `tests/snapshotHistory.test.ts` 4、`tests/quadrantNudge.test.ts` 3、`tests/quadrantCanvas.test.ts` 7、`tests/builderQuadrantCanvas.test.ts` 4；全量 **615 例 / 59 文件**，tsc 干净。`main.js` **567,966 B** / `671EE21EC87221E78AD6CD327A1B2AEA873BD5B4D86AF7D9BBACBDE71693DF8A`；`styles.css` **74,975 B** / `F79C008B5CD6F21B2078E5BBD8D2894ED3FD55D62164B2BB467BE711865C5304`；`manifest.json` **465 B** / `262B8B1C97F71401BA746786999E2FB51AC44FCCEB902D5756371B0CEE11AA05`。备份 `_backup/test-vault-0.28.0`，三文件部署 `<test-vault>`。
+- **宿主证据**：`<test-vault>\_probe-quadrant-canvas-029.md` 两块。块1 拖 (0.2,0.9)→(0.6,0.75)，表格 60%/25%、预览与标题 ● 同步；撤销回 (0.2,0.9)、重做回 (0.6,0.75)；ArrowRight→0.61、Shift+ArrowUp→0.85；pointercancel 与拖动中 Esc 都提示已取消并恢复；Delete 第三点剩 2 行，撤销恢复。保存只有第16行变成 `离线导出: [0.61, 0.85]`，其余逐字节不变。块2 带 frontmatter/config/注释与点样式，拖到 (0.55,0.65) 后只改该行，样式原样保留。宽屏/窄窗截图 `_probe/quadrant-029-wide-final.png`、`_probe/quadrant-029-narrow-final.png`。
 - **边界**：只对能进表单的 quadrantChart 生效；命中 `classDef`、`:::`、未知点样式仍退回源码。画布只改坐标，不能拖出 0–1，也不做自由布局；真实触控、指针压力、IME 未覆盖。阶段二 Pie 的滑块/占比/拖排/按数值排序/色槽反馈尚未实现。
 
 ---
@@ -2231,8 +2231,8 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **布局**：宽屏两列，收起时画布占左列全高、预览占右列全高；展开时预览仍占右列全高，抽屉在图下。≤860px 改单列，收起时画布+预览，展开后抽屉在预览下方、整体可滚动，预览 SVG 按比例缩放到可用高度，不再被 500×500 固定尺寸裁切。
 - **拖动快捷键**：活动拖动期间 Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z 取消本次拖动，不撤销更早一步。宿主里 Obsidian scope 的按键处理可能先于画布捕获，最终仍走 `BuilderModal.undo/redo` 开头的 `canvas.cancel()`；单测覆盖画布侧捕获的 Ctrl/Meta/Shift 变体。
 - **自动化**：`tests/quadrantCanvas.test.ts` 增 1 例，`tests/builderQuadrantCanvas.test.ts` 增 5 例（默认收起/aria、开合不脏/不改值/不改历史、展开编辑同步、开合保历史、Ctrl+Z 取消当前拖动）；全量 **621 例 / 59 文件**，tsc 干净。
-- **构建/部署**：`main.js` **571,588 B** / `4EBE5D69ACEE1EEC2868C6D83CC90EDF44823B9FAD638D54077FB59BAF0B56A2`；`styles.css` **77,165 B** / `1B14D2C0296DD0808DA086CE011259ECC46BFBBC2F47861CB832A18731BC4B51`；`manifest.json` **465 B** / `47C6E3F549BE7D7EA8AE52DDE5B9A3A7ABD04A4C456BC4B27031DA2B28374DF2`。备份 `_backup/test-vault-0.29.0`；三文件部署 `E:\test`，宿主 0.29.1 enabled。
-- **宿主证据**：临时探针 `_probe-quadrant-drawer-0291.md`（验收后已删除）。780×900 收起：canvas 542×299、preview 542×342、SVG 291×291；展开：body 657、canvas 530×220、preview 530×288、drawer 530×260、form 219，无横向溢出；1920×1080 收起：canvas 785×826、preview 582×826、SVG 500×500；展开：canvas 785×461、preview 582×826、drawer 785×347。开合前后 3 个点/4 行/输入值/撤销状态不变；拖动、展开、收起、撤销/重做、精确编辑保存、关闭重开均保持。截图 `D:/AIH/OAI/_probe/quadrant-drawer-0291-narrow-collapsed.png`、`quadrant-drawer-0291-narrow-open.png`、`quadrant-drawer-0291-narrow-open-scrolled.png`、`quadrant-drawer-0291-wide-collapsed.png`、`quadrant-drawer-0291-wide-open.png`。
+- **构建/部署**：`main.js` **571,588 B** / `4EBE5D69ACEE1EEC2868C6D83CC90EDF44823B9FAD638D54077FB59BAF0B56A2`；`styles.css` **77,165 B** / `1B14D2C0296DD0808DA086CE011259ECC46BFBBC2F47861CB832A18731BC4B51`；`manifest.json` **465 B** / `47C6E3F549BE7D7EA8AE52DDE5B9A3A7ABD04A4C456BC4B27031DA2B28374DF2`。备份 `_backup/test-vault-0.29.0`；三文件部署 `<test-vault>`，宿主 0.29.1 enabled。
+- **宿主证据**：临时探针 `_probe-quadrant-drawer-0291.md`（验收后已删除）。780×900 收起：canvas 542×299、preview 542×342、SVG 291×291；展开：body 657、canvas 530×220、preview 530×288、drawer 530×260、form 219，无横向溢出；1920×1080 收起：canvas 785×826、preview 582×826、SVG 500×500；展开：canvas 785×461、preview 582×826、drawer 785×347。开合前后 3 个点/4 行/输入值/撤销状态不变；拖动、展开、收起、撤销/重做、精确编辑保存、关闭重开均保持。截图 `<probe-dir>/quadrant-drawer-0291-narrow-collapsed.png`、`quadrant-drawer-0291-narrow-open.png`、`quadrant-drawer-0291-narrow-open-scrolled.png`、`quadrant-drawer-0291-wide-collapsed.png`、`quadrant-drawer-0291-wide-open.png`。
 - **边界**：抽屉状态只当前会话；不新增设置。真实触控、IME、虚拟滚动未覆盖。阶段二 Pie 尚未开始。
 
 ---
@@ -2245,8 +2245,8 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **空状态与添加点**：画布内新增 `.pg-quad-empty` 卡片（“还没有点位。点「添加点」开始。”）和 `.pg-quad-empty-add` 按钮；点击走 `host.addRow({label:"新点",x:"0.5",y:"0.5"})`，追加一行、标脏、记一个撤销步、刷新画布与 200ms 防抖预览，并播报“已添加一个点。”。零点位时画布不再画任何点。
 - **保真与提示**：完整 frontmatter、`config.quadrantChart.chartWidth/chartHeight`、x/y 轴标签、四个象限名继续逐字节保留；未修改保存不写回。缺少 `quadrantChart` 类型行的独立源码按原能力判定退回源码面板。`quadrant1TextFill` 等 `quadrantNTextFill` 键在 Pele 1.13.0 中不被读取（象限文字固定 `var(--_fg)`），插件只原样保留并显示不阻断保存的黄色提示，不显示“已应用”。
 - **自动化**：`tests/quadrantCanvas.test.ts` 增空状态/按钮调用 1 例（9 例）；`tests/builderQuadrantCanvas.test.ts` 增零点位 fixture、打开/预览/未修改保存不写源码、添加点后 1 行/1 点/脏/可撤销/预览含 `新点: [0.5, 0.5]` 共 11 例；`tests/formSpec.test.ts` 增空图 parse→generate 逐字节相同 + 颜色警告（29 例）；`tests/editCapability.test.ts` 增缺类型行回退源码（19 例）。全量 **626 例 / 59 文件**，tsc 干净。
-- **构建/部署**：`main.js` **573,830 B** / `4F33E94C6F5AD3E04CAC782B84103F2E43FDA71DC8C704E4E523644CBDD11BD7`；`styles.css` **77,708 B** / `47D9D23BE95F0DF9898765021FB217A9B135DE27CB88201DE67BD98326C6BFC4`；`manifest.json` **465 B** / `5203D728C685A00EE4A2C5B5EA9F97EB8F14869850FE6F2CA2AF0210265658CA`。备份 `_backup/test-vault-0.29.1`；三文件部署 `E:\test`，宿主 0.29.2 enabled。
-- **宿主证据**：临时探针 `_probe-quadrant-empty-0292.md`，块1 是用户样例（frontmatter + 400×400 + `quadrant1TextFill: "ff0000"` + 四象限，零点位）。打开后 rows 0 / dots 0 / 空状态可见 / 颜色黄条；预览 SVG `viewBox="0 0 400 400"`、实际 400×400，Plan 文本 computed fill `rgb(34, 34, 34)`（`var(--_fg)`），证明颜色键未应用。未修改保存前后文件 SHA256 均 `BAEE343DC8215E759B4642B3EC86A13A00B7EDC1949C62EA63798D69372961E0`。点添加点后保存只新增 `    新点: [0.5, 0.5]` 一行，frontmatter/config/轴/象限名逐字节不变。块2 缺类型行打开源码面板。截图 `D:/AIH/OAI/_probe/quadrant-0292-empty.png`。
+- **构建/部署**：`main.js` **573,830 B** / `4F33E94C6F5AD3E04CAC782B84103F2E43FDA71DC8C704E4E523644CBDD11BD7`；`styles.css` **77,708 B** / `47D9D23BE95F0DF9898765021FB217A9B135DE27CB88201DE67BD98326C6BFC4`；`manifest.json` **465 B** / `5203D728C685A00EE4A2C5B5EA9F97EB8F14869850FE6F2CA2AF0210265658CA`。备份 `_backup/test-vault-0.29.1`；三文件部署 `<test-vault>`，宿主 0.29.2 enabled。
+- **宿主证据**：临时探针 `_probe-quadrant-empty-0292.md`，块1 是用户样例（frontmatter + 400×400 + `quadrant1TextFill: "ff0000"` + 四象限，零点位）。打开后 rows 0 / dots 0 / 空状态可见 / 颜色黄条；预览 SVG `viewBox="0 0 400 400"`、实际 400×400，Plan 文本 computed fill `rgb(34, 34, 34)`（`var(--_fg)`），证明颜色键未应用。未修改保存前后文件 SHA256 均 `BAEE343DC8215E759B4642B3EC86A13A00B7EDC1949C62EA63798D69372961E0`。点添加点后保存只新增 `    新点: [0.5, 0.5]` 一行，frontmatter/config/轴/象限名逐字节不变。块2 缺类型行打开源码面板。截图 `<probe-dir>/quadrant-0292-empty.png`。
 - **边界**：空图只在“确实没有点位行”时保持空；用户显式添加才写源码。已有长 y 轴标签在画布边缘与象限文字轻微重叠，属既有画布标签布局，未在本轮修。真实触控/IME/虚拟滚动仍未覆盖。阶段二 Pie 仍未开始。
 
 ---
@@ -2261,7 +2261,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - **源码保真**：新增 `src/pieModel.ts` 行槽位模型，记录标签/数值的字符区间、缩进、引号、`pie` 行、`showData`、独立/同行 title、注释附着、未知行与 CRLF。未编辑保存调用 `serializePie(parsePie(src))` 逐字节返回原文；只改数值/标题只 patch 对应行；排序按槽位输出当前行序，紧随数据行的 `%%` 注释随行移动，`accTitle` 等未知行不动；手工构造的无 layout `PieDoc` 仍走 canonical 回退。
 - **实时写回**：沿用 DataEditor 的 revision + flushChain 串行化；滑块 input 只更新预览/占比，change 提交，260ms 防抖后写回并追到最新 revision。
 - **自动化**：新增 `tests/pieFidelity.test.ts` 11 例（逐字节、只改目标行、注释随行、CRLF、inline title、>100、全零、重复标签、负数、1/199 不画 1% 扇区）；`tests/pieEditor.test.ts` 11 例（默认控件、滑块/数字、精确小数、排序、Alt 移动、拖动成功与 Esc、复杂源码只改目标行、重复组排序、实时 flush、全零提示）。全量 **648 例 / 61 文件**，tsc 干净。
-- **构建/部署**：`main.js` **598,582 B** / `A43DF806D2FD5A8B69E81BEB852E932B9C37327EFC4BAD76DC07CDDF34205F64`；`styles.css` **80,756 B** / `41CE45A94038939257ADD026FDD6C79D5B30E3A404BF151B08A37BB9B65823CB`；`manifest.json` **465 B** / `ED990D7A867EEBA9633E794927AED015369CD0626A53C93CF4BB742C10D2082D`。备份 `_backup/test-vault-0.29.2`；三文件部署 `E:\test`，0.30.0 enabled，`dev:errors` 无错误。
+- **构建/部署**：`main.js` **598,582 B** / `A43DF806D2FD5A8B69E81BEB852E932B9C37327EFC4BAD76DC07CDDF34205F64`；`styles.css` **80,756 B** / `41CE45A94038939257ADD026FDD6C79D5B30E3A404BF151B08A37BB9B65823CB`；`manifest.json` **465 B** / `ED990D7A867EEBA9633E794927AED015369CD0626A53C93CF4BB742C10D2082D`。备份 `_backup/test-vault-0.29.2`；三文件部署 `<test-vault>`，0.30.0 enabled，`dev:errors` 无错误。
 - **宿主验收**：探针四块覆盖 >100、全零、重复标签+注释、块内 frontmatter+同行 title+accTitle。780×900 与 1920×1080 下表格三行、滑块轨道、预览和 footer 均可见，无横向溢出；宽窗 Pie 窗高上限提高到 860px，预览随高度放大。验过滑块 20→100 后撤销、全零未改保存 SHA 不变、重复行排序只移动 `%% 注释 B` 与 B 行、拖动成功/撤销、Esc 恢复且状态“已取消拖动，顺序已恢复。”、Alt+↓ 排序、未改复杂块保存 SHA 不变、只改 `工作` 60→70 仅目标行变化、实时模式滑动多次最终写入 30。截图 `_probe/pie-030-narrow-final3.png`、`_probe/pie-030-wide-final.png`。
 - **边界**：Pie 仍只有表格行操作，不提供直接拖扇区；不改变 Pele 的 1% 阈值；同名标签只按 Pele 合并规则展示，不提供“合并/拆分”数据操作；真实触控、IME、大笔记虚拟滚动未覆盖。
 
@@ -2288,7 +2288,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - `tests/pieFidelity.test.ts` 16 例：新增整行注释带冒号不入数据、行尾注释改值保留、引号内冒号只改值且排序、独立 title 保留空白且零数据行内标题不补 title、排序保留注释与 quoted label。
 - `tests/pieEditor.test.ts` 14 例：新增改值后 undo 恢复原始 attach 注释/格式、排序后 undo 恢复原文再 redo、实时按住滑块 320ms 两次中间值均不调 `onSave`、`change` 后 300ms 只写一次最终 25。
 - `npx tsc --noEmit -skipLibCheck` 干净；`npm test -- --reporter=dot` **656 例 / 61 文件** 全过（Node v26.14.0、npm 11.7.0、vitest 2.1.9、jsdom 25.0.1）。
-- 构建：manifest/package **0.30.1**；`main.js` **601,423 B** / `16242A206A084836D5F43A6850DAB7CF569FF249CE0135931D317B580AC5E1BB`；`styles.css` **82,124 B** / `E0E01DA2CBCB3990861B1AF3782621C15874D181D83B00F6CB5A2C4C40323E3A`；`manifest.json` **465 B** / `CF956711496F82EF81A5109D753F666096D0ABD65410C19FB6D3421A1B147248`。已部署 E:/test，三哈希一致；备份 `_backup/test-vault-0.30.0`。
+- 构建：manifest/package **0.30.1**；`main.js` **601,423 B** / `16242A206A084836D5F43A6850DAB7CF569FF249CE0135931D317B580AC5E1BB`；`styles.css` **82,124 B** / `E0E01DA2CBCB3990861B1AF3782621C15874D181D83B00F6CB5A2C4C40323E3A`；`manifest.json` **465 B** / `CF956711496F82EF81A5109D753F666096D0ABD65410C19FB6D3421A1B147248`。已部署 <test-vault>，三哈希一致；备份 `_backup/test-vault-0.30.0`。
 
 ### 67.5 宿主验收
 
@@ -2342,7 +2342,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 
 - `tests/pieEditor.test.ts` 新增 1 例：每行应有 2 个 `.pg-pie-slider-thumb`；初始 ratio 0.5（60/120），滑块改 30 后 ratio 0.25。
 - `npx tsc --noEmit -skipLibCheck` 干净；`npm test -- --reporter=dot` **657 例 / 61 文件全过**（Node v26.14.0、npm 11.7.0、vitest 2.1.9、jsdom 25.0.1）。
-- 构建：manifest/package **0.30.2**；`main.js` **601,518 B** / `DCE1B7AE18113AE17AC4ED22E1287E86F7049326E2E152794F2335B6428B732A`；`styles.css` **81,850 B** / `FD972262CE28316DFD5EFFF81D8E8B25105117DE2FBFD36D94FA8B5EC7DF49A4`；`manifest.json` **465 B** / `4AF49997D9EF933C46BA0DDFCB264E82BEFE6A59A1AA1C6BDC0AC9BCFB3B4FFB`。已部署 E:/test，三哈希一致；备份 `_backup/test-vault-0.30.1`。
+- 构建：manifest/package **0.30.2**；`main.js` **601,518 B** / `DCE1B7AE18113AE17AC4ED22E1287E86F7049326E2E152794F2335B6428B732A`；`styles.css` **81,850 B** / `FD972262CE28316DFD5EFFF81D8E8B25105117DE2FBFD36D94FA8B5EC7DF49A4`；`manifest.json` **465 B** / `4AF49997D9EF933C46BA0DDFCB264E82BEFE6A59A1AA1C6BDC0AC9BCFB3B4FFB`。已部署 <test-vault>，三哈希一致；备份 `_backup/test-vault-0.30.1`。
 
 探针 `_probe-slider-fix.md` 三行 386/85/15，宿主 Obsidian 1.15.1、1500×950/DPR2：
 
@@ -2354,7 +2354,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 | 撤销/重做 | 以拖动前 85 为基线：拖后撤销回到 85、重做回到 300.6，历史与数值同步 |
 | 保存保真 | 只把 `"Mahimahi": 85` 改为 `"Mahimahi": 300.6`，其余行、frontmatter 与行序逐字节不变 |
 
-截图 `D:/AIH/OAI/_probe/pie-0302-custom-slider-final.png`；验收后恢复探针原文并删除，宿主 modal/视口清理。§68.5 的撤销/重做只保留 85 → 300.6 这条基线；0.30.2 的实现与三哈希不变。
+截图 `<probe-dir>/pie-0302-custom-slider-final.png`；验收后恢复探针原文并删除，宿主 modal/视口清理。§68.5 的撤销/重做只保留 85 → 300.6 这条基线；0.30.2 的实现与三哈希不变。
 
 ### 68.6 边界
 
@@ -2395,18 +2395,18 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 
 - 窄窗（780×900，DPR2）：`.pg-journey-body` 单列，行 `minmax(0,1fr) minmax(180px,30vh)`，`overflow:hidden`；表单内部滚动，预览固定底部。实测 modal 733×792，body 609，form 323 可视/918 内容，preview 270，SVG 542×219，无横向溢出。
 - 宽窗（1500×950，DPR2）：两列 1.15fr/1fr，body 637；form 550 宽/637 可视/770 内容，preview 478×637，SVG 456×185，无横向溢出。
-- 截图：`D:/AIH/OAI/_probe/journey-031-narrow.png`、`journey-031-narrow-tasks.png`、`journey-031-wide.png`。
+- 截图：`<probe-dir>/journey-031-narrow.png`、`journey-031-narrow-tasks.png`、`journey-031-wide.png`。
 
 ### 69.6 测试、构建与部署
 
 - `tests/journeyModel.test.ts` 25 例，`tests/journeyModal.test.ts` 6 例，`tests/editCapability.test.ts` 20 例（含 `expect(cap.reason).toContain("第3行")`）；GALLERY2 / FORM_TYPES / 允许 editor 列表已加 journey。
 - `npx tsc --noEmit -skipLibCheck` 干净；`npm test -- --reporter=dot` **689 例 / 63 文件全过**（Node v26.14.0、npm 11.7.0、vitest 2.1.9、jsdom 25.0.1）。
 - package/manifest **0.31.0**；`main.js` **638,999 B** / `B859C52425B5F4E4DDD1DC877AF2E4EC5F0A53136EFB24AFD6D49B0845EFA5B5`；`styles.css` **83,584 B** / `42C6CA639D454AA839C9E0BAEB27FB7A994D06EDC22B323B988B257F14AA31B3`；`manifest.json` **465 B** / `41D02CB9B88E944C8F700F0C8624BE42B4CBA58BD80B188DCFE5949FD2018609`。
-- 已部署 `E:/test/.obsidian/plugins/pele-visual-workbench`，三哈希一致；备份 `_backup/test-vault-0.30.2`；宿主 0.31.0 enabled。
+- 已部署 `<test-vault>/.obsidian/plugins/pele-visual-workbench`，三哈希一致；备份 `_backup/test-vault-0.30.2`；宿主 0.31.0 enabled。
 
 ### 69.7 宿主验收
 
-探针 `E:/test/_probe-journey-031.md` 七块：1 官方 `My working day`；2 未分段任务 + 空分段 + 无参与者 + 中文/多参与者；3 评分 0；4 评分 6；5 评分 2.5；6 frontmatter + accTitle + 块 accDescr + `%%` 注释；7 无标题。
+探针 `<test-vault>/_probe-journey-031.md` 七块：1 官方 `My working day`；2 未分段任务 + 空分段 + 无参与者 + 中文/多参与者；3 评分 0；4 评分 6；5 评分 2.5；6 frontmatter + accTitle + 块 accDescr + `%%` 注释；7 无标题。
 
 | 场景 | 结果 |
 | --- | --- |
@@ -2449,11 +2449,11 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 - 新增 `tests/journeyLayout.test.ts` 15 例（跨段/空分段/未分段/删除分段/注释随任务/重解析）、`tests/journeyCanvas.test.ts` 6 例、`tests/journeyModal.test.ts` 10 例。
 - `npx tsc --noEmit -skipLibCheck` 干净；`npm test -- --reporter=dot` **714 例 / 65 文件全过**（Node v26.14.0、npm 11.7.0、vitest 2.1.9、jsdom 25.0.1）。
 - package/manifest **0.32.0**；`main.js` **669,726 B** / `7C6EF773D89189C5789E36116E7BA9A25C97E45594059CC60F72747F6A0CECE5`；`styles.css` **88,135 B** / `A03900C07B91E78A113E027E33745D457EC94135598747407688FABB6B2BAA3A`；`manifest.json` **465 B** / `3D582F7C741B49108B7D40B2109C956A267F244F895A244EFEB15A9D8A9DBAC8`。
-- 已部署 `E:/test/.obsidian/plugins/pele-visual-workbench`，三哈希一致；备份 `_backup/test-vault-0.31.0`；宿主 reload 后 0.32.0 enabled、`obsidian dev:errors vault=test` 为 `No errors captured.`。
+- 已部署 `<test-vault>/.obsidian/plugins/pele-visual-workbench`，三哈希一致；备份 `_backup/test-vault-0.31.0`；宿主 reload 后 0.32.0 enabled、`obsidian dev:errors vault=test` 为 `No errors captured.`。
 
 ### 70.5 宿主验收
 
-探针 `E:/test/_probe-journey-canvas-032.md`：第 1 块有效，第 2–4 块评分 0/6/2.5。原始文件 SHA256 `6C19282ADFDD7CEABBE912F6218523058BAF4FDC3E87676CA8F5110383B9464F`。
+探针 `<test-vault>/_probe-journey-canvas-032.md`：第 1 块有效，第 2–4 块评分 0/6/2.5。原始文件 SHA256 `6C19282ADFDD7CEABBE912F6218523058BAF4FDC3E87676CA8F5110383B9464F`。
 
 | 场景 | 结果 |
 | --- | --- |
@@ -2465,7 +2465,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 | 抽屉 | 默认收起；开合两次 `undoDisabled:true`、不脏、文件不变；按钮 aria-expanded 正确 |
 | 评分 0 / 6 / 2.5 | 三块都打开源码；Notice 分别为 `第3行：...评分 0 不是 1–5 的整数...`、`...评分 6...`、`...评分 2.5...` |
 
-布局：窄 780×900 modal 733×792、canvas 699×323、scroll 673×224（scrollWidth 974，横向内部滚动）、preview 699×270；展开 drawer 687×260、form 219（内部滚动 910）。宽 1500×950 modal 1080×820、收起 canvas 564.5×581.5、preview 437.5×637.5；展开 canvas 564.5×308.5、drawer 590.5×255、form 214.4（内部滚动 694）、preview 437.5×637.5；均无横向溢出。截图 `D:/AIH/OAI/_probe/journey-032-narrow.png`、`journey-032-wide-collapsed.png`、`journey-032-wide-open.png`。
+布局：窄 780×900 modal 733×792、canvas 699×323、scroll 673×224（scrollWidth 974，横向内部滚动）、preview 699×270；展开 drawer 687×260、form 219（内部滚动 910）。宽 1500×950 modal 1080×820、收起 canvas 564.5×581.5、preview 437.5×637.5；展开 canvas 564.5×308.5、drawer 590.5×255、form 214.4（内部滚动 694）、preview 437.5×637.5；均无横向溢出。截图 `<probe-dir>/journey-032-narrow.png`、`journey-032-wide-collapsed.png`、`journey-032-wide-open.png`。
 
 ### 70.6 边界
 
@@ -2497,7 +2497,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 
 ### 71.4 测试与构建
 
-`npx tsc --noEmit -skipLibCheck` 干净；`npm test -- --reporter=dot` **716 例 / 65 文件全过**（`journeyCanvas` 7、`journeyModal` 11）。`main.js` **676,629 B** / `187A9EDD2956FFE947D6DAC23224B85C57B2ED76FF61420EC6D80780C62AE682`；`styles.css` **89,328 B** / `0474DD5A10F2ADC48F4C20B895FAC2DB554459C1D539C28BA944061E9D5DBDAC`；`manifest.json` **465 B** / `0BEF34EDBFE517B0A325E45D87C5D1B6524211EFDC0578E0F361456D5E579BBF`；package/manifest 0.32.1；E:/test 三哈希一致；备份 `_backup/test-vault-0.32.0`。
+`npx tsc --noEmit -skipLibCheck` 干净；`npm test -- --reporter=dot` **716 例 / 65 文件全过**（`journeyCanvas` 7、`journeyModal` 11）。`main.js` **676,629 B** / `187A9EDD2956FFE947D6DAC23224B85C57B2ED76FF61420EC6D80780C62AE682`；`styles.css` **89,328 B** / `0474DD5A10F2ADC48F4C20B895FAC2DB554459C1D539C28BA944061E9D5DBDAC`；`manifest.json` **465 B** / `0BEF34EDBFE517B0A325E45D87C5D1B6524211EFDC0578E0F361456D5E579BBF`；package/manifest 0.32.1；<test-vault> 三哈希一致；备份 `_backup/test-vault-0.32.0`。
 
 ### 71.5 宿主表
 
@@ -2509,7 +2509,7 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 | 宽 1500×950 展开 | modal 1192×800；canvas 383；scroll 339（325=325）；drawer 161；form 120（内部滚动 830）；preview 617 |
 | 0/6/2.5 回退 | 仍打开源码，Notice 带 `第3行`；未回归 |
 
-截图：`D:/AIH/OAI/_probe/journey-0321-narrow-final.png`、`journey-0321-wide-open.png`。
+截图：`<probe-dir>/journey-0321-narrow-final.png`、`journey-0321-wide-open.png`。
 
 ### 71.6 边界
 
@@ -2551,9 +2551,9 @@ Phase 4/5 的七项视觉细节，全部只动 UI，不改 Pele SVG、不写 Mer
 
 `npx tsc --noEmit -skipLibCheck` 干净；`npm test -- --reporter=dot` **753 例 / 68 文件全过**（Node v26.14.0、npm 11.7.0、vitest 2.1.9、jsdom 25.0.1；`wardleyModel` 24、`wardleyCanvas` 5、`wardleyModal` 6、`editCapability` 22）。`tests/wardleyModel.test.ts` 覆盖 19 份语料（15 支持逐字节、4 高级回退带行号）、CRLF/frontmatter/注释、单轴 token 保真、1%/1.04%、改名同步、中文引号与裸名、dashed×flow、箭头标签、阶段边界、增删节点/连线/注释、改后源码可被 Pele 解析。
 
-manifest/package **0.33.0**；`main.js` **776,033 B** / `DAAF0EE6410DD42D9DACA02A08DFB4B843E21DFFE9BD530AC60D311A22E31C78`；`styles.css` **95,381 B** / `6656AFF6658AFE3F47D6B15A8D010F63C3E4609F20487BC1585F5BA5EAC00B11`；`manifest.json` **465 B** / `24BF8FA79BAC80E952313031EFB940BB3E080695C50524C13A9677F610EFD5BF`。已部署 E:/test，三哈希逐字节一致；备份 `_backup/test-vault-0.32.1`；宿主 0.33.0 enabled，`dev:errors` 无错误。
+manifest/package **0.33.0**；`main.js` **776,033 B** / `DAAF0EE6410DD42D9DACA02A08DFB4B843E21DFFE9BD530AC60D311A22E31C78`；`styles.css` **95,381 B** / `6656AFF6658AFE3F47D6B15A8D010F63C3E4609F20487BC1585F5BA5EAC00B11`；`manifest.json` **465 B** / `24BF8FA79BAC80E952313031EFB940BB3E080695C50524C13A9677F610EFD5BF`。已部署 <test-vault>，三哈希逐字节一致；备份 `_backup/test-vault-0.32.1`；宿主 0.33.0 enabled，`dev:errors` 无错误。
 
-### 72.5 宿主表（E:/test，Obsidian 1.15.1）
+### 72.5 宿主表（<test-vault>，Obsidian 1.15.1）
 
 | 场景 | 结果 |
 | --- | --- |
@@ -2569,7 +2569,7 @@ manifest/package **0.33.0**；`main.js` **776,033 B** / `DAAF0EE6410DD42D9DACA02
 | note / 阶段边界 | `标准电源 2` 保存为 `note "标准电源 2" [0.30, 0.49]`；边界改 0.2 后整行边界 token 归一化，已恢复 0.25/0.50 |
 | pipeline 回退 | 块2 点编辑打开源码面板，Notice「第4行：这个 Wardley 图暂不支持结构化编辑：包含首版未支持的高级语法，请直接编辑源码。」 |
 
-截图：`D:/AIH/OAI/_probe/wardley-033-wide-collapsed.png`、`wardley-033-wide-open.png`、`wardley-033-narrow-final.png`。
+截图：`<probe-dir>/wardley-033-wide-collapsed.png`、`wardley-033-wide-open.png`、`wardley-033-narrow-final.png`。
 
 ### 72.6 边界
 

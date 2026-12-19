@@ -12,9 +12,9 @@
 ## 同步到 vault
 
 ```bash
-node scripts/vault-fixtures.mjs --vault "D:\NoteALL\笔记"
+node scripts/vault-fixtures.mjs --vault "<work-vault>"
 # 验收结束清理
-node scripts/vault-fixtures.mjs --vault "D:\NoteALL\笔记" --clean
+node scripts/vault-fixtures.mjs --vault "<work-vault>" --clean
 ```
 
 同步后落在 `<vault>/_pele-editor-test/`，整个目录可随时删除。

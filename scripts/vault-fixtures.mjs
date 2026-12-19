@@ -1,8 +1,8 @@
 /**
  * 把仓库里的测试夹具同步到 Obsidian vault，方便手动验收。
  *
- *   node scripts/vault-fixtures.mjs --vault "D:\NoteALL\笔记"
- *   node scripts/vault-fixtures.mjs --vault "D:\NoteALL\笔记" --clean
+ *   node scripts/vault-fixtures.mjs --vault "<work-vault>"
+ *   node scripts/vault-fixtures.mjs --vault "<work-vault>" --clean
  *
  * 目标目录固定为 <vault>/_pele-editor-test/ ，只包含 fixtures/vault 下的 .md。
  * 这些笔记随时可删；不要把真实笔记放进这个目录。

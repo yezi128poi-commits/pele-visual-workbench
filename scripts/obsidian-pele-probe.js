@@ -1,7 +1,7 @@
 /*
  * 在真实 Obsidian 宿主里验收 Pele 契约。
  *
- * 用法（vault 为 E:\test 时）：
+ * 用法（vault 为 <test-vault> 时）：
  *   obsidian "vault=test" eval "code=$(cat scripts/obsidian-pele-probe.js)"
  * 或在 Obsidian 开发者控制台粘贴本文件内容。
  *
