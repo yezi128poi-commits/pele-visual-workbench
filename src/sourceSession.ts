@@ -24,7 +24,7 @@ export class SourceSession {
 	private result: ParseResult;
 
 	constructor(
-		private readonly original: string,
+		private original: string,
 		private readonly validate: (source: string) => ParseResult = validateSource
 	) {
 		this.current = original;
@@ -78,6 +78,14 @@ export class SourceSession {
 	flush(next: string): { payload: string | null; check: SourceCheck } {
 		const check = this.update(next);
 		return { payload: this.savePayload(), check };
+	}
+
+	/** Advance the dirty baseline after the host confirms a successful write. */
+	commitSaved(next: string): SourceCheck {
+		this.original = next;
+		this.current = next;
+		this.result = this.validate(next);
+		return this.check();
 	}
 
 	/**

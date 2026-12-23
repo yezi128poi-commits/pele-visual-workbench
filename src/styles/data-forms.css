@@ -1,6 +1,10 @@
 
 /* ---------- 表单类编辑器（pie / gantt / timeline / kanban / quadrant） ---------- */
 /* 间距口径：标签 → 输入框 6px，字段之间 14px，行表格 8px；与画布属性面板一致。 */
+.pg-data-modal {
+	max-height: 96vh;
+}
+
 .pg-data-modal .modal-content,
 .pg-builder .modal-content {
 	display: flex;

@@ -196,7 +196,22 @@ export class DataEditorModal extends Modal {
 	}
 
 	onEscapeKey(event: KeyboardEvent): void {
-		if (!consumeEditorEscape(event, [(key) => this.form.consumeEscape(key)])) this.close();
+		const consumed = consumeEditorEscape(event, [
+			(key) => this.form.consumeEscape(key),
+			() => {
+				const active = this.modalEl.ownerDocument.activeElement;
+				if (
+					!active ||
+					!this.modalEl.contains(active) ||
+					active.nodeType !== 1 ||
+					typeof (active as Element).matches !== "function" ||
+					!(active as Element).matches("input, textarea, select, [contenteditable=true]")
+				) return false;
+				(active as HTMLElement).blur();
+				return true;
+			},
+		]);
+		if (!consumed) this.close();
 	}
 
 	onClose(): void {

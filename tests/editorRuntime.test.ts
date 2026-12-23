@@ -119,11 +119,14 @@ describe("EditorRuntime resources", () => {
 		const modalEl = document.createElement("div");
 		const input = document.createElement("input");
 		modalEl.append(input);
+		document.body.append(modalEl);
 		let observed = "";
 		const save = vi.fn(async () => {
 			observed = input.value;
 			return true;
 		});
+		const blurred = vi.fn();
+		input.addEventListener("blur", blurred);
 		const runtime = new EditorRuntime({
 			app: {} as App,
 			modalEl,
@@ -134,11 +137,13 @@ describe("EditorRuntime resources", () => {
 		});
 
 		input.value = "latest";
+		input.focus();
 		input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ...modifier, bubbles: true, cancelable: true }));
 		expect(save).not.toHaveBeenCalled();
 		vi.runAllTimers();
 		expect(save).toHaveBeenCalledTimes(1);
 		expect(observed).toBe("latest");
+		expect(blurred).toHaveBeenCalledTimes(1);
 
 		runtime.dispose();
 		input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ...modifier, bubbles: true, cancelable: true }));

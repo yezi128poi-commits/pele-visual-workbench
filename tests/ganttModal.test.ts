@@ -105,6 +105,21 @@ it("keeps edits local until an explicit save and writes the latest draft", async
 	modal.onClose();
 });
 
+it("commits the focused duration before Ctrl+S saves", async () => {
+	vi.useFakeTimers();
+	const write = vi.fn().mockResolvedValue({ ok: true as const });
+	const { root, modal } = mount(write);
+	button(root, "A").click();
+	const duration = field(root, "时长");
+	duration.focus();
+	duration.value = "8d";
+	duration.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
+	vi.runAllTimers();
+	await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+	expect(write.mock.calls[0]![0]).toContain("A : a, 2026-01-01, 8d");
+	modal.onClose();
+});
+
 it("disables timestamp bar drag but still commits an end edit", async () => {
 	const stamp = [
 		"gantt", "    title Git Issues - days since last update", "    dateFormat X",

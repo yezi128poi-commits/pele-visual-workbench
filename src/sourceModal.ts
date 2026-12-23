@@ -302,6 +302,8 @@ export class SourceModal extends Modal {
 			new Notice(saveFailureMessage(outcome) ?? t("写回失败，这次修改没有写入。"));
 			return false;
 		}
+		this.session.commitSaved(payload as string);
+		updateEditorTitle(this, this.opts.chip ?? t("源码"), false);
 		if (check.dirty) showToast(t("已保存到笔记"));
 		return true;
 	}

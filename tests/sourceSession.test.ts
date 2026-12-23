@@ -104,6 +104,16 @@ describe("source session", () => {
 		expect(payload).toBeNull();
 	});
 
+	it("成功保存后推进基线并清除脏状态", () => {
+		const session = new SourceSession(SOURCE, validate);
+		const next = SOURCE.replace("挂号", "挂号（已保存）");
+		session.update(next);
+		expect(session.dirty).toBe(true);
+		expect(session.commitSaved(next).dirty).toBe(false);
+		expect(session.originalText).toBe(next);
+		expect(session.savePayload()).toBeNull();
+	});
+
 	// —— 保存动作判定（m11275：未修改时不能被“渲染失败”拦下）——
 	const valid = { valid: true, dirty: false, line: null, message: "" };
 	const invalid = { valid: false, dirty: true, line: 3, message: "boom" };

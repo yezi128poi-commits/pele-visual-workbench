@@ -255,6 +255,16 @@ describe("Pie editor interactions", () => {
 		expect(undo(content).disabled).toBe(true);
 	});
 
+	it("uses Escape to blur a focused input before closing the modal", () => {
+		const { modal, content } = mount();
+		const input = content.querySelector<HTMLInputElement>(".pg-pie-number")!;
+		const close = vi.spyOn(modal, "close").mockImplementation(() => {});
+		input.focus();
+		modal.onEscapeKey(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		expect(document.activeElement).not.toBe(input);
+		expect(close).not.toHaveBeenCalled();
+	});
+
 	it("keeps inline titles, comments and unknown lines byte-identical until a value changes", () => {
 		const complex = ["---", "config: {}", "---", "%% 头部注释", 'pie showData title 时间分配', '    "A" : 10', "    %% 紧邻 B", '    "B" : 20', "accTitle: 保留", ""].join(String.fromCharCode(10));
 		const { modal, content } = mount(complex);

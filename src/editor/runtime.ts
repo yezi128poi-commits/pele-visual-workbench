@@ -37,7 +37,20 @@ export class EditorRuntime {
 			if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
 			event.preventDefault();
 			event.stopPropagation();
-			this.defer(() => void this.options.save());
+			this.defer(() => {
+				const active = this.doc.activeElement;
+				if (
+					active &&
+					this.options.modalEl.contains(active) &&
+					active.nodeType === 1 &&
+					typeof (active as Element).matches === "function" &&
+					(active as Element).matches("input, textarea, select, [contenteditable=true]") &&
+					typeof (active as HTMLElement).blur === "function"
+				) {
+					(active as HTMLElement).blur();
+				}
+				void this.options.save();
+			});
 		};
 		options.modalEl.addEventListener("keydown", onKeyDown);
 		this.onDispose(() => options.modalEl.removeEventListener("keydown", onKeyDown));
