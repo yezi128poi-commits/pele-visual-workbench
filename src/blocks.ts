@@ -22,17 +22,21 @@ export interface BlockBounds {
 
 const OPEN_RE = /^((?:[ \t]*>[ \t]?)*)[ \t]*(`{3,}|~{3,})[ \t]*(mermaid|mmd)\b[^`]*$/i;
 
+function withoutCr(line: string): string {
+	return line.endsWith("\r") ? line.slice(0, -1) : line;
+}
+
 function quotePrefix(line: string): string {
 	return /^((?:[ \t]*>[ \t]?)*)/.exec(line)?.[1] ?? "";
 }
 
 /** Is this line the opening fence of a Mermaid block? */
 export function isMermaidOpen(line: string): boolean {
-	return OPEN_RE.test(line);
+	return OPEN_RE.test(withoutCr(line));
 }
 
 function closerFor(open: string): RegExp {
-	const m = OPEN_RE.exec(open)!;
+	const m = OPEN_RE.exec(withoutCr(open))!;
 	const fence = m[2];
 	const ch = fence[0] === "`" ? "`" : "~";
 	return new RegExp(`^(?:[ \\t]*>[ \\t]?)*[ \\t]*${ch === "`" ? "`" : "~"}{${fence.length},}[ \\t]*$`);
@@ -40,14 +44,15 @@ function closerFor(open: string): RegExp {
 
 function boundsFrom(lines: string[], open: number): BlockBounds | null {
 	const close = closerFor(lines[open]);
-	const prefix = OPEN_RE.exec(lines[open])![1];
+	const prefix = OPEN_RE.exec(withoutCr(lines[open]))![1];
 	for (let i = open + 1; i < lines.length; i += 1) {
-		if (close.test(lines[i])) {
-			const body = lines.slice(open + 1, i).map((l) => stripPrefix(l, prefix));
+		const line = withoutCr(lines[i]);
+		if (close.test(line)) {
+			const body = lines.slice(open + 1, i).map((l) => stripPrefix(withoutCr(l), prefix));
 			return { openLine: open, closeLine: i, source: body.join(NEWLINE), prefix };
 		}
 		// A block quote that ends before the closer means the fence was never closed.
-		if (prefix && !quotePrefix(lines[i]).trim()) return null;
+		if (prefix && !quotePrefix(line).trim()) return null;
 	}
 	return null;
 }
@@ -96,12 +101,13 @@ export function bodyLines(source: string, prefix: string): string[] {
  * gone or the expected original body no longer matches (the note changed).
  */
 export function replaceBlock(text: string, index: number, expected: string | null, source: string): string | null {
-	const lines = text.split(NEWLINE);
+	const newline = text.includes("\r\n") ? "\r\n" : NEWLINE;
+	const lines = text.split(/\r?\n/);
 	const block = blockByIndex(lines, index);
 	if (!block) return null;
 	if (expected !== null && normalize(block.source) !== normalize(expected)) return null;
 	const next = [...lines.slice(0, block.openLine + 1), ...bodyLines(source, block.prefix), ...lines.slice(block.closeLine)];
-	const out = next.join(NEWLINE);
+	const out = next.join(newline);
 	// Never change how many Mermaid blocks the note has.
 	return allBlocks(out.split(NEWLINE)).length === allBlocks(lines).length ? out : null;
 }

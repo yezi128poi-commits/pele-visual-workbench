@@ -36,6 +36,12 @@ describe("mermaid fences", () => {
 		const lines = doc("> ```mermaid", "> a", "", "```mermaid", "b", "```");
 		expect(allBlocks(lines).map((b) => b.source)).toEqual(["b"]);
 	});
+
+	it("handles CRLF input and preserves nested shorter fences inside a longer fence", () => {
+		const lines = ["````mermaid\r", "flowchart TB\r", "```\r", "A --> B\r", "````\r"];
+		const [block] = allBlocks(lines);
+		expect(block?.source).toBe("flowchart TB" + NL + "```" + NL + "A --> B");
+	});
 });
 
 describe("replaceBlock", () => {
@@ -59,5 +65,11 @@ describe("replaceBlock", () => {
 		expect(replaceBlock(quoted, 0, "flowchart TB", "flowchart LR" + NL + NL + "  A")).toBe(
 			["> ```mermaid", "> flowchart LR", ">", ">   A", "> ```"].join(NL),
 		);
+	});
+
+	it("preserves CRLF when replacing a block", () => {
+		const text = ["# t", "```mermaid", "flowchart TB", "A --> B", "```"].join("\r\n");
+		const out = replaceBlock(text, 0, "flowchart TB\nA --> B", "flowchart LR\nA --> C");
+		expect(out).toBe(["# t", "```mermaid", "flowchart LR", "A --> C", "```"].join("\r\n"));
 	});
 });
