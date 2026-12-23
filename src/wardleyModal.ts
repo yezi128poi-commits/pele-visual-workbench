@@ -1,7 +1,7 @@
 import { NEWLINE } from "./text";
 import type { Pele } from "./pele";
 import { mountSvg } from "./mountSvg";
-import { App, Modal, Notice, setIcon } from "obsidian";
+import { Modal, Notice, setIcon } from "obsidian";
 import {
 	createFooter,
 	createPreviewPanel,
@@ -12,10 +12,10 @@ import {
 } from "./editor/shell";
 import { consumeEditorEscape } from "./editor/escape";
 import { bindModalResizer } from "./editor/modalResize";
-import { EditorRuntime } from "./editor/runtime";
+import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
+import type { EditorRuntime } from "./editor/runtime";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import type { ExportBackground } from "./export";
 import { friendlyRendererError } from "./validate";
 import { showToast } from "./toast";
 import { t } from "./i18n";
@@ -36,17 +36,9 @@ import {
 	type WardleyCanvasController,
 } from "./editor/wardleyCanvas";
 
-export interface WardleyOptions {
-	app: App;
+export interface WardleyOptions extends EditorModalOptions {
 	source: string;
-	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
-	exportFolder?: string;
-	exportName?: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
-	sizeRatio?: { width?: number; height?: number };
-	onResize?(width: number, height: number): void;
 }
 
 
@@ -57,6 +49,7 @@ export interface WardleyOptions {
  * 模型负责行保真，画布只改草稿中的坐标，保存时仍由 wardleyModel 逐行写回。
  */
 export class WardleyModal extends Modal {
+	private host: EditorModalHost | null = null;
 	private readonly wardley: WardleyDoc;
 	private draft: WardleyDraft;
 	private runtime: EditorRuntime | null = null;
@@ -92,17 +85,18 @@ export class WardleyModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-wardley");
-		const runtime = new EditorRuntime({
-			app: this.app,
+		const host = new EditorModalHost(this.opts, {
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.dirty,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1200px, 94vw)", height: (win, ratio) => win.innerWidth < 900 ? "min(900px, calc(100vh - 32px))" : `${Math.min(win.innerHeight - 40, Math.max(760, Math.round(win.innerHeight * (ratio ?? 0.9))))}px`, minWidthForRatio: 900 },
+			getExport: () => ({ source: serializeWardley(this.wardley, this.draft), svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele") }),
 		});
+		this.host = host;
+		const runtime = host.runtime;
 		this.runtime = runtime;
-		this.applySize(runtime.win);
-		this.installResizer(runtime);
 		runtime.onDispose(() => this.canvas?.destroy());
 		this.dirty = false;
 		this.formCollapsed = true;
@@ -117,6 +111,7 @@ export class WardleyModal extends Modal {
 	onClose(): void {
 		const runtime = this.runtime;
 		this.runtime = null;
+		this.host = null;
 		runtime?.dispose();
 		this.canvas = null;
 		this.bodyEl = null;
@@ -824,28 +819,6 @@ export class WardleyModal extends Modal {
 		this.renderPreviewNow();
 	}
 
-	private applySize(win: Window): void {
-		const vw = win.innerWidth;
-		const vh = win.innerHeight;
-		const ratio = this.opts.sizeRatio;
-		const ratioW = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? ratio.width : null;
-		const ratioH = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? ratio.height : null;
-		const narrow = vw < 900;
-		const width = !narrow && ratioW ? Math.round(vw * ratioW) + "px" : "min(1200px, 94vw)";
-		const height = narrow
-			? "min(900px, calc(100vh - 32px))"
-			: Math.min(vh - 40, Math.max(760, Math.round(vh * (ratioH ?? 0.9)))) + "px";
-		this.modalEl.setCssStyles({ width, height });
-	}
-
-	private installResizer(runtime: EditorRuntime): void {
-		const handle = this.modalEl.createDiv({
-			cls: "pg-resizer",
-			attr: { "aria-label": t("拖动调整大小"), title: t("拖动调整大小") },
-		});
-		bindModalResizer(this.modalEl, handle, runtime, this.opts.onResize);
-	}
-
 	private schedulePreview(): void {
 		this.markDirty();
 		this.runtime?.schedulePreview(200, () => this.renderPreviewNow());
@@ -923,17 +896,7 @@ export class WardleyModal extends Modal {
 	}
 
 	private openExportMenu(event: MouseEvent): void {
-		this.runtime?.openExportMenu(
-			event,
-			() => ({
-				pele: this.opts.pele,
-				source: serializeWardley(this.wardley, this.draft),
-				name: this.opts.exportName ?? "diagram",
-				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
-			}),
-			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
-		);
+		this.host?.openExportMenu(event);
 	}
 
 	private snapshot(): string {

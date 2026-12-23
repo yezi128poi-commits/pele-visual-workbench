@@ -47,6 +47,10 @@ export class EditorModalHost {
 		}), { scale: this.options.exportScale ?? 3, background: this.options.exportBackground ?? "skin" });
 	}
 
+	dispose(): void {
+		this.runtime.dispose();
+	}
+
 	exportAction(): FooterAction {
 		return { label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) };
 	}

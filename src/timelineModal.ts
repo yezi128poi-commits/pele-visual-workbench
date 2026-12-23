@@ -1,14 +1,12 @@
-import type { Pele } from "./pele";
-import { App, Modal, Notice, setIcon } from "obsidian";
+import { Modal, Notice, setIcon } from "obsidian";
 import { mountTimelineCanvas } from "./editor/timelineCanvas";
 import { consumeEditorEscape } from "./editor/escape";
-import { bindModalResizer } from "./editor/modalResize";
 import { bindDrawerSplitter } from "./editor/drawerSplitter";
-import { EditorRuntime } from "./editor/runtime";
+import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
+import type { EditorRuntime } from "./editor/runtime";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import type { ExportBackground } from "./exportTypes";
 import { t } from "./i18n";
 import { mountSvg } from "./mountSvg";
 import {
@@ -18,20 +16,13 @@ import {
 } from "./timelineModel";
 import { friendlyRendererError } from "./validate";
 
-export interface TimelineOptions {
-	app: App;
+export interface TimelineOptions extends EditorModalOptions {
 	source: string;
-	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
-	exportFolder?: string;
-	exportName?: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
-	sizeRatio?: { width?: number; height?: number };
-	onResize?(width: number, height: number): void;
 }
 
 export class TimelineModal extends Modal {
+	private host: EditorModalHost | null = null;
 	private model: TimelineDoc;
 	private baseline: string;
 	private readonly history = new SnapshotHistory();
@@ -62,23 +53,20 @@ export class TimelineModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-timeline-modal");
-		const runtime = new EditorRuntime({
-			app: this.opts.app,
+		const modalHost = new EditorModalHost(this.opts, {
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.source() !== this.baseline,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1280px, 96vw)", height: "min(820px, 92vh)" },
+			getExport: () => ({ source: this.source(), svgEl: this.preview?.querySelector<SVGSVGElement>("svg.pele") }),
 		});
+		this.host = modalHost;
+		const runtime = modalHost.runtime;
 		this.runtime = runtime;
 		this.selection = null;
 		this.history.reset(this.source());
-		const { width, height } = this.opts.sizeRatio ?? {};
-		this.modalEl.setCssStyles({
-			width: width && width > 0.25 && width <= 1 ? Math.round(runtime.win.innerWidth * width) + "px" : "min(1280px, 96vw)",
-			height: height && height > 0.25 && height <= 1 ? Math.round(runtime.win.innerHeight * height) + "px" : "min(820px, 92vh)",
-		});
-		bindModalResizer(this.modalEl, this.modalEl.createDiv({ cls: "pg-resizer", attr: { title: t("拖动调整大小") } }), runtime, this.opts.onResize);
 		this.status = createStatusBar(this.contentEl);
 		const tools = this.contentEl.createDiv({ cls: "pg-timeline-tools pg-timeline-toolbar" });
 		this.undoButton = this.historyButton(tools, "undo-2", t("撤销"), () => this.history.undo());
@@ -88,7 +76,7 @@ export class TimelineModal extends Modal {
 		this.feedback = tools.createSpan({ cls: "pg-timeline-feedback", attr: { role: "alert" } });
 
 		const layout = this.contentEl.createDiv({ cls: "pg-timeline-layout" });
-		const host = layout.createDiv({ cls: "pg-timeline-canvas" });
+		const canvasHost = layout.createDiv({ cls: "pg-timeline-canvas" });
 		this.drawer = layout.createEl("aside", { cls: "pg-timeline-drawer", attr: { id: "pg-timeline-details", "aria-label": t("编辑详情") } });
 		this.preview = createPreviewPanel(layout.createDiv({ cls: "pg-timeline-preview" })).body;
 		const splitter = layout.createDiv({ cls: "pg-timeline-splitter", attr: { role: "separator", tabindex: "0", "aria-label": t("调整详情高度") } });
@@ -119,7 +107,7 @@ export class TimelineModal extends Modal {
 			drawerHeight = startHeight - dy;
 			this.applyDrawerSizing?.();
 		});
-		this.canvas = mountTimelineCanvas(host, {
+		this.canvas = mountTimelineCanvas(canvasHost, {
 			model: () => this.model,
 			edit: (change) => this.edit(change),
 			select: (uid) => {
@@ -141,10 +129,7 @@ export class TimelineModal extends Modal {
 				this.restore(this.baseline);
 			} },
 			{ label: t("关闭"), onClick: () => this.close() },
-			{ label: t("导出"), cls: "pg-export", onClick: (event) => runtime.openExportMenu(event, () => ({
-				pele: this.opts.pele, source: this.source(), name: this.opts.exportName ?? "diagram",
-				folder: this.opts.exportFolder ?? t("Pele 导出"), svgEl: this.preview.querySelector<SVGSVGElement>("svg.pele"),
-			}), { scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" }) },
+			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.host?.openExportMenu(event) },
 			{ label: t("保存"), primary: true, onClick: () => {
 				void this.save().then((ok) => { if (ok) runtime.closeAfterSave(); });
 			} },
@@ -168,6 +153,7 @@ export class TimelineModal extends Modal {
 		this.canvas = null;
 		this.runtime?.dispose();
 		this.runtime = null;
+		this.host = null;
 		this.contentEl.empty();
 	}
 

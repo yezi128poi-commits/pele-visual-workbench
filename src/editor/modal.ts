@@ -3,7 +3,7 @@
  * All state lives in `EditorStore`; this class only wires views to it.
  */
 
-import { Modal, Notice, setIcon, type App } from "obsidian";
+import { Modal, Notice, setIcon } from "obsidian";
 import type { EditSafety, UnknownSyntax } from "../editCapability";
 import { saveFailureMessage, type SaveOutcome } from "../editSession";
 import { t } from "../i18n";
@@ -20,25 +20,17 @@ import { openContextMenu } from "./menus";
 import { placeFixed } from "./floating";
 import { edit, type EditorContext } from "./context";
 import { friendlyError } from "../validate";
-import { bindModalResizer } from "./modalResize";
-import { EditorRuntime } from "./runtime";
+import { EditorModalHost, type EditorModalOptions } from "./modalHost";
+import type { EditorRuntime } from "./runtime";
 import type { ColorPreset, ColorSeriesPreset } from "../colorSeries";
 import { showToast } from "../toast";
 import { decideEscapeStep } from "./escape";
 import { createFooter, createStatusBar, setEditorTitle, updateEditorTitle, withSaving, type StatusBar } from "./shell";
 
-export interface FlowEditorOptions {
-	app: App;
+export interface FlowEditorOptions extends EditorModalOptions {
 	source: string;
-	pele: Pele;
 	/** Write the new block body; conflict/failure keeps the window open. */
 	onSave(source: string): Promise<SaveOutcome>;
-	exportFolder: string;
-	exportName: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
-	sizeRatio?: { width?: number; height?: number };
-	onResize?(width: number, height: number): void;
 	/** 能力判定结果：partial 时在画布上方提示未识别语法。 */
 	safety?: EditSafety;
 	unknown?: UnknownSyntax[];
@@ -73,6 +65,7 @@ export class FlowEditorModal extends Modal {
 	private readonly onWindowResize = (): void => this.applyLayout();
 	private inlineEditor: HTMLInputElement | null = null;
 	private runtime: EditorRuntime | null = null;
+	private host: EditorModalHost | null = null;
 
 	constructor(private readonly opts: FlowEditorOptions) {
 		super(opts.app);
@@ -81,18 +74,19 @@ export class FlowEditorModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal");
-		const runtime = new EditorRuntime({
-			app: this.app,
+		const host = new EditorModalHost(this.opts, {
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.store.dirty,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1180px, 94vw)", height: "min(820px, 88vh)", minWidthForRatio: 900, minHeightForRatio: 700 },
+			getExport: () => ({ source: this.store.source, svgEl: this.canvas?.svgElement ?? null }),
 		});
+		this.host = host;
+		const runtime = host.runtime;
 		this.runtime = runtime;
-		this.applySize(runtime.win);
 		setEditorTitle(this, t("流程图"));
-		this.installResizer(runtime);
 		this.buildToolbar();
 		this.status = createStatusBar(this.contentEl);
 		this.buildSafetyBanner();
@@ -185,6 +179,7 @@ export class FlowEditorModal extends Modal {
 	onClose(): void {
 		const runtime = this.runtime;
 		this.runtime = null;
+		this.host = null;
 		runtime?.dispose();
 		this.layout = null;
 		this.drawerZoomBackup = null;
@@ -467,15 +462,7 @@ export class FlowEditorModal extends Modal {
 		this.inspectorToggle = this.icon(bar, "panel-right", t("属性面板"), () => this.toggleInspector());
 		this.inspectorToggle.addClass("pg-inspector-toggle", "is-hidden");
 		this.inspectorToggle.setAttribute("aria-expanded", "false");
-		this.icon(bar, "download", t("导出"), (event) =>
-			this.runtime?.openExportMenu(event, () => ({
-				pele: this.opts.pele,
-				source: this.store.source,
-				name: this.opts.exportName,
-				folder: this.opts.exportFolder,
-				svgEl: this.canvas?.svgElement ?? null,
-			}), { scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" }),
-		);
+		this.icon(bar, "download", t("导出"), (event) => this.host?.openExportMenu(event));
 		this.icon(bar, "help-circle", t("快捷键与帮助"), () => new HelpModal(this.app).open());
 	}
 
@@ -696,22 +683,4 @@ export class FlowEditorModal extends Modal {
 		});
 	}
 
-	private applySize(win: Window): void {
-		const vw = win.innerWidth;
-		const vh = win.innerHeight;
-		const ratio = this.opts.sizeRatio;
-		const ratioW = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? ratio.width : null;
-		const ratioH = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? ratio.height : null;
-		// 记忆比例是从大窗口拖出来的：700px 窗口上 0.65 会把弹窗压到 455px、画布只剩 160px。
-		// 视口 < 900 时忽略宽度比例，改用默认尺寸；只影响本次显示，不回写 settings。
-		const w = vw >= 900 && ratioW ? `${Math.round(vw * ratioW)}px` : "min(1180px, 94vw)";
-		const h = vh >= 700 && ratioH ? `${Math.round(vh * ratioH)}px` : "min(820px, 88vh)";
-		this.modalEl.setCssStyles({ width: w, height: h });
-	}
-
-	/** Bottom-right grip: drag to resize, remembered as a viewport ratio. */
-	private installResizer(runtime: EditorRuntime): void {
-		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } });
-		bindModalResizer(this.modalEl, handle, runtime, (width, height) => this.opts.onResize?.(width, height));
-	}
 }

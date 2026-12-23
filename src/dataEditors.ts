@@ -1,12 +1,11 @@
-import { Modal, Notice, type App } from "obsidian";
+import { Modal, Notice } from "obsidian";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import type { Pele } from "./pele";
 import { consumeEditorEscape } from "./editor/escape";
-import { bindModalResizer } from "./editor/modalResize";
 import { PieForm } from "./editor/pieForm";
-import { EditorRuntime } from "./editor/runtime";
+import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
+import type { EditorRuntime } from "./editor/runtime";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type FooterAction, type StatusBar } from "./editor/shell";
-import type { ExportBackground } from "./export";
 import { t } from "./i18n";
 import { mountSvg } from "./mountSvg";
 import { showToast } from "./toast";
@@ -15,22 +14,14 @@ import { friendlyRendererError } from "./validate";
 export { detectKind, parsePie, serializePie } from "./dataModel";
 export type { DataKind, PieDoc } from "./dataModel";
 
-export interface DataEditorOptions {
-	app: App;
+export interface DataEditorOptions extends EditorModalOptions {
 	source: string;
-	pele: Pele;
 	/** 写回冲突/失败时窗口保持打开，草稿仍在表单里。 */
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
-	/** 导出目录与文件名主干；缺省时用默认目录与 diagram。 */
-	exportFolder?: string;
-	exportName?: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
-	sizeRatio?: { width?: number; height?: number };
-	onResize?: (width: number, height: number) => void;
 }
 
 export class DataEditorModal extends Modal {
+	private host: EditorModalHost | null = null;
 	private readonly form: PieForm;
 	private previewEl!: HTMLElement;
 	private status!: StatusBar;
@@ -55,28 +46,22 @@ export class DataEditorModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-data-modal");
-		const runtime = new EditorRuntime({
-			app: this.app,
+		const host = new EditorModalHost(this.opts, {
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.dirty,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1040px, 92vw)", height: "min(860px, 86vh)" },
+			getExport: () => ({ source: this.currentSource(), svgEl: this.previewEl?.querySelector<SVGSVGElement>("svg.pele") }),
 		});
+		this.host = host;
+		const runtime = host.runtime;
 		this.runtime = runtime;
 		this.chip = t("饼图");
 		this.dirty = false;
 		this.form.resetHistory();
 		updateEditorTitle(this, this.chip, false);
-		const width = this.opts.sizeRatio?.width && this.opts.sizeRatio.width > 0.25 && this.opts.sizeRatio.width <= 1
-			? `${Math.round(runtime.win.innerWidth * this.opts.sizeRatio.width)}px`
-			: "min(1040px, 92vw)";
-		const height = this.opts.sizeRatio?.height && this.opts.sizeRatio.height > 0.25 && this.opts.sizeRatio.height <= 1
-			? `${Math.round(runtime.win.innerHeight * this.opts.sizeRatio.height)}px`
-			: "min(860px, 86vh)";
-		this.modalEl.setCssStyles({ width, height });
-		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": "拖动调整大小" } });
-		bindModalResizer(this.modalEl, handle, runtime, this.opts.onResize);
 		this.buildBody();
 	}
 
@@ -139,17 +124,7 @@ export class DataEditorModal extends Modal {
 	}
 
 	private openExportMenu(event: MouseEvent): void {
-		this.runtime?.openExportMenu(
-			event,
-			() => ({
-				pele: this.opts.pele,
-				source: this.currentSource(),
-				name: this.opts.exportName ?? "diagram",
-				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
-			}),
-			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
-		);
+		this.host?.openExportMenu(event);
 	}
 
 	private currentSource(): string {
@@ -218,6 +193,7 @@ export class DataEditorModal extends Modal {
 	onClose(): void {
 		const runtime = this.runtime;
 		this.runtime = null;
+		this.host = null;
 		runtime?.dispose();
 		this.form.unmount();
 		this.contentEl.empty();

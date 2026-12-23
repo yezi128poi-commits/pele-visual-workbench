@@ -5,8 +5,8 @@ import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { AutoExpander } from "./mindmapAutoExpand";
 import type { Pele } from "./pele";
 import { consumeEditorEscape } from "./editor/escape";
-import { bindModalResizer } from "./editor/modalResize";
-import { EditorRuntime } from "./editor/runtime";
+import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
+import type { EditorRuntime } from "./editor/runtime";
 import { multilineLabelAction } from "./editor/mindmapLabelShortcuts";
 import { siblingMoveDirection } from "./editor/mindmapShortcuts";
 import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
@@ -57,18 +57,9 @@ import {
 	type MindShapeKey,
 } from "./mindmapModel";
 
-export interface MindmapOptions {
-	app: App;
+export interface MindmapOptions extends EditorModalOptions {
 	source: string;
-	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
-	sizeRatio?: { width?: number; height?: number };
-	onResize?: (width: number, height: number) => void;
-	/** 导出目录与文件名主干；缺省时用默认目录与 diagram。 */
-	exportFolder?: string;
-	exportName?: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
 }
 
 
@@ -94,6 +85,7 @@ function shapeLabel(shape: MindShape): string {
 }
 
 export class MindmapModal extends Modal {
+	private host: EditorModalHost | null = null;
 	private tree: MindDoc;
 	private dragId: string | null = null;
 	private readonly autoExpand: AutoExpander;
@@ -148,18 +140,19 @@ export class MindmapModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-mindmap");
-		const runtime = new EditorRuntime({
-			app: this.opts.app,
+		const host = new EditorModalHost(this.opts, {
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.dirty,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1100px, 94vw)", height: "min(760px, 88vh)" },
+			getExport: () => ({ source: serializeMindmap(this.tree), svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele") }),
 		});
+		this.host = host;
+		const runtime = host.runtime;
 		this.runtime = runtime;
 		this.runtime.onDispose(() => this.autoExpand.cancel());
-		this.applySize(runtime.win);
-		bindModalResizer(this.modalEl, this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } }), runtime, this.opts.onResize);
 		this.chip = t("思维导图");
 		this.dirty = false;
 		updateEditorTitle(this, this.chip, false);
@@ -169,6 +162,7 @@ export class MindmapModal extends Modal {
 	onClose(): void {
 		this.runtime?.dispose();
 		this.runtime = null;
+		this.host = null;
 		this.dragId = null;
 		this.contentEl.empty();
 	}
@@ -189,13 +183,6 @@ export class MindmapModal extends Modal {
 		]);
 		event.preventDefault();
 		if (!consumed) this.close();
-	}
-
-	private applySize(win: Window): void {
-		const ratio = this.opts.sizeRatio;
-		const width = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? `${Math.round(win.innerWidth * ratio.width)}px` : "min(1100px, 94vw)";
-		const height = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? `${Math.round(win.innerHeight * ratio.height)}px` : "min(760px, 88vh)";
-		this.modalEl.setCssStyles({ width, height });
 	}
 
 	/* ------------------------------- 骨架 ------------------------------- */
@@ -286,17 +273,7 @@ export class MindmapModal extends Modal {
 
 	/** 导出当前树；未保存的修改也会体现在文件里。 */
 	private openExportMenu(event: MouseEvent): void {
-		this.runtime?.openExportMenu(
-			event,
-			() => ({
-				pele: this.opts.pele,
-				source: serializeMindmap(this.tree),
-				name: this.opts.exportName ?? "diagram",
-				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
-			}),
-			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
-		);
+		this.host?.openExportMenu(event);
 	}
 
 	/* ------------------------------- 树 UI ------------------------------ */

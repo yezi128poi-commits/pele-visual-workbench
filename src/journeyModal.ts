@@ -1,7 +1,7 @@
 import { NEWLINE } from "./text";
 import type { Pele } from "./pele";
 import { mountSvg } from "./mountSvg";
-import { App, Modal, Notice, setIcon } from "obsidian";
+import { Modal, Notice, setIcon } from "obsidian";
 import {
 	createFooter,
 	createPreviewPanel,
@@ -11,10 +11,10 @@ import {
 	type StatusBar,
 } from "./editor/shell";
 import { consumeEditorEscape } from "./editor/escape";
-import { EditorRuntime } from "./editor/runtime";
+import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
+import type { EditorRuntime } from "./editor/runtime";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import type { ExportBackground } from "./export";
 import { friendlyRendererError } from "./validate";
 import { showToast } from "./toast";
 import { t } from "./i18n";
@@ -36,17 +36,9 @@ import {
 	type JourneyCanvasController,
 } from "./editor/journeyCanvas";
 
-export interface JourneyOptions {
-	app: App;
+export interface JourneyOptions extends EditorModalOptions {
 	source: string;
-	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
-	exportFolder?: string;
-	exportName?: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
-	sizeRatio?: { width?: number; height?: number };
-	onResize?(width: number, height: number): void;
 }
 
 
@@ -57,6 +49,7 @@ export interface JourneyOptions {
  * 源码写回由 journeyModel 负责；未编辑的行保持原样，新增/删除按原锚点处理。
  */
 export class JourneyModal extends Modal {
+	private host: EditorModalHost | null = null;
 	private readonly journey: JourneyDoc;
 	private draft: JourneyDraft;
 	private runtime: EditorRuntime | null = null;
@@ -91,17 +84,18 @@ export class JourneyModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-journey");
-		const runtime = new EditorRuntime({
-			app: this.app,
+		const host = new EditorModalHost(this.opts, {
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.dirty,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1080px, 94vw)", height: (win, ratio) => win.innerWidth < 900 ? "min(860px, calc(100vh - 36px))" : `${Math.min(win.innerHeight - 36, Math.max(800, Math.round(win.innerHeight * (ratio ?? 0.86))))}px`, minWidthForRatio: 900 },
+			getExport: () => ({ source: serializeJourney(this.journey, this.draft), svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele") }),
 		});
+		this.host = host;
+		const runtime = host.runtime;
 		this.runtime = runtime;
-		this.applySize(runtime.win);
-		this.installResizer(runtime);
 		runtime.onDispose(() => this.canvas?.destroy());
 		this.dirty = false;
 		this.formCollapsed = true;
@@ -116,6 +110,7 @@ export class JourneyModal extends Modal {
 	onClose(): void {
 		const runtime = this.runtime;
 		this.runtime = null;
+		this.host = null;
 		runtime?.dispose();
 		this.canvas = null;
 		this.bodyEl = null;
@@ -457,60 +452,7 @@ export class JourneyModal extends Modal {
 	}
 
 	/** 与其它编辑器共用同一份弹窗尺寸比例；视口较小时退回默认尺寸。 */
-	private applySize(win: Window): void {
-		const vw = win.innerWidth;
-		const vh = win.innerHeight;
-		const ratio = this.opts.sizeRatio;
-		const ratioW = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? ratio.width : null;
-		const ratioH = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? ratio.height : null;
-		const narrow = vw < 900;
-		const width = !narrow && ratioW ? `${Math.round(vw * ratioW)}px` : "min(1080px, 94vw)";
-		// 窄窗优先用满可用高度，避免记住的宽屏比例把画布压到评分轴被裁切。
-		const height = narrow
-			? "min(860px, calc(100vh - 36px))"
-			: `${Math.min(vh - 36, Math.max(800, Math.round(vh * (ratioH ?? 0.86))))}px`;
-		this.modalEl.setCssStyles({ width, height });
-	}
-
 	/** 右下角把手：拖动改大小，松手把比例交回 settings 保存。 */
-	private installResizer(runtime: EditorRuntime): void {
-		const { doc, win } = runtime;
-		const handle = this.modalEl.createDiv({
-			cls: "pg-resizer",
-			attr: { "aria-label": t("拖动调整大小"), title: t("拖动调整大小") },
-		});
-		runtime.onDispose(() => handle.remove());
-		let releaseResize: (() => void) | undefined;
-		handle.addEventListener("pointerdown", (evt) => {
-			evt.preventDefault();
-			evt.stopPropagation();
-			releaseResize?.();
-			const rect = this.modalEl.getBoundingClientRect();
-			const onMove = (e: PointerEvent): void => {
-				const w = Math.min(Math.max(620, rect.width + e.clientX - evt.clientX), win.innerWidth - 48);
-				const h = Math.min(Math.max(420, rect.height + e.clientY - evt.clientY), win.innerHeight - 48);
-				this.modalEl.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
-			};
-			const onUp = (): void => {
-				releaseResize?.();
-				const next = this.modalEl.getBoundingClientRect();
-				this.opts.onResize?.(next.width / win.innerWidth, next.height / win.innerHeight);
-			};
-			const onCancel = (): void => releaseResize?.();
-			releaseResize = runtime.onDispose(() => {
-				win.removeEventListener("pointermove", onMove);
-				win.removeEventListener("pointerup", onUp);
-				win.removeEventListener("pointercancel", onCancel);
-				doc.body.removeClass("pg-resizing");
-				releaseResize = undefined;
-			});
-			doc.body.addClass("pg-resizing");
-			win.addEventListener("pointermove", onMove);
-			win.addEventListener("pointerup", onUp);
-			win.addEventListener("pointercancel", onCancel);
-		});
-	}
-
 	private schedulePreview(): void {
 		this.markDirty();
 		this.runtime?.schedulePreview(200, () => this.renderPreviewNow());
@@ -586,17 +528,7 @@ export class JourneyModal extends Modal {
 	}
 
 	private openExportMenu(event: MouseEvent): void {
-		this.runtime?.openExportMenu(
-			event,
-			() => ({
-				pele: this.opts.pele,
-				source: serializeJourney(this.journey, this.draft),
-				name: this.opts.exportName ?? "diagram",
-				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
-			}),
-			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
-		);
+		this.host?.openExportMenu(event);
 	}
 
 	private snapshot(): string {

@@ -1,11 +1,11 @@
 import { NEWLINE } from "./text";
 import type { Pele } from "./pele";
-import { App, Modal, Notice, setIcon } from "obsidian";
+import { Modal, Notice, setIcon } from "obsidian";
 import { mountSvg } from "./mountSvg";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { consumeEditorEscape } from "./editor/escape";
-import { bindModalResizer } from "./editor/modalResize";
-import { EditorRuntime } from "./editor/runtime";
+import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
+import type { EditorRuntime } from "./editor/runtime";
 import { bindDrawerSplitter } from "./editor/drawerSplitter";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import {
@@ -24,23 +24,14 @@ import {
 	type KanbanMetadataKey,
 } from "./kanbanModel";
 import { mountKanbanCanvas, type KanbanCanvasController, type KanbanMove } from "./editor/kanbanCanvas";
-import type { ExportBackground } from "./exportTypes";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { friendlyRendererError } from "./validate";
 import { showToast } from "./toast";
 import { t } from "./i18n";
 
-export interface KanbanOptions {
-	app: App;
+export interface KanbanOptions extends EditorModalOptions {
 	source: string;
-	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
-	exportFolder?: string;
-	exportName?: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
-	sizeRatio?: { width?: number; height?: number };
-	onResize?(width: number, height: number): void;
 }
 
 const METADATA_FIELDS: { key: KanbanMetadataKey; label: string }[] = [
@@ -51,6 +42,7 @@ const METADATA_FIELDS: { key: KanbanMetadataKey; label: string }[] = [
 
 /** Source-preserving semantic Kanban canvas with a collapsed metadata drawer. */
 export class KanbanModal extends Modal {
+	private host: EditorModalHost | null = null;
 	private kanban: KanbanDoc;
 	private runtime: EditorRuntime | null = null;
 	private readonly history = new SnapshotHistory(60);
@@ -88,18 +80,18 @@ export class KanbanModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-kanban-modal");
-		const runtime = new EditorRuntime({
-			app: this.opts.app,
+		const host = new EditorModalHost(this.opts, {
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.dirty,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1280px, 96vw)", height: "min(820px, 92vh)" },
+			getExport: () => ({ source: this.snapshot(), svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele") }),
 		});
+		this.host = host;
+		const runtime = host.runtime;
 		this.runtime = runtime;
-		this.applySize(runtime.win);
-		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小"), title: t("拖动调整大小") } });
-		bindModalResizer(this.modalEl, handle, runtime, this.opts.onResize);
 		this.dirty = false;
 		this.drawerOpen = false;
 		this.selectedCardUid = null;
@@ -115,6 +107,7 @@ export class KanbanModal extends Modal {
 	onClose(): void {
 		this.runtime?.dispose();
 		this.runtime = null;
+		this.host = null;
 		this.canvas?.destroy();
 		this.canvas = null;
 		this.bodyEl = null;
@@ -500,13 +493,7 @@ export class KanbanModal extends Modal {
 	}
 
 	private openExportMenu(event: MouseEvent): void {
-		this.runtime?.openExportMenu(event, () => ({
-			pele: this.opts.pele,
-			source: this.snapshot(),
-			name: this.opts.exportName ?? "diagram",
-			folder: this.opts.exportFolder ?? t("Pele 导出"),
-			svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
-		}), { scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" });
+		this.host?.openExportMenu(event);
 	}
 
 	private updateHistoryButtons(): void {
@@ -556,12 +543,5 @@ export class KanbanModal extends Modal {
 	private isTyping(): boolean {
 		const active = this.modalEl.ownerDocument.activeElement as HTMLElement | null;
 		return active?.localName === "input" || active?.localName === "textarea" || active?.isContentEditable === true;
-	}
-
-	private applySize(win: Window): void {
-		const ratio = this.opts.sizeRatio;
-		const width = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? `${Math.round(win.innerWidth * ratio.width)}px` : "min(1280px, 96vw)";
-		const height = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? `${Math.round(win.innerHeight * ratio.height)}px` : "min(820px, 92vh)";
-		this.modalEl.setCssStyles({ width, height });
 	}
 }

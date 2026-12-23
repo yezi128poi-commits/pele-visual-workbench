@@ -1,4 +1,4 @@
-import { Modal, Notice, setIcon, type App } from "obsidian";
+import { Modal, Notice, setIcon } from "obsidian";
 import {
 	addGanttSection, addGanttTask, addGanttTasks, deleteGanttSection, deleteGanttTask,
 	GANTT_TAGS, parseGantt, renameGanttSection, renameGanttTask, renameGanttTaskId,
@@ -7,30 +7,20 @@ import {
 } from "./ganttModel";
 import { GANTT_DATE_FORMAT_OPTIONS, autoAxisFormat } from "./ganttFormats";
 import { mountGanttCanvas, resolveGanttDates } from "./editor/ganttCanvas";
-import type { Pele } from "./pele";
 import { consumeEditorEscape } from "./editor/escape";
-import { bindModalResizer } from "./editor/modalResize";
 import { bindDrawerSplitter } from "./editor/drawerSplitter";
-import { EditorRuntime } from "./editor/runtime";
+import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
+import type { EditorRuntime } from "./editor/runtime";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import type { ExportBackground } from "./exportTypes";
 import { t } from "./i18n";
 import { mountSvg } from "./mountSvg";
 import { friendlyRendererError } from "./validate";
 
-interface GanttOptions {
-	app: App;
+interface GanttOptions extends EditorModalOptions {
 	source: string;
-	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
-	exportFolder?: string;
-	exportName?: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
-	sizeRatio?: { width?: number; height?: number };
-	onResize?(width: number, height: number): void;
 }
 
 type Edit = (doc: GanttDoc) => GanttDoc;
@@ -46,6 +36,7 @@ function fallbackGanttDate(format: string, now: number): string {
 }
 
 export class GanttModal extends Modal {
+	private host: EditorModalHost | null = null;
 	private model: GanttDoc;
 	private baseline: string;
 	private readonly history = new SnapshotHistory();
@@ -81,23 +72,20 @@ export class GanttModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-gantt-modal");
-		const runtime = new EditorRuntime({
-			app: this.opts.app,
+		const modalHost = new EditorModalHost(this.opts, {
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.source() !== this.baseline,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1360px, 96vw)", height: "min(860px, 92vh)" },
+			getExport: () => ({ source: this.source(), svgEl: this.preview?.querySelector<SVGSVGElement>("svg.pele") }),
 		});
+		this.host = modalHost;
+		const runtime = modalHost.runtime;
 		this.runtime = runtime;
 		this.selected = null;
 		this.history.reset(this.source());
-		const { width, height } = this.opts.sizeRatio ?? {};
-		this.modalEl.setCssStyles({
-			width: width && width > 0.25 && width <= 1 ? Math.round(runtime.win.innerWidth * width) + "px" : "min(1360px, 96vw)",
-			height: height && height > 0.25 && height <= 1 ? Math.round(runtime.win.innerHeight * height) + "px" : "min(860px, 92vh)",
-		});
-		bindModalResizer(this.modalEl, this.modalEl.createDiv({ cls: "pg-resizer", attr: { title: t("拖动调整大小") } }), runtime, this.opts.onResize);
 
 		this.status = createStatusBar(this.contentEl);
 		const tools = this.contentEl.createDiv({ cls: "pg-gantt-toolbar" });
@@ -107,7 +95,7 @@ export class GanttModal extends Modal {
 		this.drawerButton.addEventListener("click", () => this.setDrawer(this.drawer.hidden));
 		this.feedback = tools.createSpan({ cls: "pg-gantt-feedback", attr: { role: "alert" } });
 		const layout = this.contentEl.createDiv({ cls: "pg-gantt-layout" });
-		const host = layout.createDiv({ cls: "pg-gantt-canvas" });
+		const canvasHost = layout.createDiv({ cls: "pg-gantt-canvas" });
 		this.drawer = layout.createEl("aside", { cls: "pg-gantt-drawer", attr: { id: "pg-gantt-details", "aria-label": t("编辑详情") } });
 		this.preview = createPreviewPanel(layout.createDiv({ cls: "pg-gantt-preview" })).body;
 		const splitter = layout.createDiv({ cls: "pg-gantt-splitter", attr: { role: "separator", tabindex: "0", "aria-label": t("调整详情高度") } });
@@ -138,7 +126,7 @@ export class GanttModal extends Modal {
 			drawerHeight = startHeight - dy;
 			this.applyDrawerSizing?.();
 		});
-		this.canvas = mountGanttCanvas(host, {
+		this.canvas = mountGanttCanvas(canvasHost, {
 			win: runtime.win as Window & typeof globalThis,
 			model: () => this.model,
 			edit: (edit, uid) => this.edit(edit, uid),
@@ -152,10 +140,7 @@ export class GanttModal extends Modal {
 		});
 		this.setDrawer(false);
 		const footer = createFooter(this.contentEl, [
-			{ label: t("导出"), cls: "pg-export", onClick: (event) => runtime.openExportMenu(event, () => ({
-				pele: this.opts.pele, source: this.source(), name: this.opts.exportName ?? "diagram",
-				folder: this.opts.exportFolder ?? t("Pele 导出"), svgEl: this.preview.querySelector<SVGSVGElement>("svg.pele"),
-			}), { scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" }) },
+			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.host?.openExportMenu(event) },
 			{ label: t("还原"), onClick: () => this.edit(() => parseGantt(this.opts.source)) },
 			{ label: t("关闭"), onClick: () => this.close() },
 			{ label: t("保存"), primary: true, onClick: () => { void this.saveAndClose(); } },
@@ -178,6 +163,7 @@ export class GanttModal extends Modal {
 		this.canvas = null;
 		this.runtime?.dispose();
 		this.runtime = null;
+		this.host = null;
 		this.pendingClose = null;
 		this.contentEl.empty();
 	}
