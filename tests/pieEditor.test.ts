@@ -260,8 +260,10 @@ describe("Pie editor interactions", () => {
 		const input = content.querySelector<HTMLInputElement>(".pg-pie-number")!;
 		const close = vi.spyOn(modal, "close").mockImplementation(() => {});
 		input.focus();
-		modal.onEscapeKey(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+		modal.onEscapeKey(event);
 		expect(document.activeElement).not.toBe(input);
+		expect(event.defaultPrevented).toBe(true);
 		expect(close).not.toHaveBeenCalled();
 	});
 

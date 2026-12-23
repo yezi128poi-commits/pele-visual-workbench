@@ -208,6 +208,7 @@ export class DataEditorModal extends Modal {
 					!(active as Element).matches("input, textarea, select, [contenteditable=true]")
 				) return false;
 				(active as HTMLElement).blur();
+				event.preventDefault();
 				return true;
 			},
 		]);
