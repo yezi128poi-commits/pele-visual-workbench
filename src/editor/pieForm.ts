@@ -23,7 +23,6 @@ interface PieDragState {
 
 interface PieFormActions {
 	touch: (writeBack?: boolean) => void;
-	scheduleWrite: () => void;
 	renderPreview: () => void;
 	setStatus: StatusBar["set"];
 }
@@ -198,7 +197,7 @@ export class PieForm {
 				this.actions.touch(false);
 			});
 			slider.addEventListener("change", () => {
-				if (this.commitPieEdit()) this.actions.scheduleWrite();
+				this.commitPieEdit();
 			});
 
 			const share = line.createEl("span", { cls: "pg-pie-share", text: "—" });

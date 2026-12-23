@@ -13,10 +13,10 @@ afterEach(() => {
 
 const source = "gantt\n    dateFormat YYYY-MM-DD\n    section Plan\n    A : a, 2026-01-01, 3d\n    B : b, after a, 2d";
 
-function mount(realtime = false, write = async (_source: string) => ({ ok: true as const }), text = source) {
+function mount(write = async (_source: string) => ({ ok: true as const }), text = source) {
 	const root = document.body.createDiv();
 	const modal = new GanttModal({
-		app: {} as never, source: text, realtime, onSave: write,
+		app: {} as never, source: text, onSave: write,
 		pele: { parse, render: () => ({ svg: '<svg class="pele"></svg>' }) },
 	});
 	Object.assign(modal, { modalEl: root, titleEl: root.createDiv(), contentEl: root.createDiv() });
@@ -41,7 +41,7 @@ function pointer(target: EventTarget, type: string, x: number): void {
 
 it("previews motion without writing, cancels on Escape, and commits one undo step on release", () => {
 	const write = vi.fn(async () => ({ ok: true as const }));
-	const { root, modal } = mount(false, write);
+	const { root, modal } = mount(write);
 	const first = () => button(root, "平移 · A");
 	const undo = button(root, "撤销");
 	pointer(first(), "pointerdown", 10);
@@ -87,12 +87,9 @@ it("clears selection and collapses the drawer on Gantt whitespace", () => {
 	modal.onClose();
 });
 
-it("waits for the active write and writes the latest draft before closing", async () => {
-	vi.useFakeTimers();
-	let complete!: (value: { ok: true }) => void;
-	const first = new Promise<{ ok: true }>((resolve) => { complete = resolve; });
-	const write = vi.fn().mockReturnValueOnce(first).mockResolvedValue({ ok: true });
-	const { root, modal } = mount(true, write);
+it("keeps edits local until an explicit save and writes the latest draft", async () => {
+	const write = vi.fn().mockResolvedValue({ ok: true as const });
+	const { root, modal } = mount(write);
 	const changeEnd = (value: string): void => {
 		button(root, "A").click();
 		const end = Array.from(root.querySelectorAll<HTMLInputElement>("aside input")).find((input) => /^\d+d$/.test(input.value))!;
@@ -100,15 +97,11 @@ it("waits for the active write and writes the latest draft before closing", asyn
 		end.dispatchEvent(new Event("blur"));
 	};
 	changeEnd("4d");
-	await vi.advanceTimersByTimeAsync(300);
-	expect(write.mock.calls).toEqual([[source.replace("3d", "4d")]]);
-	changeEnd("5d");
-	button(root, "关闭").click();
+	expect(write).not.toHaveBeenCalled();
 	changeEnd("6d");
-	expect(write).toHaveBeenCalledTimes(1);
-	complete({ ok: true });
-	await vi.advanceTimersByTimeAsync(0);
-	expect(write.mock.calls).toEqual([[source.replace("3d", "4d")], [source.replace("3d", "6d")]]);
+	button(root, "保存").click();
+	await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+	expect(write.mock.calls).toEqual([[source.replace("3d", "6d")]]);
 	modal.onClose();
 });
 
@@ -118,7 +111,7 @@ it("disables timestamp bar drag but still commits an end edit", async () => {
 		"    axisFormat %s", "    section Issue19062", "    71   : 0, 71",
 	].join("\n");
 	const write = vi.fn(async (_source: string) => ({ ok: true as const }));
-	const { root, modal } = mount(false, write, stamp);
+	const { root, modal } = mount(write, stamp);
 	const shift = button(root, "平移 · 71");
 	expect(shift.getAttribute("aria-disabled")).toBe("true");
 	pointer(shift, "pointerdown", 10);
@@ -143,7 +136,7 @@ it("disables calendar bar drag but allows title, name, and duration edits", asyn
 		"    section Plan", "        A : a, 2026-01-01, 3d",
 	].join("\n");
 	const write = vi.fn(async (_source: string) => ({ ok: true as const }));
-	const { root, modal } = mount(false, write, calendar);
+	const { root, modal } = mount(write, calendar);
 	expect(button(root, "平移 · A").getAttribute("aria-disabled")).toBe("true");
 	expect(button(root, "调整工期 · A").getAttribute("aria-disabled")).toBe("true");
 

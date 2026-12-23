@@ -11,7 +11,6 @@ import type { Pele } from "./editor/canvas";
 import { consumeEditorEscape } from "./editor/escape";
 import { bindModalResizer } from "./editor/modalResize";
 import { bindDrawerSplitter } from "./editor/drawerSplitter";
-import { RealtimeWriteQueue } from "./editor/realtimeWriteQueue";
 import { EditorRuntime } from "./editor/runtime";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { SnapshotHistory } from "./editor/snapshotHistory";
@@ -26,7 +25,6 @@ interface GanttOptions {
 	source: string;
 	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
-	realtime: boolean;
 	exportFolder?: string;
 	exportName?: string;
 	exportScale?: 1 | 2 | 3 | 4;
@@ -53,7 +51,6 @@ export class GanttModal extends Modal {
 	private readonly history = new SnapshotHistory();
 	private readonly now = Date.now();
 	private runtime: EditorRuntime | null = null;
-	private queue: RealtimeWriteQueue | null = null;
 	private canvas: ReturnType<typeof mountGanttCanvas> | null = null;
 	private pendingClose: Promise<boolean> | null = null;
 	private selected: string | null = null;
@@ -79,8 +76,7 @@ export class GanttModal extends Modal {
 			super.close();
 			return;
 		}
-		if (this.queue) void this.saveAndClose();
-		else runtime.requestClose();
+		runtime.requestClose();
 	}
 
 	onOpen(): void {
@@ -102,16 +98,6 @@ export class GanttModal extends Modal {
 			height: height && height > 0.25 && height <= 1 ? Math.round(runtime.win.innerHeight * height) + "px" : "min(860px, 92vh)",
 		});
 		bindModalResizer(this.modalEl, this.modalEl.createDiv({ cls: "pg-resizer", attr: { title: t("拖动调整大小") } }), runtime, this.opts.onResize);
-		if (this.opts.realtime) {
-			const queue = new RealtimeWriteQueue({
-				win: runtime.win,
-				source: () => this.source(),
-				write: (source) => this.write(source),
-				onCurrentSaved: () => this.syncHistory(),
-			});
-			this.queue = queue;
-			runtime.onDispose(() => queue.dispose());
-		}
 
 		this.status = createStatusBar(this.contentEl);
 		const tools = this.contentEl.createDiv({ cls: "pg-gantt-toolbar" });
@@ -192,7 +178,6 @@ export class GanttModal extends Modal {
 		this.canvas = null;
 		this.runtime?.dispose();
 		this.runtime = null;
-		this.queue = null;
 		this.pendingClose = null;
 		this.contentEl.empty();
 	}
@@ -449,7 +434,7 @@ export class GanttModal extends Modal {
 	}
 
 	private edit(change: Edit, selection = this.selected, rebuildDrawer = true): boolean {
-		if (!this.runtime || (this.pendingClose && !this.queue)) return false;
+		if (!this.runtime || this.pendingClose) return false;
 		try {
 			const next = change(this.model);
 			const source = serializeGantt(next);
@@ -467,10 +452,8 @@ export class GanttModal extends Modal {
 	}
 
 	private changed(rebuildDrawer = true): void {
-		this.queue?.changed();
 		this.refresh();
 		if (rebuildDrawer && !this.drawer.hidden) this.renderDrawer();
-		this.queue?.schedule();
 	}
 
 	private historyButton(host: HTMLElement, icon: string, label: string, snapshot: () => string | null): HTMLButtonElement {
@@ -481,7 +464,7 @@ export class GanttModal extends Modal {
 	}
 
 	private historyStep(snapshot: () => string | null): void {
-		if (this.pendingClose && !this.queue) return;
+		if (this.pendingClose) return;
 		const source = snapshot();
 		if (source === null) return;
 		this.model = parseGantt(source);
@@ -536,7 +519,7 @@ export class GanttModal extends Modal {
 	}
 
 	private save(): Promise<boolean> {
-		return this.queue?.flushLatest() ?? this.write(this.source());
+		return this.write(this.source());
 	}
 
 	private saveAndClose(): Promise<boolean> {

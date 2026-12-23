@@ -23,8 +23,6 @@ export interface PeleEditorSettings {
 	exportScale: 1 | 2 | 3 | 4;
 	/** Default background for PNG / SVG / PDF. */
 	exportBackground: ExportBackground;
-	/** Pie / Gantt forms write back ~260 ms after each edit instead of waiting for Save. */
-	realtime?: boolean;
 	/** Reusable single-colour presets (saved here, applied to the chart block). */
 	colorPresets?: ColorPreset[];
 	/** Reusable first→last colour series; built-ins live in colorSeries.ts. */
@@ -37,7 +35,6 @@ export const DEFAULT_SETTINGS: PeleEditorSettings = {
 	appearance: { skin: "obsidian", scope: "app", syncEditor: false },
 	exportScale: 3,
 	exportBackground: "skin",
-	realtime: false,
 	colorPresets: [],
 	seriesPresets: [],
 };
@@ -140,18 +137,6 @@ export class PeleSettingTab extends PluginSettingTab {
 			text: t("预设保存在插件设置里；应用时写入当前 Mermaid 块的受管理外观区。内置色序列只有四组 16 色短路线：紫黄夕阳 / 蓝橙时刻 / 粉紫微光 / 青柠清晨。多色预设按整条色带采样；旧的两色序列若已保存在设置里仍可读取。"),
 		});
 		this.renderPresetSettings();
-
-		this.containerEl.createEl("h3", { text: t("写回") });
-
-		new Setting(this.containerEl)
-			.setName(t("饼图 / 甘特表单实时写回"))
-			.setDesc(t("开启后停止输入约 260 ms 就写回笔记，不再显示保存按钮；适合连续调数值。默认关闭，保留一次保存一步撤销。"))
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.realtime === true).onChange(async (value) => {
-					this.plugin.settings.realtime = value;
-					await this.plugin.saveSettings();
-				}),
-			);
 
 		this.containerEl.createEl("h3", { text: t("导出") });
 

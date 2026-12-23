@@ -41,7 +41,10 @@ export default class PeleEditorPlugin extends Plugin {
 		// 0.20.0 插件 id 从 pele-editor 改为 pele-visual-workbench：新目录第一次启动时
 		// 读旧目录的 data.json 带入设置；笔记里的 %% pele-editor appearance 标记不迁移。
 		const loaded = await loadSettingsData(this);
-		const data = loaded.data as Partial<PeleEditorSettings> | null;
+		const rawData = loaded.data as (Partial<PeleEditorSettings> & { realtime?: unknown }) | null;
+		const { realtime: _legacyRealtime, ...cleanData } = rawData ?? {};
+		void _legacyRealtime;
+		const data = cleanData as Partial<PeleEditorSettings>;
 		this.settings = {
 			...DEFAULT_SETTINGS,
 			...data,
@@ -54,7 +57,6 @@ export default class PeleEditorPlugin extends Plugin {
 		this.settings.exportScale = scale === 1 || scale === 2 || scale === 4 ? scale : 3;
 		const background = this.settings.exportBackground;
 		this.settings.exportBackground = background === "white" || background === "transparent" ? background : "skin";
-		this.settings.realtime = data?.realtime === true;
 		this.settings.colorPresets = (Array.isArray(data?.colorPresets) ? data.colorPresets : []).filter(
 			(p): p is NonNullable<typeof p> => Boolean(p && typeof p.id === "string" && typeof p.name === "string" && normalizeHex(p.color)),
 		);
@@ -351,7 +353,6 @@ export default class PeleEditorPlugin extends Plugin {
 					app: this.app,
 					source,
 					pele,
-					realtime: this.settings.realtime === true,
 					onSave: (next) => save(next),
 					exportFolder: this.settings.exportFolder,
 					exportName: file.basename,
@@ -398,7 +399,6 @@ export default class PeleEditorPlugin extends Plugin {
 				app: this.app,
 				source,
 				pele,
-				realtime: this.settings.realtime === true,
 				onSave: (next) => save(next),
 				exportFolder: this.settings.exportFolder,
 				exportName: file.basename,

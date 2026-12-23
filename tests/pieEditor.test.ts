@@ -7,7 +7,7 @@ beforeAll(() => installDomHelpers());
 
 const SOURCE = ["pie", '    "A" : 60', '    "B" : 40'].join(String.fromCharCode(10));
 
-function mount(source = SOURCE, realtime = false): {
+function mount(source = SOURCE): {
 	modal: DataEditorModal;
 	content: HTMLElement;
 	title: HTMLElement;
@@ -26,7 +26,6 @@ function mount(source = SOURCE, realtime = false): {
 		source,
 		pele: { render } as never,
 		onSave,
-		realtime,
 	});
 	const anyModal = modal as unknown as Record<string, unknown>;
 	anyModal.modalEl = root;
@@ -103,7 +102,7 @@ describe("Pie editor interactions", () => {
 	});
 
 	it("does not change source, dirty state, or save when custom mode is opened without editing a slot", () => {
-		const { modal, content, title, onSave } = mount(SOURCE, true);
+		const { modal, content, title, onSave } = mount(SOURCE);
 		const currentSource = () => (modal as unknown as { currentSource(): string }).currentSource();
 		const before = currentSource();
 		content.querySelector<HTMLButtonElement>(".pg-pie-palette-customize")!.click();
@@ -138,26 +137,6 @@ describe("Pie editor interactions", () => {
 		expect(currentSource()).not.toContain("pie2:");
 	});
 
-	it("does not write color-picker input frames until change commits", async () => {
-		vi.useFakeTimers();
-		try {
-			const { content, onSave } = mount(SOURCE, true);
-			content.querySelector<HTMLButtonElement>(".pg-pie-palette-customize")!.click();
-			const picker = content.querySelector<HTMLInputElement>('.pg-pie-color-slot:nth-child(1) input[type="color"]')!;
-			picker.value = "#112233";
-			picker.dispatchEvent(new Event("input", { bubbles: true }));
-			await vi.advanceTimersByTimeAsync(320);
-			expect(onSave).not.toHaveBeenCalled();
-			picker.dispatchEvent(new Event("change", { bubbles: true }));
-			await vi.advanceTimersByTimeAsync(300);
-			await Promise.resolve();
-			expect(onSave).toHaveBeenCalledTimes(1);
-			expect(String(onSave.mock.calls[0]?.[0])).toContain('pie1: "#112233"');
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
 	it("renders a DOM thumb and keeps its ratio in sync with the slider", () => {
 		const { content } = mount();
 		const wraps = content.querySelectorAll<HTMLElement>(".pg-pie-slider-wrap");
@@ -186,6 +165,19 @@ describe("Pie editor interactions", () => {
 		expect(redo(content).disabled).toBe(false);
 		redo(content).click();
 		expect(numbers(content)).toEqual(["30", "40"]);
+	});
+
+	it("keeps slider edits local until manual save", async () => {
+		const { content, onSave } = mount();
+		const slider = content.querySelectorAll<HTMLInputElement>(".pg-pie-slider")[0]!;
+		slider.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+		slider.value = "25";
+		slider.dispatchEvent(new Event("input", { bubbles: true }));
+		slider.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(onSave).not.toHaveBeenCalled();
+		content.querySelector<HTMLButtonElement>(".pg-footer .mod-cta")!.click();
+		await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+		expect(String(onSave.mock.calls[0]?.[0])).toContain('"A" : 25');
 	});
 
 	it("sorts rows by value and keeps undo/redo as single steps", () => {
@@ -261,50 +253,6 @@ describe("Pie editor interactions", () => {
 		modal.onEscapeKey(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 		expect(values(content)).toEqual(["A", "B"]);
 		expect(undo(content).disabled).toBe(true);
-	});
-
-	it("does not write intermediate slider values while the pointer is held", async () => {
-		vi.useFakeTimers();
-		try {
-			const { content, onSave } = mount(SOURCE, true);
-			const slider = content.querySelectorAll<HTMLInputElement>(".pg-pie-slider")[0]!;
-			slider.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-			slider.value = "50";
-			slider.dispatchEvent(new Event("input", { bubbles: true }));
-			await vi.advanceTimersByTimeAsync(320);
-			expect(onSave).not.toHaveBeenCalled();
-			slider.value = "25";
-			slider.dispatchEvent(new Event("input", { bubbles: true }));
-			await vi.advanceTimersByTimeAsync(320);
-			expect(onSave).not.toHaveBeenCalled();
-			slider.dispatchEvent(new Event("change", { bubbles: true }));
-			await vi.advanceTimersByTimeAsync(300);
-			await Promise.resolve();
-			expect(onSave).toHaveBeenCalledTimes(1);
-			expect(String(onSave.mock.calls[0]?.[0])).toContain('"A" : 25');
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	it("keeps the final slider value when realtime write-back settles", async () => {
-		vi.useFakeTimers();
-		try {
-			const { content, onSave } = mount(SOURCE, true);
-			const slider = content.querySelectorAll<HTMLInputElement>(".pg-pie-slider")[0]!;
-			slider.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-			for (const value of ["50", "30", "25"]) {
-				slider.value = value;
-				slider.dispatchEvent(new Event("input", { bubbles: true }));
-			}
-			slider.dispatchEvent(new Event("change", { bubbles: true }));
-			await vi.advanceTimersByTimeAsync(300);
-			await Promise.resolve();
-			expect(onSave).toHaveBeenCalled();
-			expect(String(onSave.mock.calls.at(-1)?.[0])).toContain('"A" : 25');
-		} finally {
-			vi.useRealTimers();
-		}
 	});
 
 	it("keeps inline titles, comments and unknown lines byte-identical until a value changes", () => {
