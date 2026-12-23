@@ -17,7 +17,7 @@ Pele 可视化工作台是 Obsidian 桌面插件。插件使用宿主 Pele 渲�
 2. `blocks.ts` 负责定位围栏、处理引用层和确认代码块数量。分屏时从发起操作的编辑器反查文件，读取时优先使用实际打开的编辑器缓冲区。
 3. `editCapability.ts` 是编辑能力的分发入口，`main.ts` 与模板画廊共用。模型无法安全往返时进入 `sourceModal.ts`，保留原文并尽量给出行号。
 4. 编辑器维护草稿与本地撤销栈，保存时调用 `writeback.ts`。写入前核对目标块内容，在打开的笔记中用一次 `replaceRange` 替换，未打开时用 `vault.process` 缩小竞态窗口。
-5. Pie / Gantt 由 `editor/realtimeWriteQueue.ts` 串行写回。保存等待在途写入并追到最新草稿，成功后才关窗。
+5. 所有编辑器都维护本地草稿，使用底部保存按钮或 Ctrl/Cmd+S 显式写回。保存成功后更新基线，关闭前由 `DirtyCloseGuard` 处理脏草稿确认。
 
 ## 各编辑器的职责与保真边界
 
@@ -25,7 +25,7 @@ Pele 可视化工作台是 Obsidian 桌面插件。插件使用宿主 Pele 渲�
 | --- | --- |
 | Flowchart | `model.ts`、`flow/syntax.ts` 与 `flow/ops.ts` 管模型，`editor/store.ts` 管选择与历史。锚定序列化优先改写受影响的行，重新解析校验语义后才采用结果。整体重排也要通过复核。 |
 | Mindmap | `mindmapModel.ts` 与 `mindmapModal.ts` 管大纲、树结构和序列化。预览用 `data-id` 和同名出现序号定位。多根回退源码。整图 root/id 写法转换会改变形状，遇到不安全标签原子拒绝。 |
-| Pie / Gantt | `dataEditors.ts` 保留公共入口，`editor/pieForm.ts` 与 `editor/ganttForm.ts` 分别管理草稿及表单交互。Pie 的行身份关联注释与撤销，同名扇区采用首次出现的值，滑块在 `change` 时提交历史与实时写回。 |
+| Pie / Gantt | `dataEditors.ts` 保留 Pie 公共入口，`editor/pieForm.ts` 与 `ganttModal.ts` 管理草稿及表单交互。Pie 的行身份关联注释与撤销，同名扇区采用首次出现的值，滑块在 `change` 时提交历史，最终由显式保存写回。 |
 | Timeline / Kanban / Quadrant / XY | `formSpec.ts` 和 `builderModal.ts` 承接表单。Quadrant、XY 有专属模型，坐标和配置按安全边界局部更新。空 Quadrant 只有显式添加才生成点位。 |
 | User journey | `journeyModel.ts`、`journeyModal.ts`、`editor/journeyCanvas.ts`。评分为 1–5 整数，布局操作按任务块搬移相关注释，按保存后重解析验收。 |
 | Wardley | `wardleyModel.ts`、`wardleyModal.ts`、`editor/wardleyCanvas.ts`。首版支持阶段、锚点、组件、基础连线、evolve 和 note。高级指令带行号回退。 |

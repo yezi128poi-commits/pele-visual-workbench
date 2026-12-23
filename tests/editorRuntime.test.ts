@@ -114,21 +114,34 @@ describe("EditorRuntime close guard", () => {
 });
 
 describe("EditorRuntime resources", () => {
-	it("saves from Ctrl/Cmd+S inside an input after the current event", () => {
+	it.each([{ ctrlKey: true }, { metaKey: true }])("saves from Ctrl/Cmd+S inside an input after the current event (%o)", (modifier) => {
 		vi.useFakeTimers();
 		const modalEl = document.createElement("div");
 		const input = document.createElement("input");
 		modalEl.append(input);
-		const { runtime, save } = setup({ modalEl });
+		let observed = "";
+		const save = vi.fn(async () => {
+			observed = input.value;
+			return true;
+		});
+		const runtime = new EditorRuntime({
+			app: {} as App,
+			modalEl,
+			closeNative: vi.fn(),
+			isDirty: () => true,
+			save,
+			skin: { decorateOnOpen: true, clearOnClose: true },
+		});
 
 		input.value = "latest";
-		input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ...modifier, bubbles: true, cancelable: true }));
 		expect(save).not.toHaveBeenCalled();
 		vi.runAllTimers();
 		expect(save).toHaveBeenCalledTimes(1);
+		expect(observed).toBe("latest");
 
 		runtime.dispose();
-		input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ...modifier, bubbles: true, cancelable: true }));
 		vi.runAllTimers();
 		expect(save).toHaveBeenCalledTimes(1);
 	});

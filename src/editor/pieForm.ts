@@ -192,7 +192,7 @@ export class PieForm {
 				row.value = formatPieNumber(Number(slider.value));
 				valueInput.value = row.value;
 				this.updatePieSliderFill(slider);
-				// 拖动过程中只更新草稿与预览；实时写回等松手后的 change，
+				// 拖动过程中只更新草稿与预览，
 				// 否则按住滑块超过 260ms 会把中间值写进笔记。
 				this.actions.touch(false);
 			});

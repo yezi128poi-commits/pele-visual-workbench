@@ -136,7 +136,6 @@ const EN: Record<string, string> = {
 	"Pele 结构编辑器": "Pele Structure Editor",
 	"Pele 可视化工作台": "Pele Visual Workbench",
 	"在 Pele 可视化工作台中打开": "Open in Pele Visual Workbench",
-	"实时写回": "Write back in real time",
 	"开启后，画布里的每次改动都会在约 300ms 内写回笔记；关闭后改为手动保存（点「保存」才写入，关闭窗口等于放弃）。": "When on, canvas edits are written back within ~300ms. When off, use Save to write; closing the window discards changes.",
 	"语言": "Language",
 	"中文": "Chinese",
