@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { setLang } from "../src/i18n";
 import { PeleCanvas, type CanvasHost } from "../src/editor/canvas";
+import { FlowEditorModal } from "../src/editor/modal";
 import type { GraphDoc } from "../src/model";
 import { installDomHelpers } from "./domHelpers";
 
@@ -195,6 +196,36 @@ describe("Pele flowchart canvas", () => {
 				?.classList.contains("pg-connect-target"),
 		).toBe(false);
 		expect(canvas.edgeMenuOpen).toBe(false);
+		canvas.dispose();
+	});
+
+	it("Escape cancels an active gesture before pointerup and does not close the editor", () => {
+		const { container, stage, host, canvas } = setup();
+		const modal = Object.create(FlowEditorModal.prototype) as {
+			canvas: PeleCanvas;
+			onEscapeKey(event: KeyboardEvent): void;
+		};
+		modal.canvas = canvas;
+		const first = container.querySelector<SVGGElement>('[data-id="A"]')!;
+		const second = container.querySelector<SVGGElement>('[data-id="B"]')!;
+		pointer(first, "pointerdown", 20, 15);
+		pointer(stage, "pointermove", 210, 15);
+		expect(second.classList.contains("pg-connect-target")).toBe(true);
+
+		const escape = new KeyboardEvent("keydown", {
+			key: "Escape",
+			cancelable: true,
+		});
+		modal.onEscapeKey(escape);
+		expect(escape.defaultPrevented).toBe(true);
+		expect(second.classList.contains("pg-connect-target")).toBe(false);
+		pointer(stage, "pointerup", 210, 15);
+		pointer(stage, "pointermove", 20, 15);
+
+		expect(canvas.edgeMenuOpen).toBe(false);
+		expect(host.onConnect).not.toHaveBeenCalled();
+		expect(host.onSelectMany).not.toHaveBeenCalled();
+		expect(canvas.cancelGesture()).toBe(false);
 		canvas.dispose();
 	});
 

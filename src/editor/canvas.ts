@@ -338,6 +338,12 @@ class PeleCanvasImpl {
 	get svgElement() {
 		return this.svg;
 	}
+	/** Cancel the current pointer gesture without changing the current selection. */
+	cancelGesture(): boolean {
+		if (!this.gesture) return false;
+		this.onPointerCancel();
+		return true;
+	}
 	dispose() {
 		if (this.disposed) return;
 		this.disposed = true;

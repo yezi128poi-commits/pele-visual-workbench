@@ -517,6 +517,10 @@ export class FlowEditorModal extends Modal {
 	 */
 	onEscapeKey(event: KeyboardEvent): void {
 		if (event.defaultPrevented) return;
+		if (this.canvas?.cancelGesture()) {
+			event.preventDefault();
+			return;
+		}
 		const step = decideEscapeStep({
 			typing: this.isTyping(),
 			overlayOpen: this.canvas?.edgeMenuOpen ?? false,
