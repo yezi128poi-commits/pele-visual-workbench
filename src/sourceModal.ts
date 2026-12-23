@@ -90,7 +90,7 @@ export class SourceModal extends Modal {
 		runtime.onDispose(() => area.removeEventListener("input", onInput));
 
 		const right = split.createDiv({ cls: "pg-source-preview-col" });
-		const panel = createPreviewPanel(right);
+		const panel = createPreviewPanel(right, "预览", runtime);
 		this.preview = panel.panel;
 		this.previewBody = panel.body;
 

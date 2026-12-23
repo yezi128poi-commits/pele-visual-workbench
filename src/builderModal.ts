@@ -142,7 +142,7 @@ export class BuilderModal extends Modal {
 		}
 		const form = formHost.createDiv({ cls: "pg-builder-form" });
 		const aside = body.createDiv({ cls: "pg-builder-preview" });
-		this.previewEl = createPreviewPanel(aside).body;
+		this.previewEl = createPreviewPanel(aside, "预览", this.runtime ?? undefined).body;
 
 		for (const field of this.spec.fields) {
 			if (field.type === "rows") {

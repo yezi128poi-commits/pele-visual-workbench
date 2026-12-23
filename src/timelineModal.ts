@@ -78,7 +78,7 @@ export class TimelineModal extends Modal {
 		const layout = this.contentEl.createDiv({ cls: "pg-timeline-layout" });
 		const canvasHost = layout.createDiv({ cls: "pg-timeline-canvas" });
 		this.drawer = layout.createEl("aside", { cls: "pg-timeline-drawer", attr: { id: "pg-timeline-details", "aria-label": t("编辑详情") } });
-		this.preview = createPreviewPanel(layout.createDiv({ cls: "pg-timeline-preview" })).body;
+		this.preview = createPreviewPanel(layout.createDiv({ cls: "pg-timeline-preview" }), "预览", runtime).body;
 		const splitter = layout.createDiv({ cls: "pg-timeline-splitter", attr: { role: "separator", tabindex: "0", "aria-label": t("调整详情高度") } });
 		let drawerHeight = Math.round(runtime.win.innerHeight * 0.24);
 		let startHeight = drawerHeight;

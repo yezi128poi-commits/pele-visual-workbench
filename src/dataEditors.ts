@@ -73,7 +73,7 @@ export class DataEditorModal extends Modal {
 		body.empty();
 		this.status = createStatusBar(body);
 		this.form.build(body, runtime);
-		this.previewEl = createPreviewPanel(body).body;
+		this.previewEl = createPreviewPanel(body, "预览", runtime).body;
 
 		const actions: FooterAction[] = [
 			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },

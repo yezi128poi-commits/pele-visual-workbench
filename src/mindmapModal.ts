@@ -249,7 +249,7 @@ export class MindmapModal extends Modal {
 		const split = body.createDiv({ cls: "pg-mm-split" });
 		this.treeEl = split.createDiv({ cls: "pg-mm-tree" });
 		const aside = split.createDiv({ cls: "pg-mm-preview" });
-		this.previewEl = createPreviewPanel(aside).body;
+		this.previewEl = createPreviewPanel(aside, "预览", this.runtime ?? undefined).body;
 
 		const foot = createFooter(body, [
 			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },

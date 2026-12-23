@@ -40,7 +40,7 @@
 	box-sizing: border-box;
 	resize: none;
 	white-space: pre;
-	overflow: auto;
+	overflow: hidden;
 	tab-size: 2;
 	padding: 10px 12px;
 	border-radius: var(--pg-radius);

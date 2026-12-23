@@ -1,4 +1,6 @@
 import { Modal, setIcon } from "obsidian";
+import { t } from "../i18n";
+import type { EditorRuntime } from "./runtime";
 
 /**
  * 三个编辑器（流程图 / 表单 / 通用表单）共用的外壳部件。
@@ -82,12 +84,110 @@ export function createFooter(host: HTMLElement, actions: FooterAction[]): HTMLEl
 export interface PreviewPanel {
 	panel: HTMLElement;
 	body: HTMLElement;
+	viewport?: PreviewViewportController;
 }
 
-export function createPreviewPanel(host: HTMLElement, label = "预览"): PreviewPanel {
+export interface PreviewViewportController {
+	fit(): void;
+	reset(): void;
+	zoomBy(factor: number): void;
+	readonly zoom: number;
+}
+
+export function createPreviewPanel(
+	host: HTMLElement,
+	label = "预览",
+	runtime?: EditorRuntime,
+): PreviewPanel {
 	const panel = host.createDiv({ cls: "pg-preview" });
 	const head = panel.createDiv({ cls: "pg-preview-head" });
 	head.createSpan({ cls: "pg-preview-label", text: label });
+	const zoomValue = runtime
+		? head.createSpan({ cls: "pg-preview-zoom-value", text: "100%", attr: { "aria-label": t("缩放比例") } })
+		: null;
+	const fitButton = runtime
+		? head.createEl("button", { cls: "pg-preview-fit", text: t("适配"), attr: { type: "button" } })
+		: null;
+	const resetButton = runtime
+		? head.createEl("button", { cls: "pg-preview-reset", text: t("重置"), attr: { type: "button" } })
+		: null;
 	const body = panel.createDiv({ cls: "pg-preview-body" });
-	return { panel, body };
+	if (!runtime || !zoomValue || !fitButton || !resetButton) return { panel, body };
+	body.style.transformOrigin = "center center";
+
+	let zoom = 1;
+	let panX = 0;
+	let panY = 0;
+	let drag: { pointerId: number; x: number; y: number; panX: number; panY: number } | null = null;
+	let releaseDrag: (() => void) | null = null;
+	const update = (): void => {
+		body.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+		zoomValue.textContent = `${Math.round(zoom * 100)}%`;
+		body.classList.toggle("is-preview-zoomed", zoom !== 1 || panX !== 0 || panY !== 0);
+	};
+	const reset = (): void => {
+		zoom = 1;
+		panX = 0;
+		panY = 0;
+		update();
+	};
+	const fit = (): void => {
+		panX = 0;
+		panY = 0;
+		update();
+	};
+	const zoomBy = (factor: number): void => {
+		const next = Math.max(0.25, Math.min(4, zoom * factor));
+		const ratio = next / zoom;
+		panX *= ratio;
+		panY *= ratio;
+		zoom = next;
+		update();
+	};
+	const onWheel = (event: WheelEvent): void => {
+		event.preventDefault();
+		zoomBy(Math.exp(-event.deltaY * 0.0015));
+	};
+	const finishDrag = (): void => releaseDrag?.();
+	const onPointerDown = (event: PointerEvent): void => {
+		if (event.button !== 0 || (event.target as Element | null)?.closest("button, a, input, textarea")) return;
+		event.preventDefault();
+		finishDrag();
+		const pointerId = event.pointerId;
+		const onMove = (next: PointerEvent): void => {
+			if (!drag || next.pointerId !== pointerId) return;
+			panX = drag.panX + next.clientX - drag.x;
+			panY = drag.panY + next.clientY - drag.y;
+			update();
+		};
+		const onUp = (next: PointerEvent): void => {
+			if (next.pointerId === pointerId) finishDrag();
+		};
+		releaseDrag = runtime.onDispose(() => {
+			runtime.win.removeEventListener("pointermove", onMove);
+			runtime.win.removeEventListener("pointerup", onUp);
+			runtime.win.removeEventListener("pointercancel", onUp);
+			runtime.win.removeEventListener("blur", finishDrag);
+			drag = null;
+			releaseDrag = null;
+		});
+		drag = { pointerId, x: event.clientX, y: event.clientY, panX, panY };
+		runtime.win.addEventListener("pointermove", onMove);
+		runtime.win.addEventListener("pointerup", onUp);
+		runtime.win.addEventListener("pointercancel", onUp);
+		runtime.win.addEventListener("blur", finishDrag);
+	};
+	body.addEventListener("wheel", onWheel, { passive: false });
+	body.addEventListener("pointerdown", onPointerDown);
+	fitButton.addEventListener("click", fit);
+	resetButton.addEventListener("click", reset);
+	runtime.onDispose(() => {
+		body.removeEventListener("wheel", onWheel);
+		body.removeEventListener("pointerdown", onPointerDown);
+		fitButton.removeEventListener("click", fit);
+		resetButton.removeEventListener("click", reset);
+		finishDrag();
+	});
+	update();
+	return { panel, body, viewport: { fit, reset, zoomBy, get zoom() { return zoom; } } };
 }

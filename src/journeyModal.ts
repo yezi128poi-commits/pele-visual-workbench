@@ -174,7 +174,7 @@ export class JourneyModal extends Modal {
 		const form = formHost.createDiv({ cls: "pg-builder-form pg-journey-form" });
 		this.formEl = form;
 		const aside = body.createDiv({ cls: "pg-builder-preview" });
-		this.previewEl = createPreviewPanel(aside).body;
+		this.previewEl = createPreviewPanel(aside, "预览", this.runtime ?? undefined).body;
 
 		this.renderHeaderFields(form);
 		this.renderTaskEditor(form);
