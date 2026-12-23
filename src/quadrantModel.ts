@@ -8,9 +8,9 @@
  *
  * classDef、:::class 和未知点样式键不在表单能力内，由 editCapability 退回源码。
  */
+import { NEWLINE } from "./text";
 import { leadingEnd } from "./dataModel";
 
-const NEWLINE = String.fromCharCode(10);
 
 export type QuadrantHeaderKey = "title" | "xLow" | "xHigh" | "yLow" | "yHigh" | "q1" | "q2" | "q3" | "q4";
 

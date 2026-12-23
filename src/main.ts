@@ -1,7 +1,7 @@
 import { MarkdownRenderer, MarkdownView, Notice, Plugin, TFile, type Editor, type MarkdownPostProcessorContext } from "obsidian";
 import type { EditorView } from "@codemirror/view";
 import { FlowEditorModal } from "./editor/modal";
-import type { Pele } from "./editor/canvas";
+import type { Pele } from "./pele";
 import { TemplatesModal } from "./templatesModal";
 import { DEFAULT_SETTINGS, PeleSettingTab, type PeleEditorSettings } from "./settings";
 import { setLang, t } from "./i18n";

@@ -4,7 +4,7 @@ import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, upda
 import { EditorRuntime } from "./editor/runtime";
 import { bindModalResizer } from "./editor/modalResize";
 import { consumeEditorEscape } from "./editor/escape";
-import type { PeleLike } from "./builderModal";
+import type { Pele } from "./pele";
 import { SourceSession, type SourceCheck } from "./sourceSession";
 import { decideCommit, saveFailureMessage, type SaveOutcome } from "./editSession";
 import { applySequenceAction, detectKind, sequenceActions } from "./sourceAssist";
@@ -28,7 +28,7 @@ export interface SourceModalOptions {
 	source: string;
 	/** 草稿的基线。省略时等于 source；结构编辑器转源码时传原始代码块，保住“未改动”判定。 */
 	baseline?: string;
-	pele: PeleLike;
+	pele: Pele;
 	/** 类型标签，如 sequenceDiagram；不传就用“源码” */
 	chip?: string;
 	/** 只写当前代码块；冲突/失败用 SaveOutcome 表达，窗口保留修改。 */

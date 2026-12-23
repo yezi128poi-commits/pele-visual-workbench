@@ -7,7 +7,7 @@ import {
 } from "./ganttModel";
 import { GANTT_DATE_FORMAT_OPTIONS, autoAxisFormat } from "./ganttFormats";
 import { mountGanttCanvas, resolveGanttDates } from "./editor/ganttCanvas";
-import type { Pele } from "./editor/canvas";
+import type { Pele } from "./pele";
 import { consumeEditorEscape } from "./editor/escape";
 import { bindModalResizer } from "./editor/modalResize";
 import { bindDrawerSplitter } from "./editor/drawerSplitter";
@@ -18,7 +18,7 @@ import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import type { ExportBackground } from "./exportTypes";
 import { t } from "./i18n";
 import { mountSvg } from "./mountSvg";
-import { friendlyError } from "./validate";
+import { friendlyRendererError } from "./validate";
 
 interface GanttOptions {
 	app: App;
@@ -489,7 +489,7 @@ export class GanttModal extends Modal {
 			this.status.set("ok", t("语法有效 · {n} 行").replace("{n}", String(source.split("\n").length)));
 			this.saveButton.disabled = false;
 		} catch (error) {
-			const message = friendlyError(error instanceof Error ? error.message : String(error));
+			const message = friendlyRendererError(error);
 			this.status.set("error", message);
 			this.saveButton.disabled = true;
 		}
@@ -513,7 +513,7 @@ export class GanttModal extends Modal {
 			this.syncHistory();
 			return true;
 		} catch (error) {
-			new Notice(friendlyError(error instanceof Error ? error.message : String(error)));
+			new Notice(friendlyRendererError(error));
 			return false;
 		}
 	}

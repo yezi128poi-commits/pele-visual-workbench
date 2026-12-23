@@ -3,7 +3,7 @@ import {
 	moveGanttTask, setGanttTaskEnd, setGanttTaskStart,
 	type GanttDoc, type GanttTask,
 } from "../ganttModel";
-import type { Pele } from "./canvas";
+import type { Pele } from "../pele";
 import { t } from "../i18n";
 import type { EditorRuntime } from "./runtime";
 import { bindCanvasBlank, type CanvasBlankHandler } from "./canvasBlank";

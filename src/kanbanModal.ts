@@ -1,3 +1,5 @@
+import { NEWLINE } from "./text";
+import type { Pele } from "./pele";
 import { App, Modal, Notice, setIcon } from "obsidian";
 import { mountSvg } from "./mountSvg";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
@@ -24,18 +26,14 @@ import {
 import { mountKanbanCanvas, type KanbanCanvasController, type KanbanMove } from "./editor/kanbanCanvas";
 import type { ExportBackground } from "./exportTypes";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import { friendlyError } from "./validate";
+import { friendlyRendererError } from "./validate";
 import { showToast } from "./toast";
 import { t } from "./i18n";
-
-interface PeleLike {
-	render(source: string, options?: Record<string, unknown>): { svg: string };
-}
 
 export interface KanbanOptions {
 	app: App;
 	source: string;
-	pele: PeleLike;
+	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 	exportFolder?: string;
 	exportName?: string;
@@ -45,7 +43,6 @@ export interface KanbanOptions {
 	onResize?(width: number, height: number): void;
 }
 
-const NEWLINE = String.fromCharCode(10);
 const METADATA_FIELDS: { key: KanbanMetadataKey; label: string }[] = [
 	{ key: "ticket", label: "Ticket" },
 	{ key: "assigned", label: "Assigned" },
@@ -329,8 +326,7 @@ export class KanbanModal extends Modal {
 					this.mountPreview(source);
 					this.kanban = next;
 				} catch (error) {
-					const message = error instanceof Error ? error.message : String(error);
-					new Notice(friendlyError(message).split(NEWLINE)[0] ?? message);
+					new Notice(friendlyRendererError(error));
 					input.value = previous;
 					return;
 				}
@@ -449,8 +445,7 @@ export class KanbanModal extends Modal {
 			this.mountPreview(source);
 		} catch (error) {
 			this.previewEl.empty();
-			const message = error instanceof Error ? error.message : String(error);
-			const first = friendlyError(message).split(NEWLINE)[0] ?? message;
+			const first = friendlyRendererError(error);
 			this.previewEl.createEl("p", { cls: "pg-preview-error", text: first });
 			this.status.set("error", first);
 			this.setSaveEnabled(false);
@@ -487,8 +482,7 @@ export class KanbanModal extends Modal {
 		try {
 			this.opts.pele.render(source, { idPrefix: "pg-kanban" });
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			new Notice(t("这一版还渲染不了，先没写回：") + friendlyError(message).split(NEWLINE)[0]);
+			new Notice(t("这一版还渲染不了，先没写回：") + friendlyRendererError(error));
 			return false;
 		}
 		const runtime = this.runtime;

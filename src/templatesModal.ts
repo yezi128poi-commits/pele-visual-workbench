@@ -9,7 +9,7 @@ import { Modal, setIcon, type App } from "obsidian";
 import { bindModalResizer } from "./editor/modalResize";
 import { EditorRuntime } from "./editor/runtime";
 import { editModeOf, type EditMode } from "./editCapability";
-import type { Pele } from "./editor/canvas";
+import type { Pele } from "./pele";
 import { GALLERY2, GALLERY_CATS, resolveTemplateSource, type GalleryItem, type TemplateVariant } from "./gallery2";
 import { t } from "./i18n";
 import { mountSvg } from "./mountSvg";

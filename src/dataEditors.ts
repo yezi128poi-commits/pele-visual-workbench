@@ -1,6 +1,6 @@
 import { Modal, Notice, type App } from "obsidian";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import type { Pele } from "./editor/canvas";
+import type { Pele } from "./pele";
 import { consumeEditorEscape } from "./editor/escape";
 import { bindModalResizer } from "./editor/modalResize";
 import { PieForm } from "./editor/pieForm";
@@ -10,7 +10,7 @@ import type { ExportBackground } from "./export";
 import { t } from "./i18n";
 import { mountSvg } from "./mountSvg";
 import { showToast } from "./toast";
-import { friendlyError } from "./validate";
+import { friendlyRendererError } from "./validate";
 
 export { detectKind, parsePie, serializePie } from "./dataModel";
 export type { DataKind, PieDoc } from "./dataModel";
@@ -123,7 +123,7 @@ export class DataEditorModal extends Modal {
 		try {
 			this.opts.pele.render(source, { idPrefix: "pg-data" });
 		} catch (err) {
-			new Notice(`这一版还渲染不了，先没写回：${friendly(err)}`);
+			new Notice(`这一版还渲染不了，先没写回：${friendlyRendererError(err)}`);
 			return false;
 		}
 		const runtime = this.runtime;
@@ -187,7 +187,7 @@ export class DataEditorModal extends Modal {
 			this.status.set("ok", `语法有效 · ${source.split(String.fromCharCode(10)).length} 行`);
 			this.setSaveEnabled(true);
 		} catch (err) {
-			const message = friendly(err);
+			const message = friendlyRendererError(err);
 			this.previewEl.createEl("p", { cls: "pg-preview-error", text: message });
 			this.status.set("error", message);
 			this.setSaveEnabled(false);
@@ -222,9 +222,4 @@ export class DataEditorModal extends Modal {
 		this.form.unmount();
 		this.contentEl.empty();
 	}
-}
-
-function friendly(err: unknown): string {
-	const message = String((err as Error)?.message ?? err);
-	return friendlyError(message).split(/\r?\n/)[0] ?? message;
 }

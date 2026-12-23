@@ -5,11 +5,9 @@ import { placeFixed } from "./floating";
 import { edgeSample, type EdgeSampleSpec } from "./edgePreview";
 import { connectDropState } from "./connectTarget";
 
-export type Pele = {
-	render(source: string, options?: Record<string, unknown>): { svg: string };
-	parse?(source: string): unknown;
-	supports?(source: string): boolean;
-};
+import type { Pele } from "../pele";
+
+export type { Pele } from "../pele";
 
 export type EdgeChoice = EdgeSampleSpec;
 

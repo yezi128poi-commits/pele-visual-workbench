@@ -7,7 +7,9 @@
  * elsewhere in the note do not invalidate the target.
  */
 
-export const NEWLINE = String.fromCharCode(10);
+import { NEWLINE } from "./text";
+
+export { NEWLINE } from "./text";
 
 export interface BlockBounds {
 	/** 0-based line of the opening fence. */

@@ -7,6 +7,7 @@
  * 的属性和 CSS 变量压成行内 style，再补上显式宽高与 xmlns。
  */
 
+import type { Pele } from "./pele";
 import { mountSvg } from "./mountSvg";
 
 const PAINT_PROPS = [
@@ -181,7 +182,7 @@ export function editorScopeOf(el: Element | null | undefined): Element | null {
  * 必须真的挂到 document 上，否则 getComputedStyle 拿不到级联样式。
  */
 export function captureFromSource(
-	pele: { render(source: string, options?: Record<string, unknown>): { svg: string } },
+	pele: Pele,
 	source: string,
 	scope?: Element | null,
 ): Snapshot {

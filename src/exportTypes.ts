@@ -1,5 +1,5 @@
 import type { App } from "obsidian";
-import type { Pele } from "./editor/canvas";
+import type { Pele } from "./pele";
 
 export type ExportBackground = "skin" | "white" | "transparent";
 

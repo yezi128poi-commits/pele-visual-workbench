@@ -67,6 +67,12 @@ export function friendlyError(message: string): string {
 		.trim();
 }
 
+/** Format renderer failures for the editor status bar and save notices. */
+export function friendlyRendererError(error: unknown): string {
+	const message = error && typeof error === "object" && "message" in error ? error.message : error;
+	return friendlyError(String(message ?? error));
+}
+
 export function validateSource(source: string): ParseResult {
 	const pele = parser();
 	if (!pele?.parse) return { ok: true, type: null };

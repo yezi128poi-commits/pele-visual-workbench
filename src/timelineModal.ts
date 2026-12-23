@@ -1,3 +1,4 @@
+import type { Pele } from "./pele";
 import { App, Modal, Notice, setIcon } from "obsidian";
 import { mountTimelineCanvas } from "./editor/timelineCanvas";
 import { consumeEditorEscape } from "./editor/escape";
@@ -15,12 +16,12 @@ import {
 	updateTimelineAccDescr, updateTimelineAccTitle, updateTimelineEvent, updateTimelineTitle,
 	type TimelineDirection, type TimelineDoc,
 } from "./timelineModel";
-import { friendlyError } from "./validate";
+import { friendlyRendererError } from "./validate";
 
 export interface TimelineOptions {
 	app: App;
 	source: string;
-	pele: { render(source: string, options?: Record<string, unknown>): { svg: string } };
+	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 	exportFolder?: string;
 	exportName?: string;
@@ -352,7 +353,7 @@ export class TimelineModal extends Modal {
 			this.status.set("ok", t("语法有效 · {n} 行").replace("{n}", String(source.split("\n").length)));
 			this.saveButton.disabled = this.saving;
 		} catch (error) {
-			const message = friendlyError(error instanceof Error ? error.message : String(error));
+			const message = friendlyRendererError(error);
 			this.preview.empty();
 			this.preview.createEl("p", { cls: "pg-preview-error", text: message });
 			this.status.set("error", message);
@@ -380,7 +381,7 @@ export class TimelineModal extends Modal {
 			new Notice(t("已保存到笔记"));
 			return true;
 		} catch (error) {
-			new Notice(friendlyError(error instanceof Error ? error.message : String(error)));
+			new Notice(friendlyRendererError(error));
 			return false;
 		} finally {
 			this.saving = false;

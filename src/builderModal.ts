@@ -1,3 +1,4 @@
+import type { Pele } from "./pele";
 import { mountSvg } from "./mountSvg";
 import { App, Modal, Notice, setIcon, TextComponent } from "obsidian";
 import {
@@ -8,7 +9,7 @@ import {
 	withSaving,
 	type StatusBar,
 } from "./editor/shell";
-import { friendlyError } from "./validate";
+import { friendlyRendererError } from "./validate";
 import { editableRows, fieldOptions, FormSpec, FormValues, Row, rowsValue, specForKind } from "./formSpec";
 import { t } from "./i18n";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
@@ -19,15 +20,13 @@ import { showToast } from "./toast";
 import type { FormCanvasController, FormCanvasHost } from "./editor/formCanvas";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 
-export interface PeleLike {
-	render(source: string, options?: Record<string, unknown>): { svg: string };
-}
+export type { Pele as PeleLike } from "./pele";
 
 export interface BuilderOptions {
 	app: App;
 	spec: FormSpec;
 	source: string;
-	pele: PeleLike;
+	pele: Pele;
 	/** 写回冲突/失败时窗口保持打开，草稿仍在表单里。 */
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 	/** 导出目录与文件名主干；缺省时用当前笔记名与默认目录。 */
@@ -40,7 +39,6 @@ export interface BuilderOptions {
 	onResize?(width: number, height: number): void;
 }
 
-const NEWLINE = String.fromCharCode(10);
 
 /**
  * 通用表单生成器：按 FormSpec 画出字段，右侧实时用 Pele 预览，
@@ -447,8 +445,7 @@ export class BuilderModal extends Modal {
 			else this.status.set("ok", `语法有效 · ${source.split(String.fromCharCode(10)).length} 行`);
 			this.setSaveEnabled(true);
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			const first = friendlyError(message).split(NEWLINE)[0];
+			const first = friendlyRendererError(error);
 			this.previewEl.createEl("p", { cls: "pg-preview-error", text: first });
 			this.status.set("error", first);
 			this.setSaveEnabled(false);
@@ -478,8 +475,7 @@ export class BuilderModal extends Modal {
 		try {
 			this.opts.pele.render(source, { idPrefix: "pg-builder" });
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			new Notice(`这一版还渲染不了，先没写回：${friendlyError(message).split(NEWLINE)[0]}`);
+			new Notice(`这一版还渲染不了，先没写回：${friendlyRendererError(error)}`);
 			return false;
 		}
 		const outcome = await withSaving(this.saveBtn, () => this.opts.onSave(source));

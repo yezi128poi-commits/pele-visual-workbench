@@ -1,8 +1,9 @@
+import { NEWLINE } from "./text";
 import { mountSvg } from "./mountSvg";
 import { Modal, Notice, type App } from "obsidian";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { AutoExpander } from "./mindmapAutoExpand";
-import type { Pele } from "./editor/canvas";
+import type { Pele } from "./pele";
 import { consumeEditorEscape } from "./editor/escape";
 import { bindModalResizer } from "./editor/modalResize";
 import { EditorRuntime } from "./editor/runtime";
@@ -12,7 +13,7 @@ import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, upda
 import { t } from "./i18n";
 import { showToast } from "./toast";
 import type { ExportBackground } from "./exportTypes";
-import { friendlyError } from "./validate";
+import { friendlyRendererError } from "./validate";
 import {
 	MIND_SHAPES,
 	addChild,
@@ -70,7 +71,6 @@ export interface MindmapOptions {
 	exportBackground?: ExportBackground;
 }
 
-const NEWLINE = String.fromCharCode(10);
 
 type DropZone = "before" | "inside" | "after";
 
@@ -844,7 +844,7 @@ export class MindmapModal extends Modal {
 			this.setSaveEnabled(true);
 			this.syncPreviewSelection();
 		} catch (error) {
-			const message = friendlyError(error instanceof Error ? error.message : String(error));
+			const message = friendlyRendererError(error);
 			this.previewEl.createEl("p", { cls: "pg-preview-error", text: message.split(NEWLINE)[0] });
 			this.status.set("error", message.split(NEWLINE)[0]);
 			this.setSaveEnabled(false);
@@ -881,7 +881,7 @@ export class MindmapModal extends Modal {
 		try {
 			this.opts.pele.render(source, { idPrefix: "pg-mm" });
 		} catch (error) {
-			const message = friendlyError(error instanceof Error ? error.message : String(error));
+			const message = friendlyRendererError(error);
 			new Notice(`这一版还渲染不了，先没写回：${message.split(NEWLINE)[0]}`);
 			return false;
 		}

@@ -4,7 +4,7 @@ import { setLang, t, type Lang } from "./i18n";
 import { applyAppearance, decorateEditorSkin, SKIN_IDS, type AppearanceSettings, type SkinId } from "./appearance";
 import type { ExportBackground } from "./exportTypes";
 import { normalizeHex, type ColorPreset, type ColorSeriesPreset } from "./colorSeries";
-import type { Pele } from "./editor/canvas";
+import type { Pele } from "./pele";
 
 export interface PeleEditorSettings {
 	/** Last dragged modal size, as a share of the viewport. */

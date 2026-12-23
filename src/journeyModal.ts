@@ -1,3 +1,5 @@
+import { NEWLINE } from "./text";
+import type { Pele } from "./pele";
 import { mountSvg } from "./mountSvg";
 import { App, Modal, Notice, setIcon } from "obsidian";
 import {
@@ -13,7 +15,7 @@ import { EditorRuntime } from "./editor/runtime";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import type { ExportBackground } from "./export";
-import { friendlyError } from "./validate";
+import { friendlyRendererError } from "./validate";
 import { showToast } from "./toast";
 import { t } from "./i18n";
 import {
@@ -34,14 +36,10 @@ import {
 	type JourneyCanvasController,
 } from "./editor/journeyCanvas";
 
-interface PeleLike {
-	render(source: string, options?: Record<string, unknown>): { svg: string };
-}
-
 export interface JourneyOptions {
 	app: App;
 	source: string;
-	pele: PeleLike;
+	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 	exportFolder?: string;
 	exportName?: string;
@@ -51,7 +49,6 @@ export interface JourneyOptions {
 	onResize?(width: number, height: number): void;
 }
 
-const NEWLINE = String.fromCharCode(10);
 
 /**
  * User journey 的专用编辑窗口。
@@ -536,8 +533,7 @@ export class JourneyModal extends Modal {
 			this.status.set("ok", t("语法有效 · {n} 行").replace("{n}", String(source.split(NEWLINE).length)));
 			this.setSaveEnabled(true);
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			const first = friendlyError(message).split(NEWLINE)[0];
+			const first = friendlyRendererError(error);
 			this.previewEl.createEl("p", { cls: "pg-preview-error", text: first });
 			this.status.set("error", first);
 			this.setSaveEnabled(false);
@@ -572,8 +568,7 @@ export class JourneyModal extends Modal {
 		try {
 			this.opts.pele.render(source, { idPrefix: "pg-journey" });
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			new Notice(t("这一版还渲染不了，先没写回：") + friendlyError(message).split(NEWLINE)[0]);
+			new Notice(t("这一版还渲染不了，先没写回：") + friendlyRendererError(error));
 			return false;
 		}
 		const runtime = this.runtime;

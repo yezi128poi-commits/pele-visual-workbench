@@ -9,9 +9,9 @@
  * 这样即使 Pele 能渲染，也不会因为插件重新排版而丢掉注释、无障碍描述或
  * 用户手写的格式。
  */
+import { NEWLINE } from "./text";
 import { leadingEnd } from "./dataModel";
 
-const NEWLINE = String.fromCharCode(10);
 const NUMBER_RE = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 export type XychartAxisMode = "band" | "linear";

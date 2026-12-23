@@ -6,6 +6,7 @@
  * - 字段类型只保留五种（text / number / date / select / rows），够覆盖绝大多数 Pele 图类型。
  * - generate 只产出标准 Mermaid 文本，交给 Pele 渲染，插件不参与排版。
  */
+import { NEWLINE } from "./text";
 import { leadingEnd } from "./dataModel";
 import type { FormCanvasSpec } from "./editor/formCanvas";
 import { QUADRANT_CANVAS } from "./editor/quadrantCanvas";
@@ -39,7 +40,6 @@ import {
 
 export type { FieldValue, FormValues, Row } from "./formValues";
 
-const NEWLINE = String.fromCharCode(10);
 
 /**
  * 图表关键字之前的空行、`%%` 注释和 frontmatter：真实笔记常在这里写来源/配置。
