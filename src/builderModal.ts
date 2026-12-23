@@ -1,4 +1,3 @@
-import type { Pele } from "./pele";
 import { mountSvg } from "./mountSvg";
 import { App, Modal, Notice, setIcon, TextComponent } from "obsidian";
 import {
@@ -14,29 +13,18 @@ import { editableRows, fieldOptions, FormSpec, FormValues, Row, rowsValue, specF
 import { t } from "./i18n";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { consumeEditorEscape } from "./editor/escape";
-import { EditorRuntime } from "./editor/runtime";
-import type { ExportBackground } from "./exportTypes";
+import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import { showToast } from "./toast";
 import type { FormCanvasController, FormCanvasHost } from "./editor/formCanvas";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 
 export type { Pele as PeleLike } from "./pele";
 
-export interface BuilderOptions {
-	app: App;
+export interface BuilderOptions extends EditorModalOptions {
 	spec: FormSpec;
 	source: string;
-	pele: Pele;
 	/** 写回冲突/失败时窗口保持打开，草稿仍在表单里。 */
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
-	/** 导出目录与文件名主干；缺省时用当前笔记名与默认目录。 */
-	exportFolder?: string;
-	exportName?: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
-	/** 上次拖拽记住的比例（相对视口），和流程图窗口共用。 */
-	sizeRatio?: { width?: number; height?: number };
-	onResize?(width: number, height: number): void;
 }
 
 
@@ -51,7 +39,9 @@ export class BuilderModal extends Modal {
 	private status!: StatusBar;
 	private dirty = false;
 	private saveBtn: HTMLButtonElement | null = null;
-	private runtime: EditorRuntime | null = null;
+	private host: EditorModalHost | null = null;
+
+	private get runtime() { return this.host?.runtime ?? null; }
 	private readonly fieldWraps = new Map<string, HTMLElement>();
 	private readonly rowBodies = new Map<string, { body: HTMLElement; field: Extract<FormSpec["fields"][number], { type: "rows" }> }>();
 	private readonly rowsKey: string;
@@ -82,17 +72,16 @@ export class BuilderModal extends Modal {
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-builder");
 		this.modalEl.toggleClass("pg-xychart", this.spec.kind === "xychart");
-		const runtime = new EditorRuntime({
-			app: this.opts.app,
+		const host = new EditorModalHost(this.opts, {
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.dirty,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1120px, 94vw)", height: "min(760px, 88vh)" },
+			getExport: () => ({ source: this.spec.generate(this.values), svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele") }),
 		});
-		this.runtime = runtime;
-		this.applySize(runtime.win);
-		this.installResizer(runtime);
+		this.host = host;
 		this.dirty = false;
 		// 抽屉状态只属于当前编辑会话：每次打开都先收起字段，优先展示画布和预览。
 		this.formCollapsed = true;
@@ -217,21 +206,8 @@ export class BuilderModal extends Modal {
 		const foot = createFooter(this.contentEl, [
 			{ label: t("还原"), onClick: () => this.revertAll() },
 			{ label: t("关闭"), onClick: () => this.close() },
-			{
-				label: t("导出"),
-				cls: "pg-export",
-				onClick: (event) => this.openExportMenu(event),
-			},
-			{
-				label: t("保存"),
-				primary: true,
-				onClick: () => {
-					const runtime = this.runtime;
-					void this.save().then((ok) => {
-						if (ok) runtime?.closeAfterSave();
-					});
-				},
-			},
+			this.host!.exportAction(),
+			this.host!.saveAction(),
 		]);
 		foot.querySelector<HTMLButtonElement>("button.pg-export")?.setAttribute("title", t("导出当前预览，包含尚未保存的修改"));
 		this.saveBtn = foot.querySelector<HTMLButtonElement>("button.mod-cta");
@@ -242,7 +218,7 @@ export class BuilderModal extends Modal {
 
 	onClose(): void {
 		this.runtime?.dispose();
-		this.runtime = null;
+		this.host = null;
 		this.canvas?.destroy();
 		this.canvas = null;
 		this.bodyEl = null;
@@ -491,21 +467,6 @@ export class BuilderModal extends Modal {
 		return true;
 	}
 
-	/** 导出当前草稿的实时 SVG；未保存的修改也会体现在文件里。 */
-	private openExportMenu(event: MouseEvent): void {
-		this.runtime?.openExportMenu(
-			event,
-			() => ({
-				pele: this.opts.pele,
-				source: this.spec.generate(this.values),
-				name: this.opts.exportName ?? "diagram",
-				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele"),
-			}),
-			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
-		);
-	}
-
 	private snapshot(): string {
 		return JSON.stringify(this.values);
 	}
@@ -644,49 +605,6 @@ export class BuilderModal extends Modal {
 		return el?.localName === "input" || el?.localName === "textarea" || (el as HTMLElement | null)?.isContentEditable === true;
 	}
 
-	/** 按上次记住的比例还原尺寸，没有就用默认值。 */
-	private applySize(win: Window): void {
-		const ratio = this.opts.sizeRatio;
-		const width = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? `${Math.round(win.innerWidth * ratio.width)}px` : "min(1120px, 94vw)";
-		const height = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? `${Math.round(win.innerHeight * ratio.height)}px` : "min(760px, 88vh)";
-		this.modalEl.setCssStyles({ width, height });
-	}
-
-	/** 右下角把手：拖动改大小，松手把比例交回 settings 保存。 */
-	private installResizer(runtime: EditorRuntime): void {
-		const { doc, win } = runtime;
-		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } });
-		runtime.onDispose(() => handle.remove());
-		let releaseResize: (() => void) | undefined;
-		handle.addEventListener("pointerdown", (evt) => {
-			evt.preventDefault();
-			evt.stopPropagation();
-			releaseResize?.();
-			const rect = this.modalEl.getBoundingClientRect();
-			const onMove = (e: PointerEvent): void => {
-				const w = Math.min(Math.max(620, rect.width + e.clientX - evt.clientX), win.innerWidth - 48);
-				const h = Math.min(Math.max(420, rect.height + e.clientY - evt.clientY), win.innerHeight - 48);
-				this.modalEl.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
-			};
-			const onUp = (): void => {
-				releaseResize?.();
-				const next = this.modalEl.getBoundingClientRect();
-				this.opts.onResize?.(next.width / win.innerWidth, next.height / win.innerHeight);
-			};
-			const onCancel = (): void => releaseResize?.();
-			releaseResize = runtime.onDispose(() => {
-				win.removeEventListener("pointermove", onMove);
-				win.removeEventListener("pointerup", onUp);
-				win.removeEventListener("pointercancel", onCancel);
-				doc.body.removeClass("pg-resizing");
-				releaseResize = undefined;
-			});
-			doc.body.addClass("pg-resizing");
-			win.addEventListener("pointermove", onMove);
-			win.addEventListener("pointerup", onUp);
-			win.addEventListener("pointercancel", onCancel);
-		});
-	}
 }
 
 function defaultsFor(spec: FormSpec): FormValues {

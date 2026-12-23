@@ -1,10 +1,8 @@
 import { mountSvg } from "./mountSvg";
-import { Modal, Notice, setIcon, type App } from "obsidian";
+import { Modal, Notice, setIcon } from "obsidian";
 import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
-import { EditorRuntime } from "./editor/runtime";
-import { bindModalResizer } from "./editor/modalResize";
+import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import { consumeEditorEscape } from "./editor/escape";
-import type { Pele } from "./pele";
 import { SourceSession, type SourceCheck } from "./sourceSession";
 import { decideCommit, saveFailureMessage, type SaveOutcome } from "./editSession";
 import { applySequenceAction, detectKind, sequenceActions } from "./sourceAssist";
@@ -12,7 +10,6 @@ import { AssistModal } from "./assistModal";
 import { friendlyError } from "./validate";
 import { t } from "./i18n";
 import { showToast } from "./toast";
-import type { ExportBackground } from "./exportTypes";
 
 /**
  * 通用“源码 + Pele 实时预览”面板。
@@ -22,24 +19,15 @@ import type { ExportBackground } from "./exportTypes";
  * 这里的主体就是源码本身。
  */
 
-export interface SourceModalOptions {
-	app: App;
+export interface SourceModalOptions extends EditorModalOptions {
 	/** 打开时显示的草稿；通常就是代码块原文，也可以是从结构编辑器带过来的未保存文本。 */
 	source: string;
 	/** 草稿的基线。省略时等于 source；结构编辑器转源码时传原始代码块，保住“未改动”判定。 */
 	baseline?: string;
-	pele: Pele;
 	/** 类型标签，如 sequenceDiagram；不传就用“源码” */
 	chip?: string;
 	/** 只写当前代码块；冲突/失败用 SaveOutcome 表达，窗口保留修改。 */
 	onSave: (next: string) => Promise<SaveOutcome> | SaveOutcome;
-	/** 导出目录与文件名主干；缺省时用默认目录与 mermaid。 */
-	exportFolder?: string;
-	exportName?: string;
-	exportScale?: 1 | 2 | 3 | 4;
-	exportBackground?: ExportBackground;
-	sizeRatio?: { width?: number; height?: number };
-	onResize?: (width: number, height: number) => void;
 }
 
 export class SourceModal extends Modal {
@@ -50,7 +38,9 @@ export class SourceModal extends Modal {
 	private previewBody!: HTMLElement;
 	private saveBtn: HTMLButtonElement | null = null;
 	private previewError = "";
-	private runtime: EditorRuntime | null = null;
+	private host: EditorModalHost | null = null;
+
+	private get runtime() { return this.host?.runtime ?? null; }
 
 	constructor(private readonly opts: SourceModalOptions) {
 		super(opts.app);
@@ -67,24 +57,18 @@ export class SourceModal extends Modal {
 		const { contentEl, modalEl, titleEl } = this;
 		modalEl.addClass("pg-modal");
 		modalEl.addClass("pg-source-modal");
-		const runtime = new EditorRuntime({
-			app: this.opts.app,
+		const host = new EditorModalHost(this.opts, {
 			modalEl,
 			closeNative: () => super.close(),
 			isDirty: () => this.area.value !== this.session.originalText,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
+			size: { width: "min(1120px, 94vw)", height: "min(760px, 88vh)" },
+			getExport: () => ({ source: this.area.value, svgEl: this.previewBody.querySelector<SVGSVGElement>("svg.pele") }),
 		});
-		this.runtime = runtime;
+		this.host = host;
+		const runtime = host.runtime;
 		contentEl.addClass("pg-source-content");
-		const width = this.opts.sizeRatio?.width && this.opts.sizeRatio.width > 0.25 && this.opts.sizeRatio.width <= 1
-			? `${Math.round(runtime.win.innerWidth * this.opts.sizeRatio.width)}px`
-			: "min(1120px, 94vw)";
-		const height = this.opts.sizeRatio?.height && this.opts.sizeRatio.height > 0.25 && this.opts.sizeRatio.height <= 1
-			? `${Math.round(runtime.win.innerHeight * this.opts.sizeRatio.height)}px`
-			: "min(760px, 88vh)";
-		modalEl.setCssStyles({ width, height });
-		bindModalResizer(modalEl, modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } }), runtime, this.opts.onResize);
 		titleEl.addClass("pg-title");
 		setEditorTitle(this, this.opts.chip ?? t("源码"));
 
@@ -111,18 +95,9 @@ export class SourceModal extends Modal {
 		this.previewBody = panel.body;
 
 		createFooter(contentEl, [
-			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },
+			host.exportAction(),
 			{ label: t("取消"), cls: "pg-cancel", onClick: () => this.close() },
-			{
-				label: t("保存"),
-				primary: true,
-				cls: "pg-save",
-				onClick: () => {
-					void this.save().then((ok) => {
-						if (ok) runtime.closeAfterSave();
-					});
-				},
-			},
+			host.saveAction("pg-save"),
 		]);
 		this.saveBtn = contentEl.querySelector<HTMLButtonElement>(".pg-footer .mod-cta");
 
@@ -131,7 +106,7 @@ export class SourceModal extends Modal {
 
 	onClose(): void {
 		this.runtime?.dispose();
-		this.runtime = null;
+		this.host = null;
 		this.contentEl.empty();
 		this.preview = null;
 		this.saveBtn = null;
@@ -147,21 +122,6 @@ export class SourceModal extends Modal {
 		]);
 		event.preventDefault();
 		if (!consumed) this.close();
-	}
-
-	/** 导出当前 textarea 草稿；未保存的修改也会体现在文件里。 */
-	private openExportMenu(event: MouseEvent): void {
-		this.runtime?.openExportMenu(
-			event,
-			() => ({
-				pele: this.opts.pele,
-				source: this.area.value,
-				name: this.opts.exportName ?? "diagram",
-				folder: this.opts.exportFolder ?? t("Pele 导出"),
-				svgEl: this.previewBody.querySelector<SVGSVGElement>("svg.pele"),
-			}),
-			{ scale: this.opts.exportScale ?? 3, background: this.opts.exportBackground ?? "skin" },
-		);
 	}
 
 	/**

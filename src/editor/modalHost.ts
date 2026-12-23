@@ -1,0 +1,60 @@
+import type { App } from "obsidian";
+import type { ExportBackground, ExportContext } from "../exportTypes";
+import { t } from "../i18n";
+import type { Pele } from "../pele";
+import { applyModalSize, bindModalResizer, type ModalSizePolicy, type ModalSizing } from "./modalResize";
+import { EditorRuntime } from "./runtime";
+import type { FooterAction } from "./shell";
+
+export interface EditorModalOptions extends ModalSizing {
+	app: App;
+	pele: Pele;
+	exportFolder?: string;
+	exportName?: string;
+	exportScale?: 1 | 2 | 3 | 4;
+	exportBackground?: ExportBackground;
+}
+
+interface EditorModalHostOptions {
+	modalEl: HTMLElement;
+	closeNative(): void;
+	isDirty(): boolean;
+	save(): Promise<boolean>;
+	skin: { decorateOnOpen: boolean; clearOnClose: boolean };
+	size: ModalSizePolicy;
+	getExport(): Pick<ExportContext, "source" | "svgEl">;
+}
+
+/** Shared resources for one opening. Each editor owns its draft, layout and Escape layers. */
+export class EditorModalHost {
+	readonly runtime: EditorRuntime;
+
+	constructor(private readonly options: EditorModalOptions, private readonly host: EditorModalHostOptions) {
+		const { modalEl } = host;
+		this.runtime = new EditorRuntime({ ...host, app: options.app });
+		applyModalSize(modalEl, this.runtime.win, options.sizeRatio, host.size);
+		const label = t("拖动调整大小");
+		const grip = modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": label, title: label } });
+		bindModalResizer(modalEl, grip, this.runtime, options.onResize);
+	}
+
+	openExportMenu(event: MouseEvent): void {
+		this.runtime.openExportMenu(event, () => ({
+			...this.host.getExport(),
+			pele: this.options.pele,
+			name: this.options.exportName ?? "diagram",
+			folder: this.options.exportFolder ?? t("Pele 导出"),
+		}), { scale: this.options.exportScale ?? 3, background: this.options.exportBackground ?? "skin" });
+	}
+
+	exportAction(): FooterAction {
+		return { label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) };
+	}
+
+	saveAction(cls?: string): FooterAction {
+		return {
+			label: t("保存"), primary: true, cls,
+			onClick: () => { void this.host.save().then((ok) => { if (ok) this.runtime.closeAfterSave(); }); },
+		};
+	}
+}

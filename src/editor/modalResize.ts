@@ -1,5 +1,31 @@
 import type { EditorRuntime } from "./runtime";
 
+export interface ModalSizing {
+	sizeRatio?: { width?: number; height?: number };
+	onResize?(width: number, height: number): void;
+}
+
+export interface ModalSizePolicy {
+	width: string;
+	height: string | ((win: Window, ratio: number | undefined) => string);
+	minWidthForRatio?: number;
+	minHeightForRatio?: number;
+}
+
+export function applyModalSize(
+	modal: HTMLElement, win: Window, ratio: ModalSizing["sizeRatio"], policy: ModalSizePolicy,
+): void {
+	const validRatio = (value: number | undefined): number | undefined => value && value > 0.25 && value <= 1 ? value : undefined;
+	const widthRatio = validRatio(ratio?.width);
+	const heightRatio = validRatio(ratio?.height);
+	const width = widthRatio && win.innerWidth >= (policy.minWidthForRatio ?? 0)
+		? Math.round(win.innerWidth * widthRatio) + "px" : policy.width;
+	const height = typeof policy.height === "function" ? policy.height(win, heightRatio)
+		: heightRatio && win.innerHeight >= (policy.minHeightForRatio ?? 0)
+			? Math.round(win.innerHeight * heightRatio) + "px" : policy.height;
+	modal.setCssStyles({ width, height });
+}
+
 /** Bind a grip to the modal's window and persist its ratio on pointerup. */
 export function bindModalResizer(
 	modal: HTMLElement,
