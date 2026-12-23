@@ -3,6 +3,8 @@ import { Modal, Notice, type App } from "obsidian";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { AutoExpander } from "./mindmapAutoExpand";
 import type { Pele } from "./editor/canvas";
+import { consumeEditorEscape } from "./editor/escape";
+import { bindModalResizer } from "./editor/modalResize";
 import { EditorRuntime } from "./editor/runtime";
 import { multilineLabelAction } from "./editor/mindmapLabelShortcuts";
 import { siblingMoveDirection } from "./editor/mindmapShortcuts";
@@ -59,6 +61,8 @@ export interface MindmapOptions {
 	source: string;
 	pele: Pele;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
+	sizeRatio?: { width?: number; height?: number };
+	onResize?: (width: number, height: number) => void;
 	/** 导出目录与文件名主干；缺省时用默认目录与 diagram。 */
 	exportFolder?: string;
 	exportName?: string;
@@ -144,7 +148,7 @@ export class MindmapModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-mindmap");
-		this.runtime = new EditorRuntime({
+		const runtime = new EditorRuntime({
 			app: this.opts.app,
 			modalEl: this.modalEl,
 			closeNative: () => super.close(),
@@ -152,9 +156,10 @@ export class MindmapModal extends Modal {
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
 		});
+		this.runtime = runtime;
 		this.runtime.onDispose(() => this.autoExpand.cancel());
-		this.modalEl.style.width = "min(1100px, 94vw)";
-		this.modalEl.style.height = "min(760px, 88vh)";
+		this.applySize(runtime.win);
+		bindModalResizer(this.modalEl, this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } }), runtime, this.opts.onResize);
 		this.chip = t("思维导图");
 		this.dirty = false;
 		updateEditorTitle(this, this.chip, false);
@@ -166,6 +171,31 @@ export class MindmapModal extends Modal {
 		this.runtime = null;
 		this.dragId = null;
 		this.contentEl.empty();
+	}
+
+	onEscapeKey(event: KeyboardEvent): void {
+		const consumed = consumeEditorEscape(event, [
+			() => {
+				const active = this.modalEl.ownerDocument.activeElement;
+				if (!active || !this.modalEl.contains(active) || !active.matches("input, textarea, select, [contenteditable=true]")) return false;
+				(active as HTMLElement).blur();
+				return true;
+			},
+			() => {
+				if (!this.selected) return false;
+				this.select("", false);
+				return true;
+			},
+		]);
+		event.preventDefault();
+		if (!consumed) this.close();
+	}
+
+	private applySize(win: Window): void {
+		const ratio = this.opts.sizeRatio;
+		const width = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? `${Math.round(win.innerWidth * ratio.width)}px` : "min(1100px, 94vw)";
+		const height = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? `${Math.round(win.innerHeight * ratio.height)}px` : "min(760px, 88vh)";
+		this.modalEl.setCssStyles({ width, height });
 	}
 
 	/* ------------------------------- 骨架 ------------------------------- */

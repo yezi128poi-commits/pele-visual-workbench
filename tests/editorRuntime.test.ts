@@ -114,6 +114,25 @@ describe("EditorRuntime close guard", () => {
 });
 
 describe("EditorRuntime resources", () => {
+	it("saves from Ctrl/Cmd+S inside an input after the current event", () => {
+		vi.useFakeTimers();
+		const modalEl = document.createElement("div");
+		const input = document.createElement("input");
+		modalEl.append(input);
+		const { runtime, save } = setup({ modalEl });
+
+		input.value = "latest";
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
+		expect(save).not.toHaveBeenCalled();
+		vi.runAllTimers();
+		expect(save).toHaveBeenCalledTimes(1);
+
+		runtime.dispose();
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
+		vi.runAllTimers();
+		expect(save).toHaveBeenCalledTimes(1);
+	});
+
 	it("debounces preview work and cancels pending renders", () => {
 		vi.useFakeTimers();
 		const { runtime } = setup();

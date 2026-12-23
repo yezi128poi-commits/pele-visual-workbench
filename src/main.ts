@@ -226,6 +226,12 @@ export default class PeleEditorPlugin extends Plugin {
 				exportName: file.basename,
 				exportScale: this.settings.exportScale,
 				exportBackground: this.settings.exportBackground,
+				sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
+				onResize: (width, height) => {
+					this.settings.modalWidthRatio = width;
+					this.settings.modalHeightRatio = height;
+					void this.saveSettings();
+				},
 			}).open();
 		};
 		if (cap.editor === "flowchart") {
@@ -268,6 +274,12 @@ export default class PeleEditorPlugin extends Plugin {
 					exportName: file.basename,
 					exportScale: this.settings.exportScale,
 					exportBackground: this.settings.exportBackground,
+					sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
+					onResize: (width, height) => {
+						this.settings.modalWidthRatio = width;
+						this.settings.modalHeightRatio = height;
+						void this.saveSettings();
+					},
 				}).open();
 			} catch (error) {
 				if (error instanceof MindmapMultiRootError) {
@@ -392,6 +404,12 @@ export default class PeleEditorPlugin extends Plugin {
 				exportName: file.basename,
 				exportScale: this.settings.exportScale,
 				exportBackground: this.settings.exportBackground,
+				sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
+				onResize: (width, height) => {
+					this.settings.modalWidthRatio = width;
+					this.settings.modalHeightRatio = height;
+					void this.saveSettings();
+				},
 			}).open();
 			return;
 		}

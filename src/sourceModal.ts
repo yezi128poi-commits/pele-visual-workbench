@@ -2,6 +2,8 @@ import { mountSvg } from "./mountSvg";
 import { Modal, Notice, setIcon, type App } from "obsidian";
 import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { EditorRuntime } from "./editor/runtime";
+import { bindModalResizer } from "./editor/modalResize";
+import { consumeEditorEscape } from "./editor/escape";
 import type { PeleLike } from "./builderModal";
 import { SourceSession, type SourceCheck } from "./sourceSession";
 import { decideCommit, saveFailureMessage, type SaveOutcome } from "./editSession";
@@ -36,6 +38,8 @@ export interface SourceModalOptions {
 	exportName?: string;
 	exportScale?: 1 | 2 | 3 | 4;
 	exportBackground?: ExportBackground;
+	sizeRatio?: { width?: number; height?: number };
+	onResize?: (width: number, height: number) => void;
 }
 
 export class SourceModal extends Modal {
@@ -73,8 +77,14 @@ export class SourceModal extends Modal {
 		});
 		this.runtime = runtime;
 		contentEl.addClass("pg-source-content");
-		modalEl.style.width = "min(1120px, 94vw)";
-		modalEl.style.height = "min(760px, 88vh)";
+		const width = this.opts.sizeRatio?.width && this.opts.sizeRatio.width > 0.25 && this.opts.sizeRatio.width <= 1
+			? `${Math.round(runtime.win.innerWidth * this.opts.sizeRatio.width)}px`
+			: "min(1120px, 94vw)";
+		const height = this.opts.sizeRatio?.height && this.opts.sizeRatio.height > 0.25 && this.opts.sizeRatio.height <= 1
+			? `${Math.round(runtime.win.innerHeight * this.opts.sizeRatio.height)}px`
+			: "min(760px, 88vh)";
+		modalEl.setCssStyles({ width, height });
+		bindModalResizer(modalEl, modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } }), runtime, this.opts.onResize);
 		titleEl.addClass("pg-title");
 		setEditorTitle(this, this.opts.chip ?? t("源码"));
 
@@ -125,6 +135,18 @@ export class SourceModal extends Modal {
 		this.contentEl.empty();
 		this.preview = null;
 		this.saveBtn = null;
+	}
+
+	onEscapeKey(event: KeyboardEvent): void {
+		const consumed = consumeEditorEscape(event, [
+			() => {
+				if (this.area !== this.modalEl.ownerDocument.activeElement) return false;
+				this.area.blur();
+				return true;
+			},
+		]);
+		event.preventDefault();
+		if (!consumed) this.close();
 	}
 
 	/** 导出当前 textarea 草稿；未保存的修改也会体现在文件里。 */

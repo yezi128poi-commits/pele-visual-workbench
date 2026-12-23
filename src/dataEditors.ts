@@ -28,6 +28,8 @@ export interface DataEditorOptions {
 	exportName?: string;
 	exportScale?: 1 | 2 | 3 | 4;
 	exportBackground?: ExportBackground;
+	sizeRatio?: { width?: number; height?: number };
+	onResize?: (width: number, height: number) => void;
 }
 
 export class DataEditorModal extends Modal {
@@ -80,10 +82,15 @@ export class DataEditorModal extends Modal {
 		this.dirty = false;
 		this.form.resetHistory();
 		updateEditorTitle(this, this.chip, false);
-		this.modalEl.style.width = "min(1040px, 92vw)";
-		this.modalEl.style.height = "min(860px, 86vh)";
+		const width = this.opts.sizeRatio?.width && this.opts.sizeRatio.width > 0.25 && this.opts.sizeRatio.width <= 1
+			? `${Math.round(runtime.win.innerWidth * this.opts.sizeRatio.width)}px`
+			: "min(1040px, 92vw)";
+		const height = this.opts.sizeRatio?.height && this.opts.sizeRatio.height > 0.25 && this.opts.sizeRatio.height <= 1
+			? `${Math.round(runtime.win.innerHeight * this.opts.sizeRatio.height)}px`
+			: "min(860px, 86vh)";
+		this.modalEl.setCssStyles({ width, height });
 		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": "拖动调整大小" } });
-		bindModalResizer(this.modalEl, handle, runtime);
+		bindModalResizer(this.modalEl, handle, runtime, this.opts.onResize);
 		this.buildBody();
 	}
 

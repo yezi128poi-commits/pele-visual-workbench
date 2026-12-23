@@ -33,6 +33,14 @@ export class EditorRuntime {
 			},
 		);
 		if (options.skin.decorateOnOpen) decorateEditorSkin(options.modalEl);
+		const onKeyDown = (event: KeyboardEvent): void => {
+			if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+			event.preventDefault();
+			event.stopPropagation();
+			this.defer(() => void this.options.save());
+		};
+		options.modalEl.addEventListener("keydown", onKeyDown);
+		this.onDispose(() => options.modalEl.removeEventListener("keydown", onKeyDown));
 	}
 
 	requestClose(): void {

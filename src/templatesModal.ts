@@ -6,7 +6,8 @@
  */
 
 import { Modal, setIcon, type App } from "obsidian";
-import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
+import { bindModalResizer } from "./editor/modalResize";
+import { EditorRuntime } from "./editor/runtime";
 import { editModeOf, type EditMode } from "./editCapability";
 import type { Pele } from "./editor/canvas";
 import { GALLERY2, GALLERY_CATS, resolveTemplateSource, type GalleryItem, type TemplateVariant } from "./gallery2";
@@ -35,6 +36,7 @@ export class TemplatesModal extends Modal {
 	private activeSyntax: GalleryItem | null = null;
 	private searchQuery = "";
 	private filterMode: CapabilityFilter = "all";
+	private runtime: EditorRuntime | null = null;
 
 	constructor(
 		app: App,
@@ -47,9 +49,17 @@ export class TemplatesModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("pg-tpl-modal");
-		decorateEditorSkin(this.modalEl);
-		this.applySize();
-		this.installResizer();
+		const runtime = new EditorRuntime({
+			app: this.app,
+			modalEl: this.modalEl,
+			closeNative: () => super.close(),
+			isDirty: () => false,
+			save: async () => true,
+			skin: { decorateOnOpen: true, clearOnClose: true },
+		});
+		this.runtime = runtime;
+		this.applySize(runtime.win);
+		bindModalResizer(this.modalEl, this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } }), runtime, this.layout.onResize);
 		this.activeSyntax = null;
 		this.searchQuery = "";
 		this.filterMode = "all";
@@ -278,39 +288,15 @@ export class TemplatesModal extends Modal {
 	}
 
 	/** 记忆的是视口比例；窄窗口上忽略比例，避免弹窗被压得放不下画廊。 */
-	private applySize(): void {
-		const vw = window.innerWidth;
-		const vh = window.innerHeight;
+	private applySize(win: Window): void {
+		const vw = win.innerWidth;
+		const vh = win.innerHeight;
 		const ratio = this.layout.sizeRatio;
 		const rw = ratio?.width && ratio.width > 0.25 && ratio.width <= 1 ? ratio.width : null;
 		const rh = ratio?.height && ratio.height > 0.25 && ratio.height <= 1 ? ratio.height : null;
 		const w = vw >= 900 && rw ? `${Math.round(vw * rw)}px` : "min(1180px, 94vw)";
 		const h = vh >= 700 && rh ? `${Math.round(vh * rh)}px` : "min(820px, 88vh)";
 		this.modalEl.setCssStyles({ width: w, height: h });
-	}
-
-	private installResizer(): void {
-		const handle = this.modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": t("拖动调整大小") } });
-		handle.addEventListener("pointerdown", (evt) => {
-			evt.preventDefault();
-			evt.stopPropagation();
-			const rect = this.modalEl.getBoundingClientRect();
-			const onMove = (e: PointerEvent): void => {
-				const w = Math.min(Math.max(620, rect.width + e.clientX - evt.clientX), window.innerWidth - 48);
-				const h = Math.min(Math.max(420, rect.height + e.clientY - evt.clientY), window.innerHeight - 48);
-				this.modalEl.setCssStyles({ width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
-			};
-			const onUp = (): void => {
-				window.removeEventListener("pointermove", onMove);
-				window.removeEventListener("pointerup", onUp);
-				document.body.removeClass("pg-resizing");
-				const next = this.modalEl.getBoundingClientRect();
-				this.layout.onResize?.(next.width / window.innerWidth, next.height / window.innerHeight);
-			};
-			document.body.addClass("pg-resizing");
-			window.addEventListener("pointermove", onMove);
-			window.addEventListener("pointerup", onUp);
-		});
 	}
 
 	private async loadPele(): Promise<Pele | null> {
@@ -325,7 +311,8 @@ export class TemplatesModal extends Modal {
 	}
 
 	onClose(): void {
-		clearEditorAppearance(this.modalEl);
+		this.runtime?.dispose();
+		this.runtime = null;
 		this.contentEl.empty();
 	}
 }
