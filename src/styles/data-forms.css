@@ -445,6 +445,7 @@ body.theme-dark .pg-edge-menu {
 }
 
 .pg-data-modal .pg-preview {
+	flex: 1 1 28vh;
 	margin: 0 16px;
 	max-height: 34vh;
 }

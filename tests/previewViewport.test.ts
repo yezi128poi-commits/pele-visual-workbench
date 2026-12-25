@@ -39,13 +39,15 @@ describe("preview viewport", () => {
 		const { modalEl, panel } = setup();
 		const body = panel.body;
 		const wheel = new WheelEvent("wheel", { deltaY: -240, cancelable: true });
-		body.dispatchEvent(wheel);
+		const frame = body.parentElement!;
+		frame.dispatchEvent(wheel);
 		expect(wheel.defaultPrevented).toBe(true);
 		expect(panel.viewport?.zoom).toBeGreaterThan(1);
 
 		const transform = body.style.transform;
 		mountSvg(body, '<svg class="pele" viewBox="0 0 500 100"><rect width="500" height="100" /></svg>');
 		expect(panel.body).toBe(body);
+		expect(body.parentElement).toBe(frame);
 		expect(body.style.transform).toBe(transform);
 		expect(body.querySelector("svg.pele")).not.toBeNull();
 
@@ -65,8 +67,24 @@ describe("preview viewport", () => {
 		expect(panel.body.style.transform).toBe("translate(0px, 0px) scale(1)");
 		runtime.dispose();
 		const wheel = new WheelEvent("wheel", { deltaY: -200, cancelable: true });
-		panel.body.dispatchEvent(wheel);
+		panel.body.parentElement!.dispatchEvent(wheel);
 		expect(wheel.defaultPrevented).toBe(false);
 		expect(panel.viewport?.zoom).toBe(1);
+	});
+
+	it("fits a tall diagram into the available height independently of the current zoom", () => {
+		const { panel, runtime } = setup();
+		const { body } = panel;
+		Object.defineProperties(body, { clientWidth: { value: 400 }, clientHeight: { value: 300 } });
+		const svg = mountSvg(body, '<svg viewBox="0 0 200 600"/>');
+		vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({
+			width: 400, height: 1200, x: 0, y: 0, left: 0, top: 0, right: 400, bottom: 1200, toJSON: () => ({}),
+		});
+		panel.viewport?.zoomBy(2);
+		panel.viewport?.fit();
+		expect(panel.viewport?.zoom).toBe(0.5);
+		panel.viewport?.reset();
+		expect(panel.viewport?.zoom).toBe(1);
+		runtime.dispose();
 	});
 });

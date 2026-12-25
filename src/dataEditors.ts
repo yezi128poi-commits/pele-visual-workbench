@@ -5,7 +5,7 @@ import { consumeEditorEscape } from "./editor/escape";
 import { PieForm } from "./editor/pieForm";
 import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import type { EditorRuntime } from "./editor/runtime";
-import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type FooterAction, type StatusBar } from "./editor/shell";
+import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type FooterAction, type PreviewViewportController, type StatusBar } from "./editor/shell";
 import { t } from "./i18n";
 import { mountSvg } from "./mountSvg";
 import { showToast } from "./toast";
@@ -26,6 +26,7 @@ export class DataEditorModal extends Modal {
 	private host: EditorModalHost | null = null;
 	private readonly form: PieForm;
 	private previewEl!: HTMLElement;
+	private viewport?: PreviewViewportController;
 	private status!: StatusBar;
 	private chip = "";
 	private dirty = false;
@@ -81,7 +82,9 @@ export class DataEditorModal extends Modal {
 			onChange: (value) => { this.form.title = value; },
 		});
 		this.form.build(body, runtime);
-		this.previewEl = createPreviewPanel(body, "预览", runtime).body;
+		const preview = createPreviewPanel(body, "预览", runtime);
+		this.previewEl = preview.body;
+		this.viewport = preview.viewport;
 
 		const actions: FooterAction[] = [
 			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },
@@ -166,7 +169,11 @@ export class DataEditorModal extends Modal {
 		const source = this.currentSource();
 		this.previewEl.empty();
 		try {
-			mountSvg(this.previewEl, this.opts.pele.render(source, { idPrefix: "pg-data" }).svg);
+			const svg = mountSvg(this.previewEl, this.opts.pele.render(source, { idPrefix: "pg-data" }).svg);
+			const transform = svg.querySelector(".pele-slices")?.getAttribute("transform") ?? "";
+			// Pele moves the slice group when small labels switch to the outer ring.
+			const center = /^translate\(\s*(-?[\d.]+)[,\s]+(-?[\d.]+)\s*\)$/.exec(transform);
+			this.viewport?.preserveScale(svg, center ? { x: Number(center[1]), y: Number(center[2]) } : undefined);
 			this.status.set("ok", `语法有效 · ${source.split(String.fromCharCode(10)).length} 行`);
 			this.setSaveEnabled(true);
 		} catch (err) {
@@ -202,6 +209,7 @@ export class DataEditorModal extends Modal {
 		const runtime = this.runtime;
 		this.runtime = null;
 		this.host = null;
+		this.viewport = undefined;
 		runtime?.dispose();
 		this.form.unmount();
 		this.contentEl.empty();

@@ -91,7 +91,18 @@ export interface PreviewViewportController {
 	fit(): void;
 	reset(): void;
 	zoomBy(factor: number): void;
+	preserveScale(svg: SVGSVGElement, anchor?: { x: number; y: number }): void;
 	readonly zoom: number;
+}
+
+function svgFrame(svg: SVGSVGElement, anchor?: { x: number; y: number }) {
+	const [x, y, width, height] = (svg.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
+	if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return null;
+	return {
+		width, height,
+		offsetX: anchor ? anchor.x - x - width / 2 : 0,
+		offsetY: anchor ? anchor.y - y - height / 2 : 0,
+	};
 }
 
 export function createPreviewPanel(
@@ -111,19 +122,22 @@ export function createPreviewPanel(
 	const resetButton = runtime
 		? head.createEl("button", { cls: "pg-preview-reset", text: t("重置"), attr: { type: "button" } })
 		: null;
-	const body = panel.createDiv({ cls: "pg-preview-body" });
+	const frame = runtime ? panel.createDiv({ cls: "pg-preview-viewport" }) : panel;
+	const body = frame.createDiv({ cls: "pg-preview-body" });
 	if (!runtime || !zoomValue || !fitButton || !resetButton) return { panel, body };
 	body.style.transformOrigin = "center center";
 
 	let zoom = 1;
 	let panX = 0;
 	let panY = 0;
+	let reference: NonNullable<ReturnType<typeof svgFrame>> | null = null;
+	let current: { svg: SVGSVGElement; geometry: NonNullable<ReturnType<typeof svgFrame>> } | null = null;
 	let drag: { pointerId: number; x: number; y: number; panX: number; panY: number } | null = null;
 	let releaseDrag: (() => void) | null = null;
 	const update = (): void => {
 		body.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
 		zoomValue.textContent = `${Math.round(zoom * 100)}%`;
-		body.classList.toggle("is-preview-zoomed", zoom !== 1 || panX !== 0 || panY !== 0);
+		frame.classList.toggle("is-preview-panning", drag !== null);
 	};
 	const reset = (): void => {
 		zoom = 1;
@@ -131,17 +145,54 @@ export function createPreviewPanel(
 		panY = 0;
 		update();
 	};
-	const fit = (): void => {
-		panX = 0;
-		panY = 0;
-		update();
-	};
+	const clampZoom = (value: number): number => Math.max(0.25, Math.min(4, value));
 	const zoomBy = (factor: number): void => {
-		const next = Math.max(0.25, Math.min(4, zoom * factor));
+		const next = clampZoom(zoom * factor);
 		const ratio = next / zoom;
 		panX *= ratio;
 		panY *= ratio;
 		zoom = next;
+		update();
+	};
+	const positionStableSvg = (): void => {
+		if (!current || !reference) return;
+		const { svg, geometry } = current;
+		const unit = "var(--pg-preview-unit)";
+		svg.style.width = `calc(${geometry.width} * ${unit})`;
+		svg.style.height = `calc(${geometry.height} * ${unit})`;
+		svg.style.maxWidth = "none";
+		svg.style.maxHeight = "none";
+		svg.style.translate = `calc(${reference.offsetX - geometry.offsetX} * ${unit}) calc(${reference.offsetY - geometry.offsetY} * ${unit})`;
+	};
+	const setReference = (geometry: NonNullable<ReturnType<typeof svgFrame>>): void => {
+		reference = geometry;
+		frame.style.setProperty("--pg-preview-reference-width", String(geometry.width));
+		frame.style.setProperty("--pg-preview-reference-height", String(geometry.height));
+	};
+	const preserveScale: PreviewViewportController["preserveScale"] = (svg, anchor) => {
+		const geometry = svgFrame(svg, anchor);
+		if (!geometry) return;
+		current = { svg, geometry };
+		frame.classList.add("is-scale-stable");
+		if (!reference) setReference(geometry);
+		positionStableSvg();
+	};
+	const fit = (): void => {
+		if (current?.svg.parentElement === body) {
+			setReference(current.geometry);
+			positionStableSvg();
+			reset();
+			return;
+		}
+		const svg = body.querySelector("svg");
+		const bounds = svg?.getBoundingClientRect();
+		const size = runtime.win.getComputedStyle(body);
+		const innerWidth = body.clientWidth - (parseFloat(size.paddingLeft) || 0) - (parseFloat(size.paddingRight) || 0);
+		const innerHeight = body.clientHeight - (parseFloat(size.paddingTop) || 0) - (parseFloat(size.paddingBottom) || 0);
+		zoom = bounds?.width && bounds.height && innerWidth > 0 && innerHeight > 0
+			? clampZoom(zoom * Math.min(innerWidth / bounds.width, innerHeight / bounds.height))
+			: 1;
+		panX = panY = 0;
 		update();
 	};
 	const onWheel = (event: WheelEvent): void => {
@@ -150,7 +201,8 @@ export function createPreviewPanel(
 	};
 	const finishDrag = (): void => releaseDrag?.();
 	const onPointerDown = (event: PointerEvent): void => {
-		if (event.button !== 0 || (event.target as Element | null)?.closest("button, a, input, textarea")) return;
+		const target = event.target as Element | null;
+		if (event.button !== 0 || target?.closest?.("button, a, input, textarea")) return;
 		event.preventDefault();
 		finishDrag();
 		const pointerId = event.pointerId;
@@ -170,24 +222,27 @@ export function createPreviewPanel(
 			runtime.win.removeEventListener("blur", finishDrag);
 			drag = null;
 			releaseDrag = null;
+			update();
 		});
 		drag = { pointerId, x: event.clientX, y: event.clientY, panX, panY };
+		update();
 		runtime.win.addEventListener("pointermove", onMove);
 		runtime.win.addEventListener("pointerup", onUp);
 		runtime.win.addEventListener("pointercancel", onUp);
 		runtime.win.addEventListener("blur", finishDrag);
 	};
-	body.addEventListener("wheel", onWheel, { passive: false });
-	body.addEventListener("pointerdown", onPointerDown);
+	frame.addEventListener("wheel", onWheel, { passive: false });
+	frame.addEventListener("pointerdown", onPointerDown);
 	fitButton.addEventListener("click", fit);
 	resetButton.addEventListener("click", reset);
 	runtime.onDispose(() => {
-		body.removeEventListener("wheel", onWheel);
-		body.removeEventListener("pointerdown", onPointerDown);
+		frame.removeEventListener("wheel", onWheel);
+		frame.removeEventListener("pointerdown", onPointerDown);
 		fitButton.removeEventListener("click", fit);
 		resetButton.removeEventListener("click", reset);
 		finishDrag();
+		current = null;
 	});
 	update();
-	return { panel, body, viewport: { fit, reset, zoomBy, get zoom() { return zoom; } } };
+	return { panel, body, viewport: { fit, reset, zoomBy, preserveScale, get zoom() { return zoom; } } };
 }

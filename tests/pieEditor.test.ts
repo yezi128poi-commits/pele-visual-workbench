@@ -1,9 +1,40 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { render as renderPele } from "pele";
 import { DataEditorModal } from "../src/dataEditors";
+import type { Pele } from "../src/pele";
 import { installDomHelpers } from "./domHelpers";
 
 beforeAll(() => installDomHelpers());
+
+it("keeps the Pie scale and center anchored when slider input changes the Pele viewBox", () => {
+	const source = 'pie showData\n  "A long label in one slice" : 30\n  "Another label" : 70';
+	const { modal, content } = mount(source, (draft) => renderPele(draft, {
+		measurer: { width: (text, size) => text.length * size * 0.6 },
+	}));
+	const frame = content.querySelector<HTMLElement>(".pg-preview-viewport")!;
+	const body = frame.querySelector<HTMLElement>(".pg-preview-body")!;
+	const first = body.querySelector("svg")!;
+	const reference = frame.style.getPropertyValue("--pg-preview-reference-height");
+	expect(reference).not.toBe("");
+	const viewBox = first.getAttribute("viewBox");
+	const center = first.querySelector(".pele-slices")?.getAttribute("transform");
+	frame.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, cancelable: true }));
+	const transform = body.style.transform;
+	const input = content.querySelector<HTMLInputElement>(".pg-pie-slider")!;
+	input.value = "1";
+	input.dispatchEvent(new Event("input", { bubbles: true }));
+	const next = body.querySelector("svg")!;
+	expect(next.getAttribute("viewBox")).not.toBe(viewBox);
+	expect(next.querySelector(".pele-slices")?.getAttribute("transform")).not.toBe(center);
+	expect(next.style.translate).not.toBe(first.style.translate);
+	expect(body.parentElement).toBe(frame);
+	expect(body.style.transform).toBe(transform);
+	expect(frame.style.getPropertyValue("--pg-preview-reference-height")).toBe(reference);
+	content.querySelector<HTMLButtonElement>(".pg-preview-fit")!.click();
+	expect(frame.style.getPropertyValue("--pg-preview-reference-height")).not.toBe(reference);
+	modal.onClose();
+});
 
 it("edits the Pie title from a single top slot and keeps other source lines intact", async () => {
 	const source = SOURCE.replace("pie", "pie title Before");
@@ -24,7 +55,7 @@ it("edits the Pie title from a single top slot and keeps other source lines inta
 
 const SOURCE = ["pie", '    "A" : 60', '    "B" : 40'].join(String.fromCharCode(10));
 
-function mount(source = SOURCE): {
+function mount(source = SOURCE, renderDiagram: Pele["render"] = () => ({ svg: '<svg class="pele"><path class="pele-slice" data-id="A" fill="#3366ff"></path></svg>' })): {
 	modal: DataEditorModal;
 	content: HTMLElement;
 	title: HTMLElement;
@@ -36,7 +67,7 @@ function mount(source = SOURCE): {
 	const title = document.createElement("div");
 	root.append(title, content);
 	document.body.append(root);
-	const render = vi.fn(() => ({ svg: '<svg class="pele"><path class="pele-slice" data-id="A" fill="#3366ff"></path></svg>' }));
+	const render = vi.fn(renderDiagram);
 	const onSave = vi.fn(async () => ({ ok: true as const }));
 	const modal = new DataEditorModal({
 		app: {} as never,
