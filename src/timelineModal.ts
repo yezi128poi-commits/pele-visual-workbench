@@ -1,7 +1,7 @@
 import { Modal, Notice, setIcon } from "obsidian";
 import { mountTimelineCanvas } from "./editor/timelineCanvas";
 import { consumeEditorEscape } from "./editor/escape";
-import { bindDrawerSplitter } from "./editor/drawerSplitter";
+import { bindVerticalDrawerSplitter } from "./editor/drawerSplitter";
 import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import type { EditorRuntime } from "./editor/runtime";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
@@ -86,33 +86,7 @@ export class TimelineModal extends Modal {
 		this.drawer = layout.createEl("aside", { cls: "pg-timeline-drawer", attr: { id: "pg-timeline-details", "aria-label": t("编辑详情") } });
 		this.preview = createPreviewPanel(layout.createDiv({ cls: "pg-timeline-preview" }), "预览", runtime).body;
 		const splitter = layout.createDiv({ cls: "pg-timeline-splitter", attr: { role: "separator", tabindex: "0", "aria-label": t("调整详情高度") } });
-		let drawerHeight = Math.round(runtime.win.innerHeight * 0.24);
-		let startHeight = drawerHeight;
-		this.applyDrawerSizing = () => {
-			splitter.hidden = this.drawer.hidden;
-			if (this.drawer.hidden) {
-				layout.style.gridTemplateRows = "";
-				return;
-			}
-			const stacked = runtime.win.innerWidth <= 900;
-			const available = layout.clientHeight;
-			const minimumOtherRows = stacked ? 344 : 192;
-			drawerHeight = Math.max(150, Math.min(Math.max(150, available - minimumOtherRows), drawerHeight));
-			layout.style.gridTemplateRows = stacked
-				? "minmax(180px, 1.4fr) " + drawerHeight + "px minmax(140px, 1fr)"
-				: "minmax(180px, 1fr) " + drawerHeight + "px";
-		};
-		const removeResize = () => {
-			runtime.win.removeEventListener("resize", this.applyDrawerSizing!);
-			this.applyDrawerSizing = null;
-		};
-		runtime.win.addEventListener("resize", this.applyDrawerSizing);
-		runtime.onDispose(removeResize);
-		bindDrawerSplitter(splitter, runtime, (_dx, dy, phase) => {
-			if (phase === "start") { startHeight = drawerHeight; return; }
-			drawerHeight = startHeight - dy;
-			this.applyDrawerSizing?.();
-		});
+		this.applyDrawerSizing = bindVerticalDrawerSplitter(layout, this.drawer, splitter, runtime);
 		this.canvas = mountTimelineCanvas(canvasHost, {
 			model: () => this.model,
 			edit: (change) => this.edit(change),
@@ -155,6 +129,7 @@ export class TimelineModal extends Modal {
 	}
 
 	onClose(): void {
+		this.applyDrawerSizing = null;
 		this.canvas?.destroy();
 		this.canvas = null;
 		this.runtime?.dispose();

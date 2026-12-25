@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindCanvasBlank } from "../src/editor/canvasBlank";
-import { bindDrawerSplitter } from "../src/editor/drawerSplitter";
+import { bindDrawerSplitter, bindVerticalDrawerSplitter } from "../src/editor/drawerSplitter";
 import type { EditorRuntime } from "../src/editor/runtime";
 import { installDomHelpers } from "./domHelpers";
 
@@ -77,6 +77,37 @@ describe("8A canvas blank handling", () => {
 });
 
 describe("8A drawer splitter", () => {
+	it("uses the owning viewport to clamp drawer rows and stops sizing on dispose", () => {
+		const frame = document.body.createEl("iframe");
+		const win = frame.contentDocument!.defaultView!;
+		const layout = win.document.createElement("div");
+		const handle = win.document.createElement("div");
+		const drawer = win.document.createElement("aside");
+		layout.append(handle, drawer);
+		win.document.body.append(layout);
+		Object.defineProperty(layout, "clientHeight", { value: 520 });
+		Object.defineProperties(win, { innerWidth: { value: 1920, writable: true }, innerHeight: { value: 800 } });
+		const owned = runtime(win);
+		const apply = bindVerticalDrawerSplitter(layout, drawer, handle, owned.runtime);
+		apply();
+		expect(layout.style.gridTemplateRows).toBe("minmax(180px, 1fr) 192px");
+		handle.dispatchEvent(pointer(win, "pointerdown", 10, 200));
+		win.dispatchEvent(pointer(win, "pointermove", 10, 20));
+		win.dispatchEvent(pointer(win, "pointerup", 10, 20));
+		expect(layout.style.gridTemplateRows).toBe("minmax(180px, 1fr) 328px");
+		Object.defineProperty(win, "innerWidth", { value: 780 });
+		win.dispatchEvent(new win.Event("resize"));
+		expect(layout.style.gridTemplateRows).toBe("minmax(180px, 1.4fr) 176px minmax(140px, 1fr)");
+		drawer.hidden = true;
+		apply();
+		expect(handle.hidden).toBe(true);
+		expect(layout.style.gridTemplateRows).toBe("");
+		owned.dispose();
+		drawer.hidden = false;
+		win.dispatchEvent(new win.Event("resize"));
+		expect(handle.hidden).toBe(true);
+	});
+
 	it("resizes from the owning window and releases pointer listeners on pointerup and dispose", () => {
 		const host = document.body.createDiv();
 		const win = host.ownerDocument.defaultView!;

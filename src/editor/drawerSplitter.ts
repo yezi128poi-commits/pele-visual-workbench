@@ -42,3 +42,39 @@ export function bindDrawerSplitter(
 	runtime.onDispose(release);
 	handle.addEventListener("pointerdown", onPointerDown);
 }
+
+/** Shared row sizing for drawers below a canvas, with the preview beside or below it. */
+export function bindVerticalDrawerSplitter(
+	layout: HTMLElement,
+	drawer: HTMLElement,
+	handle: HTMLElement,
+	runtime: EditorRuntime,
+): () => void {
+	const { win } = runtime;
+	let height = Math.round(win.innerHeight * 0.24);
+	let startHeight = height;
+	const apply = (): void => {
+		handle.hidden = drawer.hidden;
+		if (drawer.hidden) {
+			layout.style.gridTemplateRows = "";
+			return;
+		}
+		const stacked = win.innerWidth <= 900;
+		const minimumOtherRows = stacked ? 344 : 192;
+		height = Math.max(150, Math.min(layout.clientHeight - minimumOtherRows, height));
+		layout.style.gridTemplateRows = stacked
+			? `minmax(180px, 1.4fr) ${height}px minmax(140px, 1fr)`
+			: `minmax(180px, 1fr) ${height}px`;
+	};
+	win.addEventListener("resize", apply);
+	runtime.onDispose(() => win.removeEventListener("resize", apply));
+	bindDrawerSplitter(handle, runtime, (_dx, dy, phase) => {
+		if (phase === "start") {
+			startHeight = height;
+			return;
+		}
+		height = startHeight - dy;
+		apply();
+	});
+	return apply;
+}
