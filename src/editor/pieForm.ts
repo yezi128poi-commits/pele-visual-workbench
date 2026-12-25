@@ -63,9 +63,11 @@ export class PieForm {
 
 		this.pieToolbar(body);
 		this.tableEl = body.createDiv({ cls: "pg-data-table" });
-		this.pieNoteEl = body.createDiv({ cls: "pg-pie-note", attr: { role: "status" } });
+		const actions = body.createDiv({ cls: "pg-data-actions pg-pie-actions" });
+		const addRow = actions.createEl("button", { text: t("添加一行") });
+		this.pieNoteEl = actions.createDiv({ cls: "pg-pie-note", attr: { role: "status" } });
 		this.renderTable();
-		body.createDiv({ cls: "pg-data-actions" }).createEl("button", { text: t("添加一行") }).addEventListener("click", () => {
+		addRow.addEventListener("click", () => {
 			this.beginPieEdit();
 			this.pie.rows.push({ label: "", value: "0" });
 			this.commitPieEdit();
@@ -493,7 +495,6 @@ export class PieForm {
 		if (info.sum > 100) notes.push(`${t("合计")} ${formatPieNumber(info.sum)}，${t("占比按相对量计算。")}`);
 		if (this.pieNoteEl) {
 			this.pieNoteEl.setText(notes.join(" "));
-			this.pieNoteEl.hidden = notes.length === 0;
 			this.pieNoteEl.toggleClass("is-warn", info.invalid.length > 0 || !info.drawable);
 		}
 	}

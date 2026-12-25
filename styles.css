@@ -2216,15 +2216,27 @@ body.theme-dark .pg-edge-menu {
 	font-size: var(--font-ui-smaller);
 }
 
+.pg-data-actions.pg-pie-actions {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+}
+
 .pg-pie-note {
-	margin: 0 16px;
-	padding: 6px 9px;
+	box-sizing: border-box;
+	block-size: 30px;
+	overflow: auto;
+	padding: 2px 8px;
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--pg-radius);
 	color: var(--text-muted);
 	background: var(--background-secondary);
 	font-size: var(--font-ui-smaller);
 	line-height: 1.45;
+}
+
+.pg-pie-note:empty {
+	visibility: hidden;
 }
 
 .pg-pie-note.is-warn {

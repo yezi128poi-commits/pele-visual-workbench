@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { render as renderPele } from "pele";
 import { DataEditorModal } from "../src/dataEditors";
@@ -6,6 +7,45 @@ import type { Pele } from "../src/pele";
 import { installDomHelpers } from "./domHelpers";
 
 beforeAll(() => installDomHelpers());
+
+it("keeps the Pie status slot and preview sizing stable as the total crosses 100", () => {
+	const styles = document.createElement("style");
+	styles.textContent = readFileSync("src/styles/data-forms.css", "utf8");
+	document.head.append(styles);
+	const source = 'pie\n  "A" : 60\n  "B" : 40';
+	const { modal, content } = mount(source, (draft) => renderPele(draft, {
+		measurer: { width: (text, size) => text.length * size * 0.6 },
+	}));
+	try {
+		const note = content.querySelector<HTMLElement>(".pg-pie-note")!;
+		const frame = content.querySelector<HTMLElement>(".pg-preview-viewport")!;
+		const slider = content.querySelector<HTMLInputElement>(".pg-pie-slider")!;
+		const referenceHeight = frame.style.getPropertyValue("--pg-preview-reference-height");
+		const svgLayout = () => {
+			const svg = frame.querySelector("svg")!;
+			return [svg.style.width, svg.style.height, svg.style.translate];
+		};
+		const initialLayout = svgLayout();
+		const actions = content.querySelector(".pg-pie-actions")!;
+		expect(note.parentElement).toBe(actions);
+		expect(actions.querySelector("button")?.textContent).toBe("添加一行");
+		expect(referenceHeight).not.toBe("");
+		for (const [value, expectedText] of [["60", ""], ["65", "合计 105，占比按相对量计算。"], ["60", ""]]) {
+			slider.value = value;
+			slider.dispatchEvent(new Event("input", { bubbles: true }));
+			expect(note.textContent).toBe(expectedText);
+			expect(note.hidden).toBe(false);
+			expect(getComputedStyle(note).blockSize).toBe("30px");
+			expect(getComputedStyle(note).visibility).toBe(expectedText ? "visible" : "hidden");
+			expect(content.querySelector(".pg-preview-viewport")).toBe(frame);
+			expect(frame.style.getPropertyValue("--pg-preview-reference-height")).toBe(referenceHeight);
+			expect(svgLayout()).toEqual(initialLayout);
+		}
+	} finally {
+		modal.onClose();
+		styles.remove();
+	}
+});
 
 it("keeps the Pie scale and center anchored when slider input changes the Pele viewBox", () => {
 	const source = 'pie showData\n  "A long label in one slice" : 30\n  "Another label" : 70';
