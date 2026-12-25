@@ -1,11 +1,33 @@
 // @vitest-environment jsdom
 import { beforeAll, expect, it, vi } from "vitest";
 import { BuilderModal } from "../src/builderModal";
-import { XYCHART_SPEC } from "../src/formSpec";
+import { QUADRANT_SPEC, XYCHART_SPEC } from "../src/formSpec";
 import { MindmapModal } from "../src/mindmapModal";
 import { installDomHelpers } from "./domHelpers";
 
 beforeAll(installDomHelpers);
+
+it.each([
+	[QUADRANT_SPEC, "quadrantChart\n    title Before\n    A: [0.3, 0.5]"],
+	[XYCHART_SPEC, 'xychart\n    title "Before"\n    bar [1, 2]'],
+] as const)("uses a single top title control for $id", async (spec, source) => {
+	const onSave = vi.fn(async (_source: string) => ({ ok: true as const }));
+	const modal = new BuilderModal({ app: {} as never, spec, source, pele: { render: () => ({ svg: "<svg/>" }) }, onSave });
+	const root = mount(modal);
+	try {
+		const inputs = root.querySelectorAll<HTMLInputElement>(".pg-title-slot input");
+		expect(inputs).toHaveLength(1);
+		expect(inputs[0].value).toBe("Before");
+		expect(root.querySelector(".pg-builder-form")?.textContent).not.toContain("图表标题");
+		inputs[0].value = "After";
+		inputs[0].dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("button.mod-cta")!.click();
+		await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(source.replace("Before", "After")));
+	} finally {
+		modal.onClose();
+		root.remove();
+	}
+});
 
 function mount(modal: BuilderModal | MindmapModal): HTMLElement {
 	const root = document.createElement("div");

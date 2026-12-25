@@ -5,6 +5,19 @@ import { installDomHelpers } from "./domHelpers";
 
 beforeAll(() => installDomHelpers());
 
+it("moves the Journey title out of the form and saves it through the existing draft", async () => {
+	const { modal, content, onSave } = mount();
+	const input = content.querySelector<HTMLInputElement>(".pg-title-slot input")!;
+	expect(input.value).toBe("清晨通勤");
+	expect(Array.from(content.querySelectorAll(".pg-builder-form input")).some((field) => (field as HTMLInputElement).value === input.value)).toBe(false);
+	input.value = "晚间通勤";
+	input.dispatchEvent(new Event("input", { bubbles: true }));
+	input.dispatchEvent(new Event("change", { bubbles: true }));
+	content.querySelector<HTMLButtonElement>("button.mod-cta")!.click();
+	await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(SOURCE.replace("清晨通勤", "晚间通勤")));
+	modal.onClose();
+});
+
 const SOURCE = [
 	"journey",
 	"    title 清晨通勤",

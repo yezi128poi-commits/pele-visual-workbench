@@ -25,6 +25,13 @@ interface EditorModalHostOptions {
 	getExport(): Pick<ExportContext, "source" | "svgEl">;
 }
 
+interface TitleSlotOptions {
+	value: string;
+	placeholder?: string;
+	onInput?(value: string): void;
+	onChange(value: string): boolean | void;
+}
+
 /** Shared resources for one opening. Each editor owns its draft, layout and Escape layers. */
 export class EditorModalHost {
 	readonly runtime: EditorRuntime;
@@ -36,6 +43,39 @@ export class EditorModalHost {
 		const label = t("拖动调整大小");
 		const grip = modalEl.createDiv({ cls: "pg-resizer", attr: { "aria-label": label, title: label } });
 		bindModalResizer(modalEl, grip, this.runtime, options.onResize);
+	}
+
+	createTitleSlot(parent: HTMLElement, options: TitleSlotOptions): HTMLInputElement {
+		const label = parent.createEl("label", { cls: "pg-title-slot" });
+		label.createSpan({ cls: "pg-label", text: t("图表标题") });
+		const input = label.createEl("input", { cls: "pg-input", type: "text" });
+		input.value = input.defaultValue = options.value;
+		input.placeholder = options.placeholder ?? "";
+		if (options.onInput) {
+			input.addEventListener("input", () => options.onInput?.(input.value));
+			input.addEventListener("change", () => options.onChange(input.value));
+		} else {
+			input.addEventListener("keydown", (event) => {
+				if (event.isComposing) return;
+				if (event.key === "Escape") {
+					input.value = input.defaultValue;
+					event.stopPropagation();
+				} else if (event.key !== "Enter") return;
+				event.preventDefault();
+				input.blur();
+			});
+			input.addEventListener("blur", () => {
+				if (input.dataset.pgCancelEdit === "true") {
+					delete input.dataset.pgCancelEdit;
+					input.value = input.defaultValue;
+					return;
+				}
+				if (input.value === input.defaultValue) return;
+				if (options.onChange(input.value) === false) input.value = input.defaultValue;
+				else input.defaultValue = input.value;
+			});
+		}
+		return input;
 	}
 
 	openExportMenu(event: MouseEvent): void {

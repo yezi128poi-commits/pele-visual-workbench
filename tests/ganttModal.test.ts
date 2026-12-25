@@ -157,6 +157,8 @@ it("disables calendar bar drag but allows title, name, and duration edits", asyn
 
 	button(root, "A").click();
 	const title = field(root, "图表标题");
+	expect(title.closest(".pg-title-slot")).not.toBeNull();
+	expect(root.querySelector(".pg-gantt-drawer")?.textContent).not.toContain("图表标题");
 	title.value = "Holiday plan";
 	title.dispatchEvent(new Event("blur"));
 	const name = field(root, "任务");

@@ -183,7 +183,16 @@ describe("TimelineModal", () => {
 		card().click();
 		button(card(), "编辑事件").click();
 		const drawer = root.querySelector<HTMLElement>(".pg-timeline-drawer")!;
-		const titleField = drawer.querySelector<HTMLInputElement>(".pg-field input")!;
+		const titleField = root.querySelector<HTMLInputElement>(".pg-title-slot input")!;
+		expect(root.querySelectorAll(".pg-title-slot")).toHaveLength(1);
+		expect(drawer.textContent).not.toContain("图表标题");
+		titleField.focus();
+		titleField.value = "Cancelled";
+		const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+		modal.onEscapeKey(escape);
+		expect(escape.defaultPrevented).toBe(true);
+		expect(titleField.value).toBe("History");
+		expect(drawer.hidden).toBe(false);
 		titleField.value = "Renamed";
 		titleField.dispatchEvent(new Event("blur"));
 		expect(title.textContent).toContain("●");
@@ -195,7 +204,7 @@ describe("TimelineModal", () => {
 		expect(root.querySelector(".is-selected")).toBeNull();
 		expect(button(root, "撤销").disabled).toBe(true);
 		expect(button(root, "重做").disabled).toBe(true);
-		expect(button(root, "图表标题").textContent).toBe("History");
+		expect(titleField.value).toBe("History");
 		expect(drawer.querySelector("fieldset")).toBeNull();
 		modal.onClose();
 	});

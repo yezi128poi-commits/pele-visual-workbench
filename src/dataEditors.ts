@@ -66,12 +66,18 @@ export class DataEditorModal extends Modal {
 	}
 
 	private buildBody(): void {
-		const runtime = this.runtime;
-		if (!runtime) return;
+		const host = this.host;
+		if (!host) return;
+		const { runtime } = host;
 		const body = this.contentEl;
 		this.form.unmount();
 		body.empty();
 		this.status = createStatusBar(body);
+		host.createTitleSlot(body, {
+			value: this.form.title,
+			onInput: (value) => { this.form.title = value; },
+			onChange: (value) => { this.form.title = value; },
+		});
 		this.form.build(body, runtime);
 		this.previewEl = createPreviewPanel(body, "预览", runtime).body;
 
@@ -98,7 +104,7 @@ export class DataEditorModal extends Modal {
 	private revertAll(): void {
 		this.form.reset(this.opts.source);
 		this.markClean();
-		// 重建整张表单：只重置模型会让标题 / 日期格式 / showData 控件停在旧值。
+		// 重建标题和 showData 控件，使其与还原后的模型一致。
 		this.buildBody();
 	}
 

@@ -105,6 +105,21 @@ export class BuilderModal extends Modal {
 		this.rowBodies.clear();
 		if (this.spec.description) this.contentEl.createEl("p", { cls: "pg-hint pg-lead", text: this.spec.description });
 		this.status = createStatusBar(this.contentEl);
+		const titleField = this.spec.fields.find((field) => field.key === "title" && field.type === "text");
+		if (titleField?.type === "text") {
+			const input = this.host!.createTitleSlot(this.contentEl, {
+				value: String(this.values.title ?? ""),
+				placeholder: titleField.placeholder,
+				onInput: (value) => {
+					this.values.title = value;
+					this.schedulePreview();
+					this.canvas?.refresh();
+				},
+				onChange: () => this.recordHistory(),
+			});
+			input.disabled = titleField.disabled?.(this.values) ?? false;
+			this.fieldWraps.set(titleField.key, input.parentElement!);
+		}
 
 		const body = this.contentEl.createDiv({ cls: "pg-builder-body" });
 		this.bodyEl = body;
@@ -145,6 +160,7 @@ export class BuilderModal extends Modal {
 		this.previewEl = createPreviewPanel(aside, "预览", this.runtime ?? undefined).body;
 
 		for (const field of this.spec.fields) {
+			if (field === titleField) continue;
 			if (field.type === "rows") {
 				const wrap = this.renderRows(form, field.key);
 				if (wrap) {

@@ -50,6 +50,7 @@ export interface WardleyOptions extends EditorModalOptions {
  */
 export class WardleyModal extends Modal {
 	private host: EditorModalHost | null = null;
+	private titleInput!: HTMLInputElement;
 	private readonly wardley: WardleyDoc;
 	private draft: WardleyDraft;
 	private runtime: EditorRuntime | null = null;
@@ -139,6 +140,14 @@ export class WardleyModal extends Modal {
 			text: t("按可见性（纵轴）与演化（横轴）定位锚点和组件。高级语法会带行号回退源码。"),
 		});
 		this.status = createStatusBar(this.contentEl);
+		this.titleInput = this.host!.createTitleSlot(this.contentEl, {
+			value: this.draft.title,
+			onInput: (value) => {
+				this.draft.title = value;
+				this.schedulePreview();
+			},
+			onChange: () => this.recordHistory(),
+		});
 		const body = this.contentEl.createDiv({ cls: "pg-builder-body pg-wardley-body" });
 		this.bodyEl = body;
 		body.addClass("has-canvas");
@@ -338,10 +347,7 @@ export class WardleyModal extends Modal {
 	}
 
 	private renderFields(host: HTMLElement): void {
-		host.createEl("h3", { cls: "pg-wardley-section-title", text: t("标题与无障碍") });
-		this.field(host, t("标题"), this.draft.title, (value) => {
-			this.draft.title = value;
-		});
+		host.createEl("h3", { cls: "pg-wardley-section-title", text: t("无障碍") });
 		this.field(host, t("无障碍标题"), this.draft.accTitle, (value) => {
 			this.draft.accTitle = value;
 		});
@@ -812,6 +818,7 @@ export class WardleyModal extends Modal {
 			return;
 		}
 		this.formEl.empty();
+		this.titleInput.value = this.draft.title;
 		this.renderFields(this.formEl);
 		this.updateHistoryButtons();
 		this.markDirty();

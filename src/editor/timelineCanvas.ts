@@ -5,7 +5,7 @@ import { bindCanvasBlank, type CanvasBlankHandler } from "./canvasBlank";
 import {
 	addTimelinePeriod, addTimelineSection, deleteTimelinePeriod, deleteTimelineSection,
 	moveTimelinePeriod, moveTimelineSection, renameTimelineSection, updateTimelinePeriodDate,
-	updateTimelineTitle, type TimelineDoc,
+	type TimelineDoc,
 } from "../timelineModel";
 
 export interface TimelineCanvasHost {
@@ -194,7 +194,6 @@ export function mountTimelineCanvas(host: HTMLElement, options: TimelineCanvasHo
 		host.empty();
 		host.toggleClass("is-td", model.direction === "TD");
 		const toolbar = host.createDiv({ cls: "pg-timeline-toolbar" });
-		inline(toolbar, t("图表标题"), model.title, (value) => options.edit((next) => updateTimelineTitle(next, value)));
 		toolbar.createEl("button", { text: t("+ 新建分组"), attr: { type: "button" } }).addEventListener("click", () => {
 			options.edit((next) => addTimelineSection(next, t("新分组")));
 		});

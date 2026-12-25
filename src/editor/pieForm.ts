@@ -54,10 +54,6 @@ export class PieForm {
 	build(body: HTMLElement, runtime: EditorRuntime): void {
 		this.runtime = runtime;
 		const head = body.createDiv({ cls: "pg-data-head" });
-		this.headField(head, "标题", this.pie.title, (value) => {
-			this.pie.title = value;
-			this.actions.touch();
-		});
 		const wrap = head.createDiv({ cls: "pg-data-field" });
 		const label = wrap.createEl("label", { cls: "pg-data-label", text: "显示数值" });
 		const box = wrap.createEl("input", { type: "checkbox" });
@@ -86,6 +82,16 @@ export class PieForm {
 		return serializePie(this.pie);
 	}
 
+	get title(): string {
+		return this.pie.title;
+	}
+
+	set title(value: string) {
+		if (this.pie.title === value) return;
+		this.pie.title = value;
+		this.actions.touch();
+	}
+
 	reset(source: string): void {
 		this.unmount();
 		this.pie = parsePie(source);
@@ -102,15 +108,6 @@ export class PieForm {
 		event.stopPropagation();
 		this.pieDrag.finish(false);
 		return true;
-	}
-
-	private headField(parent: HTMLElement, label: string, value: string, onInput: (value: string) => void, placeholder = ""): void {
-		const wrap = parent.createDiv({ cls: "pg-data-field" });
-		wrap.createEl("label", { cls: "pg-data-label", text: label });
-		const input = wrap.createEl("input", { cls: "pg-data-input", type: "text" });
-		input.value = value;
-		input.placeholder = placeholder;
-		input.addEventListener("input", () => onInput(input.value));
 	}
 
 	private renderTable(): void {

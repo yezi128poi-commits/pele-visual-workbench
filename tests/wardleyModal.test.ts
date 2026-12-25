@@ -55,6 +55,18 @@ function change(input: HTMLInputElement | HTMLSelectElement, value: string): voi
 beforeEach(() => document.body.replaceChildren());
 
 describe("WardleyModal", () => {
+	it("edits the Wardley title in the top slot with one undo step", () => {
+		const { modal, content } = mount();
+		const input = content.querySelector<HTMLInputElement>(".pg-title-slot input")!;
+		expect(input.value).toBe("支付系统");
+		expect(content.querySelectorAll(".pg-title-slot")).toHaveLength(1);
+		change(input, "供应系统");
+		content.querySelector<HTMLButtonElement>('button[aria-label="撤销"]')!.click();
+		expect(input.value).toBe("支付系统");
+		content.querySelector<HTMLButtonElement>('button[aria-label="重做"]')!.click();
+		expect(input.value).toBe("供应系统");
+		modal.onClose();
+	});
 	it("回显节点、连线、演进并渲染当前源码", () => {
 		const { content, render } = mount();
 		expect(content.querySelectorAll(".pg-wardley-node-name-input")).toHaveLength(2);
@@ -139,7 +151,7 @@ describe("WardleyModal", () => {
 
 	it("只改标题时只写回标题行，其余行逐字节保留", async () => {
 		const { modal, content, onSave } = mount();
-		change(content.querySelector<HTMLInputElement>(".pg-wardley-form input.pg-input")!, "支付系统 2");
+		change(content.querySelector<HTMLInputElement>(".pg-title-slot input")!, "支付系统 2");
 		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
 		expect(ok).toBe(true);
 		const next = (onSave.mock.calls[0][0] as string).split(LF);

@@ -5,6 +5,23 @@ import { installDomHelpers } from "./domHelpers";
 
 beforeAll(() => installDomHelpers());
 
+it("edits the Pie title from a single top slot and keeps other source lines intact", async () => {
+	const source = SOURCE.replace("pie", "pie title Before");
+	const { modal, content, render, onSave } = mount(source);
+	const titles = content.querySelectorAll<HTMLInputElement>(".pg-title-slot input");
+	expect(titles).toHaveLength(1);
+	expect(content.querySelector(".pg-data-head input[type=text]")).toBeNull();
+	const input = titles[0];
+	expect(input.value).toBe("Before");
+	input.value = "After";
+	input.dispatchEvent(new Event("input", { bubbles: true }));
+	const expected = source.replace("Before", "After");
+	expect(render).toHaveBeenLastCalledWith(expected, expect.anything());
+	content.querySelector<HTMLButtonElement>("button.mod-cta")!.click();
+	await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(expected));
+	modal.onClose();
+});
+
 const SOURCE = ["pie", '    "A" : 60', '    "B" : 40'].join(String.fromCharCode(10));
 
 function mount(source = SOURCE): {

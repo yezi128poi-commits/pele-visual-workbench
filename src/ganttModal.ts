@@ -50,6 +50,7 @@ export class GanttModal extends Modal {
 	private preview!: HTMLElement;
 	private status!: StatusBar;
 	private feedback!: HTMLElement;
+	private titleInput!: HTMLInputElement;
 	private saveButton!: HTMLButtonElement;
 	private undoButton!: HTMLButtonElement;
 	private redoButton!: HTMLButtonElement;
@@ -88,6 +89,10 @@ export class GanttModal extends Modal {
 		this.history.reset(this.source());
 
 		this.status = createStatusBar(this.contentEl);
+		this.titleInput = modalHost.createTitleSlot(this.contentEl, {
+			value: this.model.directives.title ?? "",
+			onChange: (value) => this.edit((doc) => setGanttDirective(doc, "title", value), this.selected, false),
+		});
 		const tools = this.contentEl.createDiv({ cls: "pg-gantt-toolbar" });
 		this.undoButton = this.historyButton(tools, "undo-2", t("撤销"), () => this.history.undo());
 		this.redoButton = this.historyButton(tools, "redo-2", t("重做"), () => this.history.redo());
@@ -258,9 +263,7 @@ export class GanttModal extends Modal {
 		if (task) this.taskFields(task);
 		const settings = this.drawer.createEl("details", { attr: task ? {} : { open: "" } });
 		settings.createEl("summary", { text: t("图表设置") });
-		for (const [key, label] of [["title", "图表标题"], ["axisFormat", "坐标轴格式"]] as const) {
-			this.field(settings, t(label), this.model.directives[key] ?? "", (doc, value) => setGanttDirective(doc, key, value));
-		}
+		this.field(settings, t("坐标轴格式"), this.model.directives.axisFormat ?? "", (doc, value) => setGanttDirective(doc, "axisFormat", value));
 		const advanced = settings.createEl("details");
 		advanced.createEl("summary", { text: t("高级选项") });
 		for (const [key, label] of [["accTitle", "无障碍标题"], ["accDescr", "无障碍描述"]] as const) {
@@ -460,6 +463,7 @@ export class GanttModal extends Modal {
 	}
 
 	private syncHistory(): void {
+		this.titleInput.value = this.titleInput.defaultValue = this.model.directives.title ?? "";
 		updateEditorTitle(this, t("甘特图"), this.source() !== this.baseline);
 		this.undoButton.disabled = !this.history.canUndo;
 		this.redoButton.disabled = !this.history.canRedo;

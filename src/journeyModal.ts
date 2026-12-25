@@ -50,6 +50,7 @@ export interface JourneyOptions extends EditorModalOptions {
  */
 export class JourneyModal extends Modal {
 	private host: EditorModalHost | null = null;
+	private titleInput!: HTMLInputElement;
 	private readonly journey: JourneyDoc;
 	private draft: JourneyDraft;
 	private runtime: EditorRuntime | null = null;
@@ -138,6 +139,14 @@ export class JourneyModal extends Modal {
 			text: t("按分段列出任务；评分只接受 1–5 的整数，未填参与者就留空。"),
 		});
 		this.status = createStatusBar(this.contentEl);
+		this.titleInput = this.host!.createTitleSlot(this.contentEl, {
+			value: this.draft.title,
+			onInput: (value) => {
+				this.draft.title = value;
+				this.schedulePreview();
+			},
+			onChange: () => this.recordHistory(),
+		});
 		const body = this.contentEl.createDiv({ cls: "pg-builder-body pg-journey-body" });
 		this.bodyEl = body;
 		body.addClass("has-canvas");
@@ -276,9 +285,6 @@ export class JourneyModal extends Modal {
 	}
 
 	private renderHeaderFields(host: HTMLElement): void {
-		this.field(host, t("标题"), this.draft.title, (value) => {
-			this.draft.title = value;
-		});
 		this.field(host, t("无障碍标题"), this.draft.accTitle, (value) => {
 			this.draft.accTitle = value;
 		});
@@ -443,6 +449,7 @@ export class JourneyModal extends Modal {
 			return;
 		}
 		this.formEl.empty();
+		this.titleInput.value = this.draft.title;
 		this.renderHeaderFields(this.formEl);
 		this.renderTaskEditor(this.formEl);
 		this.updateHistoryButtons();

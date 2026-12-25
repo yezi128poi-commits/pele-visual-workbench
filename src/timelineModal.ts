@@ -35,6 +35,7 @@ export class TimelineModal extends Modal {
 	private preview!: HTMLElement;
 	private status!: StatusBar;
 	private feedback!: HTMLElement;
+	private titleInput!: HTMLInputElement;
 	private saveButton!: HTMLButtonElement;
 	private undoButton!: HTMLButtonElement;
 	private redoButton!: HTMLButtonElement;
@@ -68,6 +69,10 @@ export class TimelineModal extends Modal {
 		this.selection = null;
 		this.history.reset(this.source());
 		this.status = createStatusBar(this.contentEl);
+		this.titleInput = modalHost.createTitleSlot(this.contentEl, {
+			value: this.model.title,
+			onChange: (value) => this.edit((doc) => updateTimelineTitle(doc, value), false),
+		});
 		const tools = this.contentEl.createDiv({ cls: "pg-timeline-tools pg-timeline-toolbar" });
 		this.undoButton = this.historyButton(tools, "undo-2", t("撤销"), () => this.history.undo());
 		this.redoButton = this.historyButton(tools, "redo-2", t("重做"), () => this.history.redo());
@@ -195,7 +200,6 @@ export class TimelineModal extends Modal {
 
 	private renderDetails(): void {
 		this.drawer.empty();
-		this.field(this.drawer, t("图表标题"), this.model.title, (value) => this.edit((doc) => updateTimelineTitle(doc, value), false));
 		const advanced = this.drawer.createEl("details", { cls: "pg-timeline-advanced" });
 		advanced.createEl("summary", { text: t("高级选项") });
 		this.field(advanced, t("无障碍标题"), this.model.accTitle, (value) => this.edit((doc) => updateTimelineAccTitle(doc, value), false));
@@ -326,6 +330,7 @@ export class TimelineModal extends Modal {
 	}
 
 	private syncHistory(): void {
+		this.titleInput.value = this.titleInput.defaultValue = this.model.title;
 		updateEditorTitle(this, t("时间线"), this.source() !== this.baseline);
 		this.undoButton.disabled = !this.history.canUndo;
 		this.redoButton.disabled = !this.history.canRedo;
