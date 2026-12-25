@@ -1,8 +1,10 @@
 import { Notice, type App } from "obsidian";
 import type { EditorStore, Selection } from "./store";
 import type { PeleCanvas } from "./canvas";
-import type { GraphDoc } from "../model";
+import { SubgraphSourceError, type GraphDoc } from "../model";
+import { packSubgraph } from "../flow/ops";
 import { t } from "../i18n";
+import { friendlyRendererError } from "../validate";
 
 /** What the panels and menus need from the editor window. */
 export interface EditorContext {
@@ -13,6 +15,31 @@ export interface EditorContext {
 	editText(target: { kind: "node"; id: string } | { kind: "edge"; key: number } | { kind: "group"; id: string }): void;
 	/** Hand the current draft to the source panel (used for hand-edit conflicts). */
 	openSource?(): void;
+	validateSubgraph?(source: string): void;
+}
+
+export function editSubgraph(ctx: EditorContext, fn: (doc: GraphDoc) => boolean | Selection): boolean {
+	if (ctx.store.appearanceIssue) {
+		new Notice(ctx.store.appearanceIssue);
+		return false;
+	}
+	try {
+		return ctx.store.applySubgraph(fn, ctx.validateSubgraph);
+	} catch (error) {
+		new Notice(error instanceof SubgraphSourceError
+			? t("第 {line} 行附近无法安全改写子图，请改用源码编辑。").replace("{line}", String(error.line))
+			: friendlyRendererError(error));
+		return false;
+	}
+}
+
+export function packSelection(ctx: EditorContext, ids: string[]): void {
+	let groupId: string | null = null;
+	const changed = editSubgraph(ctx, (doc) => {
+		groupId = packSubgraph(doc, ids);
+		return groupId ? { kind: "group", id: groupId } : false;
+	});
+	if (changed && groupId) ctx.editText({ kind: "group", id: groupId });
 }
 
 /** Shorthand for an edit that also says why nothing happened. */

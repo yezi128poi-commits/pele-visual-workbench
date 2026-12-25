@@ -99,6 +99,46 @@ describe("inspector panel state regression", () => {
 		expect(host.textContent).toContain("个成员");
 	});
 
+	it("packs a single selected node into a source-preserving subgraph", () => {
+		const { store, host, inspector } = mount(GROUP_SOURCE);
+		store.select({ kind: "nodes", ids: ["A"] });
+		inspector.render();
+		Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.textContent === "打包为子图")!.click();
+		expect(store.doc.groups).toHaveLength(2);
+		expect(store.doc.groups[1]).toMatchObject({ parent: "s1", members: ["A"] });
+		expect(store.source).toContain('subgraph sg2["子图"]');
+		expect(store.source).toContain("A[甲]");
+		expect(store.source).toContain("A[甲] --> B[乙]");
+	});
+
+	it("edits a nested group's direction and parent from the inspector", () => {
+		const source = [
+			"flowchart TB",
+			"    subgraph outer [Outer]",
+			"        subgraph inner [Inner]",
+			"            A",
+			"        end",
+			"    end",
+			"    subgraph destination [Destination]",
+			"        B",
+			"    end",
+		].join(String.fromCharCode(10));
+		const { store, host, inspector } = mount(source);
+		store.select({ kind: "group", id: "inner" });
+		inspector.render();
+		const selects = host.querySelectorAll<HTMLSelectElement>("select.pg-input");
+		expect(selects).toHaveLength(2);
+		selects[0].value = "LR";
+		selects[0].dispatchEvent(new Event("change", { bubbles: true }));
+		expect(store.doc.groups.find((group) => group.id === "inner")?.direction).toBe("LR");
+		selects[1].value = "destination";
+		selects[1].dispatchEvent(new Event("change", { bubbles: true }));
+		expect(store.doc.groups.find((group) => group.id === "inner")?.parent).toBe("destination");
+		expect(store.source).toContain("subgraph inner [Inner]");
+		expect(store.source).toContain("direction LR");
+		expect(store.source).toContain("subgraph destination [Destination]");
+	});
+
 	it("selected node: source style is reported collapsed, not as an editable palette", () => {
 		const { store, host, inspector } = mount();
 		store.select({ kind: "nodes", ids: ["A"] });

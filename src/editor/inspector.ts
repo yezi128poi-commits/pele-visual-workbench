@@ -6,7 +6,7 @@ import { SHAPES, effectiveEdgeColor, type EdgeStyle, type GraphEdge, type GraphN
 import * as ops from "../flow/ops";
 import { BUILTIN_SERIES_PRESETS, normalizeHex, reverseSeries, reverseSeriesStops, seriesColors, seriesColorsFromStops, seriesPresetStops, type ColorPreset, type ColorSeriesPreset } from "../colorSeries";
 import { sourceOverrides, type SourceOverride } from "../flow/appearance";
-import { PALETTES, edit, type EditorContext } from "./context";
+import { PALETTES, edit, editSubgraph, packSelection, type EditorContext } from "./context";
 import { cssColorToHex } from "./color";
 import { edgeSample, type EdgeSampleSpec } from "./edgePreview";
 import { promptName } from "./namePrompt";
@@ -397,6 +397,7 @@ export class Inspector {
 		this.linkField(node);
 		this.shapeField(ids, node.shape);
 		this.styleFields(ids, node);
+		this.nodeGroupFields(ids);
 	}
 
 	private renderMany(ids: string[]): void {
@@ -404,13 +405,47 @@ export class Inspector {
 		const first = this.ctx.store.doc.nodes.find((n) => n.id === ids[0]);
 		this.shapeField(ids, first?.shape ?? "rect");
 		this.styleFields(ids, undefined);
+		this.nodeGroupFields(ids);
 		const row = this.el.createDiv({ cls: "pg-row" });
-		this.button(row, t("打包为子图"), () => {
-			let gid: string | null = null;
-			edit(this.ctx, (d) => void (gid = ops.packSubgraph(d, ids)));
-			if (gid) this.ctx.editText({ kind: "group", id: gid });
-		});
 		this.button(row, t("删除所选"), () => edit(this.ctx, (d) => ops.removeNodes(d, ids), { kind: "none" }), "is-danger");
+	}
+
+	private nodeGroupFields(ids: string[]): void {
+		const { doc } = this.ctx.store;
+		this.button(this.el.createDiv({ cls: "pg-row" }), t("打包为子图"), () => packSelection(this.ctx, ids));
+		if (doc.groups.length === 0) return;
+		const parents = ids.map((id) => ops.groupsOf(doc, id)[0]?.id);
+		const current = parents.every((parent) => parent === parents[0]) ? parents[0] ?? "" : null;
+		this.groupDestination(t("移动到子图"), current, () => true, (target) =>
+			editSubgraph(this.ctx, (draft) => ops.moveNodesToGroup(draft, ids, target)));
+	}
+
+	private groupDestination(label: string, current: string | null, valid: (id: string) => boolean, move: (target?: string) => boolean): void {
+		const field = this.field(label);
+		const select = field.createEl("select", { cls: "pg-input dropdown", attr: { "aria-label": label } });
+		const { groups } = this.ctx.store.doc;
+		if (current === null) select.createEl("option", { text: t("选择目标"), value: "", attr: { disabled: "" } });
+		select.createEl("option", { text: t("图表顶层"), attr: { value: "" } });
+		for (const group of groups) {
+			if (!valid(group.id) && group.id !== current) continue;
+			const path = [group.title];
+			const seen = new Set([group.id]);
+			let parent = groups.find((candidate) => candidate.id === group.parent);
+			while (parent && !seen.has(parent.id)) {
+				path.unshift(parent.title);
+				seen.add(parent.id);
+				const next = parent.parent;
+				parent = groups.find((candidate) => candidate.id === next);
+			}
+			select.createEl("option", { text: `${path.join(" / ")} (${group.id})`, attr: { value: group.id } });
+		}
+		if (current === null) select.selectedIndex = 0;
+		else select.value = current;
+		select.addEventListener("change", () => {
+			if (move(select.value || undefined)) return;
+			if (current === null) select.selectedIndex = 0;
+			else select.value = current;
+		});
 	}
 
 	private renderEdge(key: number): void {
@@ -538,14 +573,32 @@ export class Inspector {
 		const g = this.ctx.store.doc.groups.find((x) => x.id === id);
 		if (!g) return;
 		this.heading(t("子图"), g.id);
-		this.textField(t("标题"), g.title, (value) => edit(this.ctx, (d) => ops.renameGroup(d, id, value)));
-		this.hint(`${g.members.length} ${t("个成员")}`);
+		this.textField(t("标题"), g.title, (value) => editSubgraph(this.ctx, (d) => ops.renameGroup(d, id, value)));
+		const directionLabel = t("子图方向");
+		const direction = this.field(directionLabel).createEl("select", { cls: "pg-input dropdown", attr: { "aria-label": directionLabel } });
+		for (const [value, label] of [["", "继承外层方向"], ["TB", "从上到下"], ["LR", "从左到右"], ["BT", "从下到上"], ["RL", "从右到左"]]) {
+			direction.createEl("option", { text: t(label), attr: { value } });
+		}
+		direction.value = g.direction ?? "";
+		direction.addEventListener("change", () => {
+			if (!editSubgraph(this.ctx, (d) => ops.setGroupDirection(d, id, direction.value))) direction.value = g.direction ?? "";
+		});
+		this.groupDestination(t("移动子图到"), g.parent ?? "", (target) => ops.canMoveSubgraph(this.ctx.store.doc, id, target), (target) =>
+			editSubgraph(this.ctx, (d) => ops.moveSubgraph(d, id, target)));
+		const children = this.ctx.store.doc.groups.filter((group) => group.parent === id);
+		this.hint(`${g.members.length + children.length} ${t("个成员")}`);
+		if (children.length) {
+			const childRow = this.el.createDiv({ cls: "pg-row" });
+			for (const child of children) {
+				this.button(childRow, child.title, () => this.ctx.store.select({ kind: "group", id: child.id }));
+			}
+		}
 		const row = this.el.createDiv({ cls: "pg-row" });
 		this.button(row, t("选中成员"), () => {
 			const ids = g.members.filter((m) => this.ctx.store.doc.nodes.some((n) => n.id === m));
 			if (ids.length) this.ctx.store.select({ kind: "nodes", ids });
 		});
-		this.button(row, t("取消子图"), () => edit(this.ctx, (d) => ops.unpackSubgraph(d, id), { kind: "none" }), "is-danger");
+		this.button(row, t("取消子图"), () => editSubgraph(this.ctx, (d) => ops.unpackSubgraph(d, id) && { kind: "none" }), "is-danger");
 	}
 	/* -------------------------------- fields -------------------------------- */
 

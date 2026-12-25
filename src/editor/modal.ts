@@ -19,7 +19,7 @@ import { Inspector } from "./inspector";
 import { CodeDrawer } from "./drawer";
 import { openContextMenu } from "./menus";
 import { placeFixed } from "./floating";
-import { edit, type EditorContext } from "./context";
+import { edit, editSubgraph, packSelection, type EditorContext } from "./context";
 import { friendlyError } from "../validate";
 import { EditorModalHost, type EditorModalOptions } from "./modalHost";
 import type { EditorRuntime } from "./runtime";
@@ -132,6 +132,7 @@ export class FlowEditorModal extends Modal {
 			store: this.store,
 			canvas: this.canvas,
 			editText: (target) => this.editText(target),
+			validateSubgraph: (source) => { this.opts.pele.render(source, { autoDirection: false }); },
 			openSource: this.opts.onOpenSource
 				? () => {
 					const draft = this.sourceDraft();
@@ -223,8 +224,8 @@ export class FlowEditorModal extends Modal {
 			this.runtime?.defer(() => this.fitSelectionAroundInspector(true, true));
 		}
 		this.drawer.sync(reason === "selection");
-		this.undoBtn.toggleClass("is-disabled", !this.store.canUndo);
-		this.redoBtn.toggleClass("is-disabled", !this.store.canRedo);
+		this.undoBtn.disabled = !this.store.canUndo;
+		this.redoBtn.disabled = !this.store.canRedo;
 		this.saveBtn.toggleClass("is-dirty", this.store.dirty);
 		this.saveBtn.disabled = Boolean(this.drawer.error) || Boolean(this.store.appearanceIssue);
 		updateEditorTitle(this, t("流程图"), this.store.dirty);
@@ -376,7 +377,9 @@ export class FlowEditorModal extends Modal {
 			rect = this.canvas.edgeRect(target.key);
 		} else if (target.kind === "group") {
 			current = doc.groups.find((g) => g.id === target.id)?.title ?? "";
-			rect = this.modalEl.querySelector(`g.pele-cluster[data-id="${CSS.escape(target.id)}"]`)?.getBoundingClientRect() ?? null;
+			const cluster = Array.from(this.modalEl.querySelectorAll("g.pele-cluster-title[data-id], g.pele-cluster[data-id]"))
+				.find((element) => element.getAttribute("data-id") === target.id);
+			rect = cluster?.getBoundingClientRect() ?? null;
 		} else return;
 		if (!rect) return;
 
@@ -400,7 +403,7 @@ export class FlowEditorModal extends Modal {
 			const value = input.value.replace(/\s*⏎\s*/g, "<br/>");
 			if (target.kind === "node") edit(this.ctx, (d) => ops.renameNode(d, target.id, value));
 			else if (target.kind === "edge") edit(this.ctx, (d) => ops.setEdgeLabel(d, target.key, value));
-			else if (target.kind === "group") edit(this.ctx, (d) => ops.renameGroup(d, target.id, value));
+			else if (target.kind === "group") editSubgraph(this.ctx, (d) => ops.renameGroup(d, target.id, value));
 		};
 		input.addEventListener("keydown", (event) => {
 			event.stopPropagation();
@@ -428,8 +431,8 @@ export class FlowEditorModal extends Modal {
 
 	private buildToolbar(): void {
 		const bar = this.contentEl.createDiv({ cls: "pg-toolbar" });
-		this.undoBtn = this.icon(bar, "undo-2", `${t("撤销")} (Ctrl+Z)`, () => this.store.undo());
-		this.redoBtn = this.icon(bar, "redo-2", `${t("重做")} (Ctrl+Shift+Z)`, () => this.store.redo());
+		this.undoBtn = this.icon(bar, "undo-2", t("撤销"), () => this.store.undo());
+		this.redoBtn = this.icon(bar, "redo-2", t("重做"), () => this.store.redo());
 		bar.createSpan({ cls: "pg-sep" });
 		this.icon(bar, "plus", t("新建节点"), () => this.addNodeAndEdit());
 		this.icon(bar, "git-branch-plus", `${t("添加子节点")} (Tab)`, () => this.addRelative("child"));
@@ -439,9 +442,7 @@ export class FlowEditorModal extends Modal {
 				new Notice(t("先选中节点（Shift+点击或 Shift+拖框可多选）"));
 				return;
 			}
-			let gid: string | null = null;
-			edit(this.ctx, (d) => void (gid = ops.packSubgraph(d, ids)));
-			if (gid) this.editText({ kind: "group", id: gid });
+			packSelection(this.ctx, ids);
 		});
 		this.icon(bar, "trash-2", `${t("删除")} (Delete)`, () => this.deleteSelection());
 		bar.createSpan({ cls: "pg-sep" });
@@ -487,7 +488,7 @@ export class FlowEditorModal extends Modal {
 	}
 
 	private icon(parent: HTMLElement, name: string, label: string, onClick: (event: MouseEvent) => void): HTMLButtonElement {
-		const btn = parent.createEl("button", { cls: "clickable-icon pg-icon", attr: { "aria-label": label } });
+		const btn = parent.createEl("button", { cls: "clickable-icon pg-icon", attr: { type: "button", title: label, "aria-label": label } });
 		setIcon(btn, name);
 		btn.addEventListener("click", onClick);
 		return btn;

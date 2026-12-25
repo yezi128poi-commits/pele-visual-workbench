@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { SHAPES } from "../model";
 import * as ops from "../flow/ops";
 import type { Hit } from "./canvas";
-import { PALETTES, edit, targetNodes, type EditorContext } from "./context";
+import { PALETTES, edit, packSelection, targetNodes, type EditorContext } from "./context";
 
 export function openContextMenu(ctx: EditorContext, hit: Hit, x: number, y: number): void {
 	const menu = new Menu();
@@ -75,11 +75,7 @@ function nodeItems(ctx: EditorContext, menu: Menu, id: string): void {
 		i
 			.setTitle(many ? `${t("打包为子图")}（${ids.length}）` : t("打包为子图"))
 			.setIcon("box-select")
-			.onClick(() => {
-				let gid: string | null = null;
-				edit(ctx, (d) => void (gid = ops.packSubgraph(d, ids)));
-				if (gid) ctx.editText({ kind: "group", id: gid });
-			}),
+			.onClick(() => packSelection(ctx, ids)),
 	);
 	const groups = ops.groupsOf(ctx.store.doc, id);
 	if (groups.length) {

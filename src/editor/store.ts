@@ -98,12 +98,27 @@ export class EditorStore {
 		return true;
 	}
 
+	/** Check a subgraph edit against the current source before recording it. */
+	applySubgraph(fn: (doc: GraphDoc) => boolean | Selection, validate?: (source: string) => void): boolean {
+		const { doc, appearance } = prepareFlowchart(this.source);
+		const selection = fn(doc);
+		if (selection === false) return false;
+		const result = serializeWithAnchors(doc, true);
+		const source = composeAppearance(result, appearance.state, doc).source;
+		if (source === this.source) return false;
+		validate?.(source);
+		this.loadSource(source, selection === true ? undefined : selection);
+		return true;
+	}
+
 	/** Replace the whole document from source text (code drawer). */
-	loadSource(source: string): void {
+	loadSource(source: string, selection?: Selection): void {
 		const { appearance, doc } = prepareFlowchart(source);
 		this.appearance = appearance.state;
 		this.appearanceIssue = appearance.issue;
 		this.doc = doc;
+		this.cache = null;
+		if (selection) this.selection = selection;
 		this.pruneSelection();
 		this.record();
 		this.emit("source");
@@ -213,6 +228,7 @@ export class EditorStore {
 		const entry = this.history[index];
 		this.index = index;
 		this.doc = { ...(JSON.parse(entry.doc) as GraphDoc), src: entry.src };
+		this.cache = null;
 		this.appearance = entry.appearance ? (JSON.parse(entry.appearance) as AppearanceState) : null;
 		this.appearanceIssue = entry.appearanceIssue;
 		this.selection = entry.selection;

@@ -338,8 +338,10 @@ export function canMoveSubgraph(doc: GraphDoc, id: string, target?: string): boo
 export function moveSubgraph(doc: GraphDoc, id: string, target?: string): boolean {
 	if (!canMoveSubgraph(doc, id, target)) return false;
 	const group = doc.groups.find((item) => item.id === id)!;
+	for (const parent of doc.groups) parent.members = parent.members.filter((member) => member !== id);
 	if (target) group.parent = target;
 	else delete group.parent;
+	doc.groups.find((parent) => parent.id === target)?.members.push(id);
 	return true;
 }
 
