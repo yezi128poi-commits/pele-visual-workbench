@@ -43,12 +43,13 @@
 }
 
 .pg-kanban-board {
-	display: flex;
-	align-items: flex-start;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(248px, 100%), 1fr));
+	align-items: start;
 	gap: 12px;
 	min-height: 100%;
-	width: max-content;
-	min-width: 100%;
+	width: 100%;
+	min-width: 0;
 	padding: 4px 2px 12px;
 }
 
@@ -149,7 +150,6 @@
 
 .pg-kanban-column {
 	position: relative;
-	flex: 0 0 248px;
 	min-width: 0;
 	max-height: 100%;
 	display: flex;

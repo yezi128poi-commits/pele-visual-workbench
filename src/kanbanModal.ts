@@ -35,10 +35,10 @@ export interface KanbanOptions extends EditorModalOptions {
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 }
 
-const METADATA_FIELDS: { key: KanbanMetadataKey; label: string }[] = [
-	{ key: "ticket", label: "Ticket" },
-	{ key: "assigned", label: "Assigned" },
-	{ key: "priority", label: "Priority" },
+const METADATA_FIELDS: { key: KanbanMetadataKey; label: () => string }[] = [
+	{ key: "ticket", label: () => t("工单") },
+	{ key: "assigned", label: () => t("负责人") },
+	{ key: "priority", label: () => t("优先级字段") },
 ];
 
 /** Source-preserving semantic Kanban canvas with a collapsed metadata drawer. */
@@ -214,11 +214,11 @@ export class KanbanModal extends Modal {
 		this.redoBtn = actions.createEl("button", { cls: "clickable-icon pg-icon", attr: { "aria-label": t("重做"), title: t("重做") } });
 		setIcon(this.redoBtn, "redo-2");
 		this.redoBtn.addEventListener("click", () => this.redo());
-		const scrollLeft = actions.createEl("button", { cls: "pg-mini", text: "左移", attr: { type: "button", "aria-label": "向左浏览看板" } });
+		const scrollLeft = actions.createEl("button", { cls: "pg-mini", text: t("左移"), attr: { type: "button", "aria-label": t("向左浏览看板") } });
 		scrollLeft.addEventListener("click", () => this.canvas?.scrollBy(-320));
-		const scrollRight = actions.createEl("button", { cls: "pg-mini", text: "右移", attr: { type: "button", "aria-label": "向右浏览看板" } });
+		const scrollRight = actions.createEl("button", { cls: "pg-mini", text: t("右移"), attr: { type: "button", "aria-label": t("向右浏览看板") } });
 		scrollRight.addEventListener("click", () => this.canvas?.scrollBy(320));
-		const addColumn = actions.createEl("button", { cls: "pg-mini", text: "+ 新建列", attr: { type: "button", "aria-label": "新建列" } });
+		const addColumn = actions.createEl("button", { cls: "pg-mini", text: `+ ${t("新建列")}`, attr: { type: "button", "aria-label": t("新建列") } });
 		addColumn.addEventListener("click", () => this.addColumn());
 		this.drawerBtn = actions.createEl("button", { cls: "pg-mini pg-builder-drawer-toggle", attr: { "aria-expanded": "false" } });
 		this.drawerBtn.addEventListener("click", () => this.setDrawerOpen(!this.drawerOpen));
@@ -290,23 +290,23 @@ export class KanbanModal extends Modal {
 				const column = this.kanban.columns.find((item) => item.uid === this.selectedColumnUid);
 				content.createEl("p", { cls: "pg-hint", text: t("已选择此列。") });
 				if (column) {
-					const title = content.createEl("input", { cls: "pg-input", attr: { type: "text", "aria-label": "列标题" } });
+					const title = content.createEl("input", { cls: "pg-input", attr: { type: "text", "aria-label": t("列标题") } });
 					title.value = column.title;
 					title.addEventListener("change", () => this.renameColumn(column.uid, title.value));
-					const remove = content.createEl("button", { cls: "pg-mini", text: "删除列", attr: { type: "button" } });
+					const remove = content.createEl("button", { cls: "pg-mini", text: t("删除列"), attr: { type: "button" } });
 					remove.addEventListener("click", () => this.deleteColumn(column.uid));
 				}
 			} else content.createEl("p", { cls: "pg-hint", text: t("选择一张卡片以编辑元数据。") });
 			return;
 		}
 		content.createEl("h3", { cls: "pg-kanban-detail-title", text: card.title });
-		const title = content.createEl("input", { cls: "pg-input", attr: { type: "text", "aria-label": "卡片标题" } });
+		const title = content.createEl("input", { cls: "pg-input", attr: { type: "text", "aria-label": t("卡片标题") } });
 		title.value = card.title;
 		title.addEventListener("change", () => this.renameCard(card.uid, title.value));
 		for (const field of METADATA_FIELDS) {
 			const wrap = content.createDiv({ cls: "pg-field" });
 			const inputId = `pg-kanban-${field.key}`;
-			wrap.createEl("label", { cls: "pg-label", text: field.label, attr: { for: inputId } });
+			wrap.createEl("label", { cls: "pg-label", text: field.label(), attr: { for: inputId } });
 			const input = wrap.createEl("input", { cls: "pg-input", attr: { id: inputId, type: "text" } });
 			input.value = card.metadata[field.key] ?? "";
 			input.addEventListener("change", () => {
@@ -329,7 +329,7 @@ export class KanbanModal extends Modal {
 				this.canvas?.refresh();
 			});
 		}
-		const remove = content.createEl("button", { cls: "pg-mini", text: "删除卡片", attr: { type: "button" } });
+		const remove = content.createEl("button", { cls: "pg-mini", text: t("删除卡片"), attr: { type: "button" } });
 		remove.addEventListener("click", () => this.deleteCard(card.uid));
 	}
 

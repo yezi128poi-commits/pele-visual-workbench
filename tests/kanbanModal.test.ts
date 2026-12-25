@@ -5,6 +5,8 @@ import { KanbanModal } from "../src/kanbanModal";
 import { capabilityFor } from "../src/editCapability";
 import { specForKind } from "../src/formSpec";
 import { installDomHelpers } from "./domHelpers";
+import { getLang, setLang } from "../src/i18n";
+import { readFileSync } from "node:fs";
 
 beforeAll(() => installDomHelpers());
 
@@ -64,6 +66,26 @@ function pointerEvent(type: string, clientX: number, clientY: number): PointerEv
 beforeEach(() => document.body.replaceChildren());
 
 describe("KanbanModal", () => {
+	it("localizes Kanban metadata labels and uses a tiled board layout", () => {
+		const previous = getLang();
+		setLang("en");
+		const { modal, content } = mount();
+		try {
+			content.querySelector<HTMLElement>(".pg-kanban-card")!.click();
+			content.querySelector<HTMLButtonElement>(".pg-builder-drawer-toggle")!.click();
+			expect(content.querySelector("#pg-kanban-ticket")?.previousElementSibling?.textContent).toBe("Ticket");
+			expect(content.querySelector("#pg-kanban-assigned")?.previousElementSibling?.textContent).toBe("Assigned");
+			expect(content.querySelector("#pg-kanban-priority")?.previousElementSibling?.textContent).toBe("Priority");
+			expect(content.querySelector<HTMLButtonElement>('button[aria-label="New column"]')).not.toBeNull();
+			const css = readFileSync("src/styles/kanban.css", "utf8");
+			expect(css).toContain("display: grid;");
+			expect(css).toContain("grid-template-columns: repeat(auto-fit");
+		} finally {
+			modal.onClose();
+			setLang(previous);
+		}
+	});
+
 	it("saves a new card after editing Ticket, Assigned and Priority", async () => {
 		const source = "kanban\n  Todo\n    [Keep]";
 		const { modal, content, onSave } = mount(source, (draft) => { parse(draft); });

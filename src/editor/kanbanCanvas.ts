@@ -1,6 +1,7 @@
 import type { KanbanColumn } from "../kanbanModel";
 import type { EditorRuntime } from "./runtime";
 import { bindCanvasBlank, type CanvasBlankHandler } from "./canvasBlank";
+import { t } from "../i18n";
 
 export type KanbanMove =
 	| { kind: "card"; uid: string; columnUid: string; index: number }
@@ -242,7 +243,7 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 			const header = columnEl.createDiv({ cls: "pg-kanban-column-head", attr: { tabindex: "0", role: "button" } });
 			const title = header.createSpan({ cls: "pg-kanban-column-title", text: column.title });
 			header.createSpan({ cls: "pg-kanban-count", text: String(column.cards.length) });
-			const removeColumn = header.createEl("button", { cls: "pg-kanban-delete", text: "×", attr: { type: "button", "aria-label": "删除列" } });
+			const removeColumn = header.createEl("button", { cls: "pg-kanban-delete", text: "×", attr: { type: "button", "aria-label": t("删除列") } });
 			removeColumn.addEventListener("click", (event) => { event.stopPropagation(); options.deleteColumn(column.uid); });
 			title.addEventListener("dblclick", () => beginRename(title, column.title, (value) => options.renameColumn(column.uid, value)));
 			if (selectedColumn === column.uid) columnEl.addClass("is-selected");
@@ -262,7 +263,7 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 				if (target !== columnIndex) options.move({ kind: "column", uid: column.uid, index: target });
 			});
 			const list = columnEl.createDiv({ cls: "pg-kanban-cards", attr: { "data-card-list": column.uid } });
-			if (column.cards.length === 0) list.createDiv({ cls: "pg-kanban-empty", text: "拖放卡片到此列" });
+			if (column.cards.length === 0) list.createDiv({ cls: "pg-kanban-empty", text: t("拖放卡片到此列") });
 			for (const [cardIndex, card] of column.cards.entries()) {
 				const cardEl = list.createDiv({ cls: "pg-kanban-card", attr: { "data-card-uid": card.uid, tabindex: "0", role: "button" } });
 				const cardTitle = cardEl.createSpan({ cls: "pg-kanban-card-title", text: card.title });
@@ -296,7 +297,7 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 					if (targetColumn) options.move({ kind: "card", uid: card.uid, columnUid: targetColumn.uid, index: targetColumn.cards.length });
 				});
 			}
-			const addCard = columnEl.createEl("button", { cls: "pg-kanban-add-card", text: "+ 添加卡片", attr: { type: "button" } });
+			const addCard = columnEl.createEl("button", { cls: "pg-kanban-add-card", text: `+ ${t("添加卡片")}`, attr: { type: "button" } });
 			addCard.addEventListener("click", () => options.addCard(column.uid));
 		}
 	}
