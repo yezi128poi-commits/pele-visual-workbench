@@ -67,6 +67,7 @@ export interface QuadrantParseResult {
 	template: QuadrantTemplate;
 	values: Record<string, string | QuadrantRow[]>;
 	rows: QuadrantRow[];
+	issues: { text: string; line: number }[];
 }
 
 function emptyHeader(): Record<QuadrantHeaderKey, string> {
@@ -240,12 +241,15 @@ export function parseQuadrantTemplate(source: string): QuadrantParseResult {
 	const newline: "\n" | "\r\n" = source.includes("\r\n") ? "\r\n" : "\n";
 	const template: QuadrantTemplate = { leading, keywordRaw, newline, header: emptyHeader(), entries: [] };
 	const rows: QuadrantRow[] = [];
+	const issues: QuadrantParseResult["issues"] = [];
 	let pointCount = 0;
 	for (let index = start + 1; index < lines.length; index += 1) {
 		const line = lines[index];
 		const indent = indentOf(line);
 		const text = line.trim();
 		if (text && !text.startsWith("%%")) {
+			const classDefinition = /^classDef\b/i.test(text);
+			if (classDefinition) issues.push({ text, line: index + 1 });
 			const directive = parseDirective(line, indent);
 			if (directive) {
 				template.entries.push(directive);
@@ -254,6 +258,7 @@ export function parseQuadrantTemplate(source: string): QuadrantParseResult {
 			}
 			const point = parseQuadrantPointLine(line);
 			if (point) {
+				if (!classDefinition && (point.className || point.unsupported.length)) issues.push({ text, line: index + 1 });
 				const key = "p" + pointCount;
 				pointCount += 1;
 				template.entries.push({ kind: "point", raw: line, indent, key });
@@ -266,7 +271,7 @@ export function parseQuadrantTemplate(source: string): QuadrantParseResult {
 	const values: Record<string, string | QuadrantRow[]> = { ...template.header, rows };
 	if (leading.length) values.leading = leading.join(newline);
 	values.__template = JSON.stringify(template);
-	return { template, values, rows };
+	return { template, values, rows, issues };
 }
 
 function rowMap(rows: QuadrantRow[]): Map<string, QuadrantRow> {
@@ -499,17 +504,5 @@ export function quadrantPointUnsupported(line: string): string[] {
 
 /** 四象限的高级语法行；行号是源码物理行（1 起）。 */
 export function unsupportedQuadrantSyntax(source: string): { text: string; line: number }[] {
-	const lines = source.split(/\r?\n/);
-	const start = leadingEnd(lines);
-	const out: { text: string; line: number }[] = [];
-	for (let index = start + 1; index < lines.length; index += 1) {
-		const text = lines[index].trim();
-		if (!text || text.startsWith("%%")) continue;
-		if (/^classDef\b/i.test(text)) {
-			out.push({ text, line: index + 1 });
-			continue;
-		}
-		if (quadrantPointUnsupported(lines[index]).length > 0) out.push({ text, line: index + 1 });
-	}
-	return out;
+	return parseQuadrantTemplate(source).issues;
 }

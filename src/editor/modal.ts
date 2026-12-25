@@ -9,6 +9,7 @@ import { saveFailureMessage, type SaveOutcome } from "../editSession";
 import { t } from "../i18n";
 import { normalizeDirection } from "../model";
 import * as ops from "../flow/ops";
+import type { PreparedFlowchart } from "../flow/appearance";
 import type { ExportBackground } from "../export";
 import { HelpModal } from "../helpModal";
 import { EditorStore, type ChangeReason } from "./store";
@@ -29,6 +30,7 @@ import { createFooter, createStatusBar, setEditorTitle, updateEditorTitle, withS
 
 export interface FlowEditorOptions extends EditorModalOptions {
 	source: string;
+	initial?: PreparedFlowchart;
 	/** Write the new block body; conflict/failure keeps the window open. */
 	onSave(source: string): Promise<SaveOutcome>;
 	/** 能力判定结果：partial 时在画布上方提示未识别语法。 */
@@ -69,7 +71,7 @@ export class FlowEditorModal extends Modal {
 
 	constructor(private readonly opts: FlowEditorOptions) {
 		super(opts.app);
-		this.store = new EditorStore(opts.source);
+		this.store = new EditorStore(opts.source, opts.initial);
 	}
 
 	onOpen(): void {

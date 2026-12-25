@@ -17,6 +17,7 @@ import {
 import { friendlyRendererError } from "./validate";
 
 export interface TimelineOptions extends EditorModalOptions {
+	initial?: TimelineDoc;
 	source: string;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 }
@@ -43,7 +44,7 @@ export class TimelineModal extends Modal {
 
 	constructor(private readonly opts: TimelineOptions) {
 		super(opts.app);
-		this.model = parseTimeline(opts.source);
+		this.model = opts.initial ?? parseTimeline(opts.source);
 		this.baseline = opts.source;
 	}
 

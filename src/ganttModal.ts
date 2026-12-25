@@ -19,6 +19,7 @@ import { mountSvg } from "./mountSvg";
 import { friendlyRendererError } from "./validate";
 
 interface GanttOptions extends EditorModalOptions {
+	initial?: GanttDoc;
 	source: string;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 }
@@ -58,7 +59,7 @@ export class GanttModal extends Modal {
 
 	constructor(private readonly opts: GanttOptions) {
 		super(opts.app);
-		this.model = parseGantt(opts.source);
+		this.model = opts.initial ?? parseGantt(opts.source);
 		this.baseline = opts.source;
 	}
 

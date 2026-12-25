@@ -126,6 +126,11 @@ export interface RowsField extends BaseField {
 
 export type FieldDef = TextField | NumberField | DateField | SelectField | RowsField;
 
+export interface FormInspection {
+	values: FormValues;
+	issues: { text: string; line: number }[];
+}
+
 export interface FormSpec {
 	id: string;
 	title: string;
@@ -135,6 +140,8 @@ export interface FormSpec {
 	fields: FieldDef[];
 	/** 预填：从现有源码解析回表单值；解析不了就返回空对象。 */
 	parse?: (source: string) => FormValues;
+	/** Read form values and report unsupported syntax in the same model pass. */
+	inspect?: (source: string) => FormInspection;
 	/** 生成：表单值 → 完整 Mermaid 源码（不含围栏）。 */
 	generate: (values: FormValues) => string;
 	/** 行内校验：返回给用户看的简短问题，null 表示没问题。 */
@@ -266,6 +273,10 @@ export const QUADRANT_SPEC: FormSpec = {
 	parse(source) {
 		return parseQuadrantTemplate(source).values as FormValues;
 	},
+	inspect(source) {
+		const { values, issues } = parseQuadrantTemplate(source);
+		return { values: values as FormValues, issues };
+	},
 	rowIssue(row) {
 		const touched = ["label", "x", "y", "radius", "color", "strokeColor", "strokeWidth"].some((key) => (row[key] ?? "").trim());
 		if (!touched) return null;
@@ -384,6 +395,22 @@ function xychartConfigDisabled(values: FormValues): boolean {
 	return textValue(values, "__configBlocked") === "1";
 }
 
+function inspectXychartForm(source: string): FormInspection {
+	const { template, values, issues } = parseXychartTemplate(source);
+	const config = readXychartConfig(template.leading);
+	return {
+		issues,
+		values: {
+			...values,
+			palette: config.palette,
+			showTitle: config.showTitle,
+			showLegend: config.showLegend,
+			showDataLabel: config.showDataLabel,
+			__configBlocked: config.blocked ? "1" : "",
+		},
+	};
+}
+
 export const XYCHART_SPEC: FormSpec = {
 	id: "xychart",
 	kind: "xychart",
@@ -498,18 +525,8 @@ export const XYCHART_SPEC: FormSpec = {
 			disabled: xychartConfigDisabled,
 		},
 	],
-	parse(source) {
-		const parsed = parseXychartTemplate(source);
-		const config = readXychartConfig(parsed.template.leading);
-		return {
-			...parsed.values,
-			palette: config.palette,
-			showTitle: config.showTitle,
-			showLegend: config.showLegend,
-			showDataLabel: config.showDataLabel,
-			__configBlocked: config.blocked ? "1" : "",
-		} as unknown as FormValues;
-	},
+	parse: (source) => inspectXychartForm(source).values,
+	inspect: inspectXychartForm,
 	rowIssue(row) {
 		return xychartRowIssue(row as Record<string, string>);
 	},

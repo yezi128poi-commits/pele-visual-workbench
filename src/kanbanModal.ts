@@ -30,6 +30,7 @@ import { showToast } from "./toast";
 import { t } from "./i18n";
 
 export interface KanbanOptions extends EditorModalOptions {
+	initial?: KanbanDoc;
 	source: string;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 }
@@ -70,7 +71,7 @@ export class KanbanModal extends Modal {
 
 	constructor(private readonly opts: KanbanOptions) {
 		super(opts.app);
-		this.kanban = parseKanban(opts.source);
+		this.kanban = opts.initial ?? parseKanban(opts.source);
 	}
 
 	close(): void {

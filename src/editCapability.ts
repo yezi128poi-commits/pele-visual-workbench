@@ -15,21 +15,32 @@
  * 保留 `line: null`，调用方只能展示数量和示例，不能称为“N 行”。
  */
 
-import { detectKind } from "./dataModel";
-import { specForKind } from "./formSpec";
-import { JourneyUnsupportedError, parseJourney } from "./journeyModel";
-import { MindmapUnsupportedError, parseMindmap } from "./mindmapModel";
-import { isMindmapSource } from "./mindmapModel";
-import { isFlowchartSource, parseFlowchart } from "./model";
-import { unsupportedQuadrantSyntax } from "./quadrantModel";
-import { unsupportedXychartSyntax } from "./xychartModel";
-import { parseWardley, WardleyUnsupportedError } from "./wardleyModel";
-import { KanbanUnsupportedError, parseKanban } from "./kanbanModel";
-import { parseTimeline, TimelineUnsupportedError } from "./timelineModel";
-import { parseGantt, GanttUnsupportedError } from "./ganttModel";
+import { detectKind, parsePie, type PieDoc } from "./dataModel";
+import { specForKind, type FormSpec, type FormValues } from "./formSpec";
+import { prepareFlowchart, type PreparedFlowchart } from "./flow/appearance";
+import { JourneyUnsupportedError, parseJourney, type JourneyDoc } from "./journeyModel";
+import { isMindmapSource, MindmapMultiRootError, MindmapUnsupportedError, parseMindmap, type MindDoc } from "./mindmapModel";
+import { isFlowchartSource } from "./model";
+import { parseWardley, WardleyUnsupportedError, type WardleyDoc } from "./wardleyModel";
+import { KanbanUnsupportedError, parseKanban, type KanbanDoc } from "./kanbanModel";
+import { parseTimeline, TimelineUnsupportedError, type TimelineDoc } from "./timelineModel";
+import { parseGantt, GanttUnsupportedError, type GanttDoc } from "./ganttModel";
 
 /** 点击铅笔后实际会打开的编辑器。 */
-export type EditorKind = "flowchart" | "mindmap" | "builder" | "data" | "journey" | "wardley" | "kanban" | "timeline" | "gantt" | "none";
+type EditorInput = {
+	flowchart: PreparedFlowchart;
+	mindmap: MindDoc;
+	builder: { spec: FormSpec; values: FormValues };
+	data: PieDoc;
+	journey: JourneyDoc;
+	wardley: WardleyDoc;
+	kanban: KanbanDoc;
+	timeline: TimelineDoc;
+	gantt: GanttDoc;
+	none: null;
+};
+
+export type EditorKind = keyof EditorInput;
 
 /** 给用户看的编辑方式。 */
 export type EditMode = "structure" | "form" | "source";
@@ -44,12 +55,11 @@ export interface UnknownSyntax {
 	line: number | null;
 }
 
-export interface Capability {
-	editor: EditorKind;
+interface CapabilityDetails {
 	mode: EditMode;
 	/** 表单/源码类图的类型名（flowchart/mindmap 为 null）。 */
 	kind: string | null;
-	/** 仅结构编辑有意义；表单和源码模式恒为 full。 */
+	/** partial 表示有不识别的语法或必须回退源码。 */
 	safety: EditSafety;
 	/** `safety === "partial"` 时列出解析器未识别的源码行。 */
 	unknown: UnknownSyntax[];
@@ -57,26 +67,35 @@ export interface Capability {
 	reason: string;
 }
 
+/** initial belongs to this opening and may be mutated by the selected editor. */
+export type Capability<K extends EditorKind = EditorKind> = {
+	[Key in K]: CapabilityDetails & { editor: Key; initial: EditorInput[Key] };
+}[K];
+
 /** 把 `GraphDoc.unknown` 映射回源码物理行号；src 缺失或对不上时回退 null。 */
-function unknownOfFlowchart(source: string): UnknownSyntax[] {
-	const doc = parseFlowchart(source);
+function unknownOfFlowchart({ doc, appearance }: PreparedFlowchart): UnknownSyntax[] {
 	if (doc.unknown.length === 0) return [];
 	const lines = doc.src?.lines ?? [];
 	let cursor = lines.findIndex((line) => line.kind === "header") + 1;
 	return doc.unknown.map((text) => {
 		while (cursor < lines.length) {
 			const line = lines[cursor++];
-			if (line.kind === "keep" && line.text.trim() === text) return { text, line: line.row + 1 };
+			if (line.kind === "keep" && line.text.trim() === text) {
+				const offset = appearance.removedAt !== undefined && line.row >= appearance.removedAt ? appearance.lineCount : 0;
+				return { text, line: line.row + offset + 1 };
+			}
 		}
 		return { text, line: null };
 	});
 }
 
 function flowchartCapability(source: string): Capability {
-	const unknown = unknownOfFlowchart(source);
+	const initial = prepareFlowchart(source);
+	const unknown = unknownOfFlowchart(initial);
 	const partial = unknown.length > 0;
 	return {
 		editor: "flowchart",
+		initial,
 		mode: "structure",
 		kind: null,
 		safety: partial ? "partial" : "full",
@@ -88,23 +107,16 @@ function flowchartCapability(source: string): Capability {
 
 function mindmapCapability(source: string): Capability {
 	try {
-		parseMindmap(source);
-		return { editor: "mindmap", mode: "structure", kind: null, safety: "full", unknown: [], reason: "" };
+		return { editor: "mindmap", initial: parseMindmap(source), mode: "structure", kind: null, safety: "full", unknown: [], reason: "" };
 	} catch (error) {
 		const reason =
 			error instanceof MindmapUnsupportedError
 				? error.reason
-				: error instanceof Error && error.name === "MindmapMultiRootError"
-					? "这个思维导图有多个顶层节点，暂时不能结构化编辑。"
+				: error instanceof MindmapMultiRootError
+					? "这个思维导图有多个顶层节点，暂不支持结构化编辑，请直接编辑源码。"
 					: `思维导图解析失败：${(error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0]}`;
-		return { editor: "mindmap", mode: "structure", kind: null, safety: "partial", unknown: [], reason };
+		return { editor: "none", initial: null, mode: "source", kind: null, safety: "partial", unknown: [], reason };
 	}
-}
-
-function unsupportedFormSyntax(source: string, kind: string): UnknownSyntax[] {
-	if (kind === "quadrantchart") return unsupportedQuadrantSyntax(source);
-	if (kind === "xychart") return unsupportedXychartSyntax(source);
-	return [];
 }
 
 export function capabilityFor(source: string): Capability {
@@ -113,8 +125,7 @@ export function capabilityFor(source: string): Capability {
 	const kind = detectKind(source);
 	if (kind === "journey") {
 		try {
-			parseJourney(source);
-			return { editor: "journey", mode: "form", kind, safety: "full", unknown: [], reason: "" };
+			return { editor: "journey", initial: parseJourney(source), mode: "form", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const reason = error instanceof JourneyUnsupportedError
 				? `第${error.line}行：${error.reason}`
@@ -122,13 +133,12 @@ export function capabilityFor(source: string): Capability {
 			const unknown = error instanceof JourneyUnsupportedError
 				? [{ text: error.text, line: error.line }]
 				: [];
-			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
+			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown, reason };
 		}
 	}
 	if (kind === "wardley") {
 		try {
-			parseWardley(source);
-			return { editor: "wardley", mode: "form", kind, safety: "full", unknown: [], reason: "" };
+			return { editor: "wardley", initial: parseWardley(source), mode: "form", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const reason = error instanceof WardleyUnsupportedError
 				? `第${error.line}行：${error.reason}`
@@ -136,50 +146,48 @@ export function capabilityFor(source: string): Capability {
 			const unknown = error instanceof WardleyUnsupportedError
 				? [{ text: error.text, line: error.line }]
 				: [];
-			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
+			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown, reason };
 		}
 	}
 	if (kind === "gantt") {
 		try {
-			parseGantt(source);
-			return { editor: "gantt", mode: "structure", kind, safety: "full", unknown: [], reason: "" };
+			return { editor: "gantt", initial: parseGantt(source), mode: "structure", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const issue = error instanceof GanttUnsupportedError ? error : null;
 			const reason = issue ? `第 ${issue.line} 行：${issue.reason}` : "甘特图解析失败：" + String(error);
 			const unknown = issue ? [{ text: issue.text, line: issue.line }] : [];
-			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
+			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown, reason };
 		}
 	}
 	if (kind === "timeline") {
 		try {
-			parseTimeline(source);
-			return { editor: "timeline", mode: "structure", kind, safety: "full", unknown: [], reason: "" };
+			return { editor: "timeline", initial: parseTimeline(source), mode: "structure", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const issue = error instanceof TimelineUnsupportedError ? error : null;
 			const reason = issue ? `第 ${issue.line} 行：${issue.reason}` : "时间线解析失败：" + String(error);
 			const unknown = issue ? [{ text: issue.text, line: issue.line }] : [];
-			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
+			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown, reason };
 		}
 	}
 	if (kind === "kanban") {
 		try {
-			parseKanban(source);
-			return { editor: "kanban", mode: "structure", kind, safety: "full", unknown: [], reason: "" };
+			return { editor: "kanban", initial: parseKanban(source), mode: "structure", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const reason = error instanceof KanbanUnsupportedError
 				? `第${error.line}行：${error.reason}`
 				: "看板解析失败：" + (error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0];
 			const unknown = error instanceof KanbanUnsupportedError ? [{ text: error.text, line: error.line }] : [];
-			return { editor: "none", mode: "source", kind, safety: "partial", unknown, reason };
+			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown, reason };
 		}
 	}
 	if (kind) {
 		const spec = specForKind(kind);
 		if (spec) {
-			const unknown = unsupportedFormSyntax(source, kind);
+			const { values, issues: unknown } = spec.inspect?.(source) ?? { values: spec.parse?.(source) ?? {}, issues: [] };
 			if (unknown.length > 0) {
 				return {
 					editor: "none",
+					initial: null,
 					mode: "source",
 					kind,
 					safety: "partial",
@@ -187,11 +195,11 @@ export function capabilityFor(source: string): Capability {
 					reason: "这个图包含表单暂未覆盖的语法，已改用源码编辑，避免保存时丢失。",
 				};
 			}
-			return { editor: "builder", mode: "form", kind, safety: "full", unknown: [], reason: "" };
+			return { editor: "builder", initial: { spec, values }, mode: "form", kind, safety: "full", unknown: [], reason: "" };
 		}
-		if (kind === "pie") return { editor: "data", mode: "form", kind, safety: "full", unknown: [], reason: "" };
+		if (kind === "pie") return { editor: "data", initial: parsePie(source), mode: "form", kind, safety: "full", unknown: [], reason: "" };
 	}
-	return { editor: "none", mode: "source", kind, safety: "full", unknown: [], reason: "" };
+	return { editor: "none", initial: null, mode: "source", kind, safety: "full", unknown: [], reason: "" };
 }
 
 export function editModeOf(source: string): EditMode {

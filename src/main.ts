@@ -1,25 +1,13 @@
 import { MarkdownRenderer, MarkdownView, Notice, Plugin, TFile, type Editor, type MarkdownPostProcessorContext } from "obsidian";
 import type { EditorView } from "@codemirror/view";
-import { FlowEditorModal } from "./editor/modal";
 import type { Pele } from "./pele";
 import { TemplatesModal } from "./templatesModal";
 import { DEFAULT_SETTINGS, PeleSettingTab, type PeleEditorSettings } from "./settings";
 import { setLang, t } from "./i18n";
 import { blockEditExtension } from "./entry";
 import { NEWLINE, allBlocks, findBlockAt } from "./blocks";
-import { capabilityFor } from "./editCapability";
-import { SourceModal } from "./sourceModal";
-import { DataEditorModal } from "./dataEditors";
-import { BuilderModal, builderForKind } from "./builderModal";
-import { MindmapModal } from "./mindmapModal";
-import { JourneyModal } from "./journeyModal";
-import { WardleyModal } from "./wardleyModal";
-import { KanbanModal } from "./kanbanModal";
-import { TimelineModal } from "./timelineModal";
-import { GanttModal } from "./ganttModal";
-import { MindmapMultiRootError, MindmapUnsupportedError } from "./mindmapModel";
+import { openBlockEditor } from "./editorRegistry";
 import { readBlock, undoLast, writeBlock, type BlockTarget } from "./writeback";
-import type { SaveOutcome } from "./editSession";
 import { missingPeleMethods } from "./contract";
 import { applyAppearance, disposeAppearance, isAppearanceScope, skinIdOf } from "./appearance";
 import { cleanSeriesPreset, normalizeHex, type ColorSeriesPreset } from "./colorSeries";
@@ -212,209 +200,29 @@ export default class PeleEditorPlugin extends Plugin {
 			return;
 		}
 		const target: BlockTarget = { file, index, original: source };
-		const save = (next: string): Promise<SaveOutcome> => writeBlock(this.app, target, next);
-		const cap = capabilityFor(source);
-		const firstLine = source.split(NEWLINE).find((line) => line.trim() && !line.trim().startsWith("%%")) ?? "";
-		const chip = cap.kind ?? (firstLine.trim().split(/\s+/)[0] || undefined);
-		const openSource = (next: string, baseline: string = source): void => {
-			new SourceModal({
-				app: this.app,
-				source: next,
-				baseline,
-				pele,
-				chip,
-				onSave: (value) => save(value),
-				exportFolder: this.settings.exportFolder,
-				exportName: file.basename,
-				exportScale: this.settings.exportScale,
-				exportBackground: this.settings.exportBackground,
-				sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
-				onResize: (width, height) => {
-					this.settings.modalWidthRatio = width;
-					this.settings.modalHeightRatio = height;
-					void this.saveSettings();
-				},
-			}).open();
-		};
-		if (cap.editor === "flowchart") {
-			new FlowEditorModal({
-				app: this.app,
-				source,
-				pele,
-				onSave: save,
-				safety: cap.safety,
-				unknown: cap.unknown,
-				reason: cap.reason,
-				onOpenSource: (draft) => openSource(draft),
-				exportFolder: this.settings.exportFolder,
-				exportName: file.basename,
-				exportScale: this.settings.exportScale,
-				exportBackground: this.settings.exportBackground,
-				presets: { colorPresets: this.settings.colorPresets, seriesPresets: this.settings.seriesPresets },
-				onPresetsChanged: (colorPresets, seriesPresets) => {
-					this.settings.colorPresets = colorPresets;
-					this.settings.seriesPresets = seriesPresets;
-					void this.saveSettings();
-				},
-				sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
-				onResize: (width, height) => {
-					this.settings.modalWidthRatio = width;
-					this.settings.modalHeightRatio = height;
-					void this.saveSettings();
-				},
-			}).open();
-			return;
-		}
-		if (cap.editor === "mindmap") {
-			try {
-				new MindmapModal({
-					app: this.app,
-					source,
-					pele,
-					onSave: save,
-					exportFolder: this.settings.exportFolder,
-					exportName: file.basename,
-					exportScale: this.settings.exportScale,
-					exportBackground: this.settings.exportBackground,
-					sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
-					onResize: (width, height) => {
-						this.settings.modalWidthRatio = width;
-						this.settings.modalHeightRatio = height;
-						void this.saveSettings();
-					},
-				}).open();
-			} catch (error) {
-				if (error instanceof MindmapMultiRootError) {
-					new Notice(t("这个思维导图有多个顶层节点，暂不支持结构化编辑，请直接编辑源码。"));
-					openSource(source);
-					return;
-				}
-				if (error instanceof MindmapUnsupportedError) {
-					new Notice(error.reason);
-					openSource(source);
-					return;
-				}
-				throw error;
-			}
-			return;
-		}
-		if (cap.editor === "journey") {
-			try {
-				new JourneyModal({
-					app: this.app,
-					source,
-					pele,
-					onSave: (next) => save(next),
-					exportFolder: this.settings.exportFolder,
-					exportName: file.basename,
-					exportScale: this.settings.exportScale,
-					exportBackground: this.settings.exportBackground,
-					sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
-					onResize: (width, height) => {
-						this.settings.modalWidthRatio = width;
-						this.settings.modalHeightRatio = height;
-						void this.saveSettings();
-					},
-				}).open();
-			} catch (error) {
-				new Notice(error instanceof Error ? error.message : String(error));
-				openSource(source);
-			}
-			return;
-		}
-		if (cap.editor === "wardley") {
-			try {
-				new WardleyModal({
-					app: this.app,
-					source,
-					pele,
-					onSave: (next) => save(next),
-					exportFolder: this.settings.exportFolder,
-					exportName: file.basename,
-					exportScale: this.settings.exportScale,
-					exportBackground: this.settings.exportBackground,
-					sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
-					onResize: (width, height) => {
-						this.settings.modalWidthRatio = width;
-						this.settings.modalHeightRatio = height;
-						void this.saveSettings();
-					},
-				}).open();
-			} catch (error) {
-				new Notice(error instanceof Error ? error.message : String(error));
-				openSource(source);
-			}
-			return;
-		}
-		if (cap.editor === "kanban" || cap.editor === "timeline" || cap.editor === "gantt") {
-			try {
-				const StructureModal = cap.editor === "gantt" ? GanttModal : cap.editor === "timeline" ? TimelineModal : KanbanModal;
-				new StructureModal({
-					app: this.app,
-					source,
-					pele,
-					onSave: (next) => save(next),
-					exportFolder: this.settings.exportFolder,
-					exportName: file.basename,
-					exportScale: this.settings.exportScale,
-					exportBackground: this.settings.exportBackground,
-					sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
-					onResize: (width, height) => {
-						this.settings.modalWidthRatio = width;
-						this.settings.modalHeightRatio = height;
-						void this.saveSettings();
-					},
-				}).open();
-			} catch (error) {
-				new Notice(error instanceof Error ? error.message : String(error));
-				openSource(source);
-			}
-			return;
-		}
-		if (cap.editor === "builder" && cap.kind) {
-			const spec = builderForKind(cap.kind);
-			if (spec) {
-				new BuilderModal({
-					app: this.app,
-					spec,
-					source,
-					pele,
-					onSave: (next) => save(next),
-					exportFolder: this.settings.exportFolder,
-					exportName: file.basename,
-					exportScale: this.settings.exportScale,
-					exportBackground: this.settings.exportBackground,
-					sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
-					onResize: (width, height) => {
-						this.settings.modalWidthRatio = width;
-						this.settings.modalHeightRatio = height;
-						void this.saveSettings();
-					},
-				}).open();
-				return;
-			}
-		}
-		if (cap.editor === "data") {
-			new DataEditorModal({
-				app: this.app,
-				source,
-				pele,
-				onSave: (next) => save(next),
-				exportFolder: this.settings.exportFolder,
-				exportName: file.basename,
-				exportScale: this.settings.exportScale,
-				exportBackground: this.settings.exportBackground,
-				sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
-				onResize: (width, height) => {
-					this.settings.modalWidthRatio = width;
-					this.settings.modalHeightRatio = height;
-					void this.saveSettings();
-				},
-			}).open();
-			return;
-		}
-		if (cap.safety === "partial" && cap.reason) new Notice(t(cap.reason));
-		openSource(source);
+		openBlockEditor({
+			app: this.app,
+			source,
+			pele,
+			onSave: (next) => writeBlock(this.app, target, next),
+			exportFolder: this.settings.exportFolder,
+			exportName: file.basename,
+			exportScale: this.settings.exportScale,
+			exportBackground: this.settings.exportBackground,
+			sizeRatio: { width: this.settings.modalWidthRatio, height: this.settings.modalHeightRatio },
+			onResize: (width, height) => {
+				this.settings.modalWidthRatio = width;
+				this.settings.modalHeightRatio = height;
+				void this.saveSettings();
+			},
+		}, {
+			presets: { colorPresets: this.settings.colorPresets, seriesPresets: this.settings.seriesPresets },
+			onPresetsChanged: (colorPresets, seriesPresets) => {
+				this.settings.colorPresets = colorPresets;
+				this.settings.seriesPresets = seriesPresets;
+				void this.saveSettings();
+			},
+		});
 	}
 
 	/* -------------------------------- templates ------------------------------- */

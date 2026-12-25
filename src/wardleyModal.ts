@@ -37,6 +37,7 @@ import {
 } from "./editor/wardleyCanvas";
 
 export interface WardleyOptions extends EditorModalOptions {
+	initial?: WardleyDoc;
 	source: string;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 }
@@ -75,7 +76,7 @@ export class WardleyModal extends Modal {
 
 	constructor(private readonly opts: WardleyOptions) {
 		super(opts.app);
-		this.wardley = parseWardley(opts.source);
+		this.wardley = opts.initial ?? parseWardley(opts.source);
 		this.draft = wardleyDraft(this.wardley);
 	}
 

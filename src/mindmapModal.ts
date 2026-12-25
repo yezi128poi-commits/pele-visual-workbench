@@ -58,6 +58,7 @@ import {
 } from "./mindmapModel";
 
 export interface MindmapOptions extends EditorModalOptions {
+	initial?: MindDoc;
 	source: string;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 }
@@ -114,7 +115,7 @@ export class MindmapModal extends Modal {
 		super(opts.app);
 		this.opts = opts;
 		this.original = opts.source;
-		this.tree = parseMindmap(opts.source);
+		this.tree = opts.initial ?? parseMindmap(opts.source);
 		this.selected = this.tree.root.id;
 		this.pushHistory();
 		this.autoExpand = new AutoExpander({

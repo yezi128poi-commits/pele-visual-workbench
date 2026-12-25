@@ -10,11 +10,13 @@ import { t } from "./i18n";
 import { mountSvg } from "./mountSvg";
 import { showToast } from "./toast";
 import { friendlyRendererError } from "./validate";
+import { parsePie, type PieDoc } from "./dataModel";
 
 export { detectKind, parsePie, serializePie } from "./dataModel";
 export type { DataKind, PieDoc } from "./dataModel";
 
 export interface DataEditorOptions extends EditorModalOptions {
+	initial?: PieDoc;
 	source: string;
 	/** 写回冲突/失败时窗口保持打开，草稿仍在表单里。 */
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
@@ -32,7 +34,7 @@ export class DataEditorModal extends Modal {
 
 	constructor(private readonly opts: DataEditorOptions) {
 		super(opts.app);
-		this.form = new PieForm(opts.source, {
+		this.form = new PieForm(opts.initial ?? parsePie(opts.source), {
 			touch: (writeBack) => this.touch(writeBack),
 			renderPreview: () => this.renderPreview(),
 			setStatus: (state, message) => this.status.set(state, message),

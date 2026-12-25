@@ -37,6 +37,7 @@ import {
 } from "./editor/journeyCanvas";
 
 export interface JourneyOptions extends EditorModalOptions {
+	initial?: JourneyDoc;
 	source: string;
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 }
@@ -74,7 +75,7 @@ export class JourneyModal extends Modal {
 
 	constructor(private readonly opts: JourneyOptions) {
 		super(opts.app);
-		this.journey = parseJourney(opts.source);
+		this.journey = opts.initial ?? parseJourney(opts.source);
 		this.draft = journeyDraft(this.journey);
 	}
 

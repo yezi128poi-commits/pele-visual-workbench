@@ -28,7 +28,6 @@ interface PieFormActions {
 }
 
 export class PieForm {
-	private pie: PieDoc;
 	private runtime!: EditorRuntime;
 	private tableEl!: HTMLElement;
 	/** Pie 的行编辑历史；只记录表格行，不把标题/frontmatter 混进撤销栈。 */
@@ -47,9 +46,7 @@ export class PieForm {
 	private pieRowPool = new Map<string, PieRow>();
 	private pieRowIds = new WeakMap<PieRow, string>();
 	private pieRowSeq = 0;
-	constructor(source: string, private readonly actions: PieFormActions) {
-		this.pie = parsePie(source);
-	}
+	constructor(private pie: PieDoc, private readonly actions: PieFormActions) {}
 
 	build(body: HTMLElement, runtime: EditorRuntime): void {
 		this.runtime = runtime;

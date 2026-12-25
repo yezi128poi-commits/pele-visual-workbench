@@ -21,6 +21,7 @@ import { SnapshotHistory } from "./editor/snapshotHistory";
 export type { Pele as PeleLike } from "./pele";
 
 export interface BuilderOptions extends EditorModalOptions {
+	initial?: FormValues;
 	spec: FormSpec;
 	source: string;
 	/** 写回冲突/失败时窗口保持打开，草稿仍在表单里。 */
@@ -60,7 +61,7 @@ export class BuilderModal extends Modal {
 		super(opts.app);
 		this.spec = opts.spec;
 		this.rowsKey = opts.spec.fields.find((field) => field.type === "rows")?.key ?? "rows";
-		this.values = { ...defaultsFor(opts.spec), ...(opts.spec.parse?.(opts.source) ?? {}) };
+		this.values = { ...defaultsFor(opts.spec), ...(opts.initial ?? opts.spec.parse?.(opts.source) ?? {}) };
 		this.history = opts.spec.canvas ? new SnapshotHistory(60) : null;
 	}
 

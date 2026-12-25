@@ -5,19 +5,20 @@
  * drawer and status strip all re-render from that one signal.
  */
 
-import { parseFlowchart, serializeWithAnchors, type GraphDoc, type SerializeResult, type SourceMap } from "../model";
+import { serializeWithAnchors, type GraphDoc, type SerializeResult, type SourceMap } from "../model";
 import {
 	appearanceKey,
 	clearManagedStyles,
 	composeAppearance,
 	expectedStyleLines,
 	explicitOverrideIds,
-	parseAppearance,
+	prepareFlowchart,
 	pruneAppearance as pruneAppearanceState,
 	setManagedStyle,
 	setSeries,
 	type AppearanceState,
 	type ManagedStyle,
+	type PreparedFlowchart,
 } from "../flow/appearance";
 
 export type Selection =
@@ -56,12 +57,11 @@ export class EditorStore {
 	/** The text the editor was opened (or last saved) with. */
 	original: string;
 
-	constructor(source: string) {
+	constructor(source: string, initial = prepareFlowchart(source)) {
 		this.original = source;
-		const parsed = parseAppearance(source);
-		this.appearance = parsed.state;
-		this.appearanceIssue = parsed.issue;
-		this.doc = parseFlowchart(parsed.graphSource);
+		this.appearance = initial.appearance.state;
+		this.appearanceIssue = initial.appearance.issue;
+		this.doc = initial.doc;
 		this.record();
 	}
 
@@ -100,10 +100,10 @@ export class EditorStore {
 
 	/** Replace the whole document from source text (code drawer). */
 	loadSource(source: string): void {
-		const parsed = parseAppearance(source);
-		this.appearance = parsed.state;
-		this.appearanceIssue = parsed.issue;
-		this.doc = parseFlowchart(parsed.graphSource);
+		const { appearance, doc } = prepareFlowchart(source);
+		this.appearance = appearance.state;
+		this.appearanceIssue = appearance.issue;
+		this.doc = doc;
 		this.pruneSelection();
 		this.record();
 		this.emit("source");

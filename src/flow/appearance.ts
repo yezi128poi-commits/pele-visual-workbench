@@ -11,7 +11,7 @@
  */
 
 import type { GraphDoc, NodeStyle, SerializeResult } from "../model";
-import { styleToMermaid } from "../model";
+import { parseFlowchart, styleToMermaid } from "../model";
 import { normalizeHex, normalizeStops, seriesColors, seriesColorsFromStops } from "../colorSeries";
 import { diagramPrologue } from "../yamlBlock";
 
@@ -52,6 +52,18 @@ export interface AppearanceParse {
 	/** The block was present in the input. */
 	present: boolean;
 	lineCount: number;
+	/** Zero-based start of the stripped block, when present and closed. */
+	removedAt?: number;
+}
+
+export interface PreparedFlowchart {
+	doc: GraphDoc;
+	appearance: AppearanceParse;
+}
+
+export function prepareFlowchart(source: string): PreparedFlowchart {
+	const appearance = parseAppearance(source);
+	return { doc: parseFlowchart(appearance.graphSource), appearance };
 }
 
 const HEADER_RE = /^(flowchart-elk|flowchart|graph)\b/i;
@@ -179,6 +191,7 @@ export function parseAppearance(source: string): AppearanceParse {
 			issue: "受管理外观块缺少元数据，已忽略这个块；保存已锁定，请修复或重置外观。",
 			present: true,
 			lineCount: block.length,
+			removedAt: begin,
 		};
 	}
 	let parsed: AppearanceState | null = null;
@@ -194,6 +207,7 @@ export function parseAppearance(source: string): AppearanceParse {
 			issue: "受管理外观块的元数据无法解析，已忽略这个块；保存已锁定，请修复或重置外观。",
 			present: true,
 			lineCount: block.length,
+			removedAt: begin,
 		};
 	}
 
@@ -203,7 +217,7 @@ export function parseAppearance(source: string): AppearanceParse {
 		actual.length === expected.length && actual.every((line, index) => line === expected[index])
 			? null
 			: "受管理外观块被手动修改，样式行与元数据不一致；保存已锁定，请修复或重置外观。";
-	return { graphSource, state: parsed, issue, present: true, lineCount: block.length };
+	return { graphSource, state: parsed, issue, present: true, lineCount: block.length, removedAt: begin };
 }
 
 /** Insert the managed block after the flowchart header; anchors after it shift by the block length. */

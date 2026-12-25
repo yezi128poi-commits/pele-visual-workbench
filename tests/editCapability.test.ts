@@ -40,10 +40,10 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 		}
 	});
 
-	it("判定只依赖源码本身：多根 mindmap 仍然是结构编辑，但标为部分支持", () => {
+	it("多根 Mindmap 回退源码并保留明确原因", () => {
 		const twoRoots = ["mindmap", "  a", "  b"].join("\n");
 		const cap = capabilityFor(twoRoots);
-		expect(cap.editor).toBe("mindmap");
+		expect(cap).toMatchObject({ editor: "none", mode: "source", initial: null });
 		expect(cap.safety).toBe("partial");
 		expect(cap.reason).toContain("多个顶层节点");
 	});
@@ -51,7 +51,7 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 	it("未闭合的多行 Markdown 标签给出具体原因，而不是误报多根", () => {
 		const source = ["mindmap", "  root[\"\`still open", "    child"].join("\n");
 		const cap = capabilityFor(source);
-		expect(cap.editor).toBe("mindmap");
+		expect(cap).toMatchObject({ editor: "none", mode: "source", initial: null });
 		expect(cap.safety).toBe("partial");
 		expect(cap.reason).toContain("多行 Markdown 标签");
 		expect(cap.reason).toContain("没有结束反引号");
@@ -126,7 +126,7 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 	it("不安全的 frontmatter Mindmap 提供回退原因与对应行号", () => {
 		const source = ["---", "title: Demo", "---", "mindmap", "", "  %% 注释", "  root"].join("\n");
 		const cap = capabilityFor(source);
-		expect(cap).toMatchObject({ editor: "mindmap", safety: "partial" });
+		expect(cap).toMatchObject({ editor: "none", mode: "source", safety: "partial" });
 		expect(cap.reason).toContain("第5行");
 		expect(cap.reason).toContain("无法原样往返");
 	});
@@ -135,6 +135,20 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 		const advanced = 'A@{ shape: rect, label: "甲" } --> B';
 		const source = ["---", "description: |", `  ${advanced}`, "---", "flowchart TB", `  ${advanced}`].join("\n");
 		expect(capabilityFor(source).unknown).toEqual([{ text: advanced, line: 6 }]);
+	});
+
+	it("Flowchart 剥离受管理样式块后仍报告原始物理行号", () => {
+		const advanced = 'A@{ shape: rect, label: "甲" } --> B';
+		const source = [
+			"flowchart TB",
+			"%% pele-editor appearance begin",
+			'%% pele-editor appearance v1 {"version":1,"entries":{}}',
+			"%% pele-editor appearance end",
+			`  ${advanced}`,
+		].join("\n");
+		const cap = capabilityFor(source);
+		expect(cap.unknown).toEqual([{ text: advanced, line: 5 }]);
+		expect(cap).toMatchObject({ editor: "flowchart", initial: { appearance: { issue: null } } });
 	});
 
 	it("象限图的点样式现在进表单，只有未覆盖的 class/未知样式退回源码", () => {
