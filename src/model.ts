@@ -645,7 +645,10 @@ export function snapshot(doc: GraphDoc): Snapshot {
 	}
 	for (const e of doc.edges) snap.edges[String(e.key)] = edgeSig(e);
 	for (const g of doc.groups) snap.groups[g.id] = `${g.title}\u0000${g.parent ?? ""}\u0000${g.direction ?? ""}`;
-	for (const [id, gid] of groupOf(doc)) snap.member[id] = gid;
+	const groupIds = new Set(doc.groups.map((group) => group.id));
+	for (const [id, gid] of groupOf(doc)) {
+		if (!groupIds.has(id)) snap.member[id] = gid;
+	}
 	return snap;
 }
 
@@ -676,6 +679,8 @@ function sameMeaning(text: string, doc: GraphDoc, order: number[]): boolean {
 
 interface OutLine {
 	text: string | null;
+	/** Original physical row, for preserving delimiters and line endings. */
+	row?: number;
 	/** Subgraph the line sits in (patch mode bookkeeping). */
 	group?: string;
 	/** Evaluated after the edge order is known (`linkStyle` remapping). */
@@ -729,7 +734,10 @@ function finalize(lines: OutLine[], doc?: GraphDoc): SerializeResult {
 		for (const id of line.defs ?? []) anchors[`node:${id}`] ??= range;
 		for (const id of line.mentions ?? []) mentionAnchors[`node:${id}`] ??= range;
 		for (const key of line.edges ?? []) anchors[`edge:${key}`] ??= range;
-		const separator = frontmatter && index < header ? (originalRows[index].endsWith("\r") ? "\r\n" : NL) : eol;
+		const originalRow = line.row === undefined ? undefined : originalRows[line.row];
+		const separator = originalRow !== undefined && line.row !== originalRows.length - 1
+			? (originalRow.endsWith("\r") ? "\r\n" : NL)
+			: eol;
 		source.push(text);
 		if (index < texts.length - 1) source.push(separator);
 		offset += text.length + separator.length;
@@ -840,11 +848,99 @@ function canonicalLines(doc: GraphDoc): OutLine[] {
 
 /* ------------------------------ patch in place ----------------------------- */
 
-/**
- * Re-emit the original lines, rewriting only what changed. Returns `null` when
- * the change cannot be expressed locally (nested group re-parenting).
- */
-function patchLines(doc: GraphDoc, src: SourceMap): OutLine[] | null {
+export class SubgraphSourceError extends Error {
+	constructor(readonly line: number) {
+		super(`Cannot preserve subgraph source at line ${line}`);
+	}
+}
+
+/** Relocate whole source statements before the anchored emitter updates membership. */
+function relocateSubgraphLines(doc: GraphDoc, src: SourceMap, now: Snapshot): SrcLine[] {
+	const lines = [...src.lines];
+	const original = src.text.split(NL);
+	const scopes = new Map(doc.groups.map((group) => [group.id, group.parent]));
+	const indentFor = (id: string | undefined): string => {
+		if (!id) return "    ";
+		const opener = lines.find((line) => line.kind === "subgraph" && line.gid === id);
+		const content = lines.find((line) => line.group === id && line.text.trim());
+		return content?.indent ?? `${opener?.indent ?? "    "}    `;
+	};
+	const move = (start: number, last: number, from: string | undefined, target: string | undefined): void => {
+		const row = lines[start].row;
+		let targetIndex = target ? lines.findIndex((line) => line.kind === "end" && line.gid === target) : lines.length;
+		if (!target) {
+			while (targetIndex > 0) {
+				const line = lines[targetIndex - 1];
+				if (!line.group && (line.kind === "header" || line.kind === "stmt" || line.kind === "end")) break;
+				targetIndex -= 1;
+			}
+		}
+		if (targetIndex < 0 || targetIndex > start && targetIndex <= last ||
+			lines[start - 1]?.row === row || lines[last + 1]?.row === lines[last].row) {
+			throw new SubgraphSourceError(row + 1);
+		}
+		const indent = lines[start].indent;
+		const targetIndent = indentFor(target);
+		while (start > 0) {
+			const prev = lines[start - 1];
+			if (prev.group !== from || prev.indent !== indent || !prev.text.trimStart().startsWith("%%") || prev.text.trim() === "%% pele:color") break;
+			start -= 1;
+		}
+		const moved = lines.splice(start, last - start + 1).map((line) => {
+			const nextIndent = line.indent.startsWith(indent) ? targetIndent + line.indent.slice(indent.length) : line.indent;
+			return {
+				...line,
+				group: line.group === from ? target : line.group,
+				indent: line.text.trim() ? nextIndent : line.indent,
+				text: line.text.trim() ? nextIndent + line.text.slice(line.indent.length) : line.text,
+			};
+		});
+		if (targetIndex > last) targetIndex -= moved.length;
+		lines.splice(targetIndex, 0, ...moved);
+	};
+
+	for (const group of doc.groups) {
+		const previous = src.orig.groups[group.id];
+		if (!previous || previous.split("\u0000")[1] === (group.parent ?? "")) continue;
+		const start = lines.findIndex((line) => line.kind === "subgraph" && line.gid === group.id);
+		const end = lines.findIndex((line) => line.kind === "end" && line.gid === group.id);
+		if (start < 0 || end < start || lines.slice(start, end + 1).some((line) => doc.unknown.includes(line.text.trim()))) {
+			throw new SubgraphSourceError((lines[start]?.row ?? 0) + 1);
+		}
+		move(start, end, lines[start].group, group.parent);
+	}
+
+	const ancestry = (id: string | undefined): Array<string | undefined> => {
+		const path: Array<string | undefined> = [];
+		while (id && !path.includes(id)) {
+			path.push(id);
+			id = scopes.get(id);
+		}
+		path.push(undefined);
+		return path;
+	};
+	for (const line of [...lines]) {
+		const refs = line.refs?.filter((ref) => !scopes.has(ref.id));
+		if (!refs?.some(({ id }) => src.orig.member[id] !== now.member[id])) continue;
+		const parents = refs.map(({ id }) => ancestry(now.member[id]));
+		const scope = ancestry(line.group);
+		const common = parents[0].find((id) => parents.every((path) => path.includes(id)));
+		const standalone = refs.length === 1 && !line.edges?.length;
+		let destination = standalone ? now.member[refs[0].id] : undefined;
+		if (!standalone || (destination && !src.orig.groups[destination])) {
+			if (parents.every((path) => path.includes(line.group))) continue;
+			destination = scope.find((id) => parents.every((path) => path.includes(id))) ?? common;
+		}
+		if (destination === line.group) continue;
+		const index = lines.indexOf(line);
+		if (line.text !== original[line.row].replace(/\r$/, "")) throw new SubgraphSourceError(line.row + 1);
+		move(index, index, line.group, destination);
+	}
+	return lines;
+}
+
+/** Re-emit the original lines, rewriting only what changed. */
+function patchLines(doc: GraphDoc, src: SourceMap): OutLine[] {
 	const now = snapshot(doc);
 	const orig = src.orig;
 	const nodes = new Map(doc.nodes.map((n) => [n.id, n]));
@@ -856,19 +952,16 @@ function patchLines(doc: GraphDoc, src: SourceMap): OutLine[] | null {
 	const styleChanged = (id: string): boolean => (now.styles[id] ?? "") !== (orig.styles[id] ?? "");
 	const edgeChanged = (key: number): boolean => !edges.has(key) || now.edges[String(key)] !== orig.edges[String(key)];
 
-	for (const g of doc.groups) {
-		const before = orig.groups[g.id];
-		if (before && before.split("\u0000")[1] !== (g.parent ?? "")) return null;
-		if (!before && g.parent) return null;
-	}
+	const lines = relocateSubgraphLines(doc, src, now);
 
 	const defined = new Set<string>();
 	const out: OutLine[] = [];
-	const firstHeader = src.lines.findIndex((l) => l.kind === "header");
+	const groupEndSlot = new Map<string, number>();
+	const firstHeader = lines.findIndex((l) => l.kind === "header");
 	// Brand-new top-level content goes after the last top-level statement / subgraph,
 	// so a trailing `class` / `style` / `classDef` block stays at the bottom.
 	let insertAt = firstHeader;
-	src.lines.forEach((l, i) => {
+	lines.forEach((l, i) => {
 		if (!l.group && (l.kind === "stmt" || l.kind === "end")) insertAt = i;
 	});
 
@@ -928,7 +1021,8 @@ function patchLines(doc: GraphDoc, src: SourceMap): OutLine[] | null {
 	const mentioned = new Set<string>();
 	const groupSlot = new Map<string, number>();
 	let topSlot = -1;
-	src.lines.forEach((l, i) => {
+	const original = src.text.split(NL);
+	lines.forEach((l, i) => {
 		const before = out.length;
 		switch (l.kind) {
 			case "header": {
@@ -947,7 +1041,10 @@ function patchLines(doc: GraphDoc, src: SourceMap): OutLine[] | null {
 				break;
 			}
 			case "end":
-				if (groups.has(l.gid!)) out.push({ text: l.text });
+				if (groups.has(l.gid!)) {
+					groupEndSlot.set(l.gid!, out.length);
+					out.push({ text: l.text });
+				}
 				break;
 			case "dir": {
 				if (!l.gid) {
@@ -991,6 +1088,7 @@ function patchLines(doc: GraphDoc, src: SourceMap): OutLine[] | null {
 			default:
 				out.push({ text: l.text });
 		}
+		if (out.length === before + 1) out[before].row = l.row;
 		for (let k = before; k < out.length; k++) out[k].group = l.kind === "subgraph" || l.kind === "end" ? undefined : l.group;
 		if (i === insertAt) topSlot = out.length;
 	});
@@ -1024,16 +1122,32 @@ function patchLines(doc: GraphDoc, src: SourceMap): OutLine[] | null {
 	// Brand-new groups, nodes and edges.
 	const top: OutLine[] = [];
 	const owner = groupOf(doc);
-	for (const g of doc.groups.filter((g) => !orig.groups[g.id])) {
-		top.push({ text: "    " + subgraphLine(g) });
-		if (g.direction) top.push({ text: `        direction ${g.direction}` });
+	const emitNewGroup = (g: GraphGroup, lines: OutLine[], indent: string): void => {
+		lines.push({ text: indent + subgraphLine(g) });
+		if (g.direction) lines.push({ text: `${indent}    direction ${g.direction}` });
 		for (const id of g.members) {
+			const child = groups.get(id);
+			if (child && !orig.groups[child.id] && child.parent === g.id) {
+				emitNewGroup(child, lines, `${indent}    `);
+				continue;
+			}
 			const n = nodes.get(id);
 			if (!n || owner.get(id) !== g.id) continue;
 			const o = nodeText(n);
-			top.push({ ...o, text: "        " + o.text });
+			lines.push({ ...o, text: `${indent}    ${o.text}` });
 		}
-		top.push({ text: "    end" });
+		lines.push({ text: `${indent}end` });
+	};
+	const newGroups = doc.groups.filter((g) => !orig.groups[g.id]);
+	for (const g of newGroups) {
+		if (g.parent && !orig.groups[g.parent]) continue;
+		const lines: OutLine[] = [];
+		const parentIndent = g.parent
+			? src.lines.find((line) => line.kind === "subgraph" && line.gid === g.parent)?.indent ?? "    "
+			: "";
+		emitNewGroup(g, lines, `${parentIndent}    `);
+		const at = g.parent ? groupEndSlot.get(g.parent) : undefined;
+		inserts.push({ at: at ?? topSlot, lines });
 	}
 	const knownEdges = new Set(src.edgeOrder);
 	const newEdges = doc.edges.filter((e) => !knownEdges.has(e.key));
@@ -1057,21 +1171,59 @@ function patchLines(doc: GraphDoc, src: SourceMap): OutLine[] | null {
 	}
 
 	for (const { at, lines } of inserts.sort((a, b) => b.at - a.at)) out.splice(at, 0, ...lines);
+	// Unedited parts of a semicolon-delimited row retain the original separators.
+	for (let i = out.length - 1; i > 0; i--) {
+		const row = out[i].row;
+		if (row === undefined || row !== out[i - 1].row) continue;
+		let start = i - 1;
+		while (out[start - 1]?.row === row) start -= 1;
+		const parts = out.slice(start, i + 1);
+		const physical = original[row].replace(/\r$/, "");
+		const statements = src.lines.filter((line) => line.row === row);
+		if (parts.length === statements.length && parts.every((line, index) => line.text === statements[index].text)) {
+			out.splice(start, parts.length, {
+				text: physical, row,
+				defs: parts.flatMap((line) => line.defs ?? []),
+				mentions: parts.flatMap((line) => line.mentions ?? []),
+				edges: parts.flatMap((line) => line.edges ?? []),
+			});
+		}
+		i = start;
+	}
 	return out;
 }
 
 /* ------------------------------- public API -------------------------------- */
 
 /** Serialize the document and record the character range of every node / edge. */
-export function serializeWithAnchors(doc: GraphDoc): SerializeResult {
+export function serializeWithAnchors(doc: GraphDoc, localOnly = false): SerializeResult {
 	const src = doc.src;
 	if (src) {
-		const unchanged = sameSnapshot(snapshot(doc), src.orig);
+		const current = snapshot(doc);
+		const unchanged = sameSnapshot(current, src.orig);
 		if (unchanged) return verbatim(src);
-		const patched = patchLines(doc, src);
-		if (patched) {
-			const result = finalize(patched, doc);
+		if (localOnly) {
+			const seen = new Set<string>();
+			for (const line of src.lines) {
+				if (line.kind !== "subgraph" || !line.gid) continue;
+				const explicit = /^subgraph\s+[\w\p{L}.-]+(?:\s*\[|\s*$)/iu.test(line.text.trim());
+				if (!explicit || seen.has(line.gid) || !src.lines.some((end) => end.kind === "end" && end.gid === line.gid)) {
+					throw new SubgraphSourceError(line.row + 1);
+				}
+				seen.add(line.gid);
+			}
+		}
+		try {
+			const result = finalize(patchLines(doc, src), doc);
 			if (sameMeaning(result.source, doc, result.edgeOrder)) return result;
+		} catch (error) {
+			if (localOnly || !(error instanceof SubgraphSourceError)) throw error;
+		}
+		if (localOnly) {
+			const firstAffected = src.lines.find((line) =>
+			(line.gid && src.orig.groups[line.gid] !== current.groups[line.gid]) ||
+			line.refs?.some(({ id }) => src.orig.member[id] !== current.member[id]));
+			throw new SubgraphSourceError((firstAffected?.row ?? 0) + 1);
 		}
 	}
 	return finalize(canonicalLines(doc), doc);

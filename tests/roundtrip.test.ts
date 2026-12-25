@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { parse as peleParse } from "pele";
-import { parseFlowchart, serializeFlowchart, type GraphDoc } from "../src/model";
+import { parseFlowchart, serializeFlowchart, serializeWithAnchors, snapshot, SubgraphSourceError, type GraphDoc } from "../src/model";
 import * as ops from "../src/flow/ops";
 
 const NL = String.fromCharCode(10);
@@ -213,6 +213,79 @@ describe("edits stay local and mean what was asked", () => {
 		const groups = meaning(out).groups;
 		expect(groups).toContain("s1|组一||C,sg2");
 		expect(groups).toContain("sg2|内层||A,B");
+	});
+
+	it("creates a nested subgraph around one node without rewriting unrelated source", () => {
+		const text = src(
+			"flowchart TB",
+			"    %% outer comment stays in place",
+			"    subgraph outer [外层]",
+			"        A --> B",
+			"        %% keep beside C",
+			"        C",
+			"    end",
+			"    D --> A",
+		);
+		const doc = parseFlowchart(text);
+		const group = ops.packSubgraph(doc, ["A"], "单节点组");
+		expect(group).toBe("sg2");
+		doc.groups.find((item) => item.id === group)!.direction = "LR";
+		const out = serializeWithAnchors(doc, true).source;
+		expect(snapshot(parseFlowchart(out))).toEqual(snapshot(doc));
+		expect(out).toContain("        subgraph sg2[\"单节点组\"]\n            direction LR\n            A\n        end");
+		expect(out).toContain("        A --> B");
+		expect(out).toContain("        %% keep beside C\n        C");
+		expect(out).toContain("    D --> A");
+		expect(meaning(out).groups).toContain("sg2|单节点组|LR|A");
+	});
+
+	it("moves a nested subgraph as a local block and preserves unrelated physical rows", () => {
+		const text = src(
+			"---", "title: Keep", "---", "flowchart LR", "    subgraph left [Left]", "        A",
+			"        %% attached", "        subgraph child [Child]", "            direction LR", "            B", "        end",
+			"    end", "", "    subgraph right [Right]", "        C", "    end", "    B-->D;  D-->A", "",
+		).split(NL).join("\r\n");
+		const doc = parseFlowchart(text);
+		expect(ops.moveSubgraph(doc, "child", "right")).toBe(true);
+		expect(ops.moveSubgraph(doc, "right", "child")).toBe(false);
+		const out = serializeWithAnchors(doc, true).source;
+		const block = ["        %% attached", "        subgraph child [Child]", "            direction LR", "            B", "        end", ""].join("\r\n");
+		expect(out).toBe(text.replace(block, "").replace("        C\r\n", `        C\r\n${block}`));
+		expect(meaning(out).groups).toContain("right|Right||C,child");
+	});
+
+	it("moves an edge-linked node out of a nested group and remaps edge styles", () => {
+		const text = src("flowchart LR", "    subgraph outer [Outer]", "        subgraph child [Child]", "            A --> B", "        end", "        C", "    end", "    D-->E", "    linkStyle 0 stroke:red");
+		const doc = parseFlowchart(text);
+		expect(ops.moveNodesToGroup(doc, ["A"], "outer")).toBe(true);
+		const out = serializeWithAnchors(doc, true).source;
+		expect(out).toContain("        subgraph child [Child]\n            B\n        end");
+		expect(out).toContain("        A --> B");
+		expect(out).toContain("    D-->E\n    linkStyle 0 stroke:red");
+		expect(meaning(out).groups).toContain("child|Child||B");
+		expect(meaning(out).groups).toContain("outer|Outer||A,C,child");
+	});
+
+	it("rejects local subgraph edits when a moved node shares a physical statement row", () => {
+		const text = src("flowchart LR", "    subgraph left [Left]", "        A; B", "    end", "    subgraph right [Right]", "        C", "    end");
+		const doc = parseFlowchart(text);
+		ops.moveNodesToGroup(doc, ["A"], "right");
+		expect(() => serializeWithAnchors(doc, true)).toThrow(new SubgraphSourceError(3));
+		expect(serializeFlowchart(parseFlowchart(text))).toBe(text);
+	});
+
+	it("creates and edits subgraphs at three nesting levels", () => {
+		const text = src("flowchart TB", "    subgraph outer [外层]", "        A", "    end");
+		const out = roundTrip(text, (doc) => {
+			const second = ops.packSubgraph(doc, ["A"], "中层");
+			const third = ops.packSubgraph(doc, ["A"], "内层");
+			doc.groups.find((group) => group.id === third)!.direction = "RL";
+			expect(second).toBe("sg2");
+			expect(third).toBe("sg3");
+		});
+		expect(meaning(out).groups).toContain("sg2|中层||sg3");
+		expect(meaning(out).groups).toContain("sg3|内层|RL|A");
+		expect(out).toContain("            subgraph sg3[\"内层\"]\n                direction RL\n                A\n            end");
 	});
 
 	it("unpacking keeps members and drops only the subgraph", () => {

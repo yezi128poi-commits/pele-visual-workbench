@@ -301,6 +301,48 @@ export function setDirection(doc: GraphDoc, direction: string): boolean {
 	return true;
 }
 
+export function setGroupDirection(doc: GraphDoc, id: string, direction: string): boolean {
+	const group = doc.groups.find((item) => item.id === id);
+	const next = direction ? normalizeDirection(direction) : undefined;
+	if (!group || group.direction === next) return false;
+	if (next) group.direction = next;
+	else delete group.direction;
+	return true;
+}
+
+export function moveNodesToGroup(doc: GraphDoc, ids: readonly string[], target?: string): boolean {
+	const group = doc.groups.find((item) => item.id === target);
+	if (target && !group) return false;
+	const moving = [...new Set(ids)].filter((id) => node(doc, id) && groupOfNode(doc, id)?.id !== target);
+	if (!moving.length) return false;
+	for (const item of doc.groups) item.members = item.members.filter((id) => !moving.includes(id));
+	group?.members.push(...moving);
+	return true;
+}
+
+export function canMoveSubgraph(doc: GraphDoc, id: string, target?: string): boolean {
+	const group = doc.groups.find((item) => item.id === id);
+	if (!group || group.parent === target) return false;
+	const visited = new Set([id]);
+	let current = target;
+	while (current) {
+		if (visited.has(current)) return false;
+		visited.add(current);
+		const parent = doc.groups.find((item) => item.id === current);
+		if (!parent) return false;
+		current = parent.parent;
+	}
+	return true;
+}
+
+export function moveSubgraph(doc: GraphDoc, id: string, target?: string): boolean {
+	if (!canMoveSubgraph(doc, id, target)) return false;
+	const group = doc.groups.find((item) => item.id === id)!;
+	if (target) group.parent = target;
+	else delete group.parent;
+	return true;
+}
+
 /** Move nodes one level up: out of their subgraph into the enclosing one (or top level). */
 export function moveOutOfGroup(doc: GraphDoc, ids: string[]): boolean {
 	let changed = false;
