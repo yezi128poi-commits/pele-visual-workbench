@@ -8,7 +8,7 @@ import { consumeEditorEscape } from "./editor/escape";
 import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import type { EditorRuntime } from "./editor/runtime";
 import { multilineLabelAction } from "./editor/mindmapLabelShortcuts";
-import { siblingMoveDirection } from "./editor/mindmapShortcuts";
+import { historyShortcut, siblingMoveDirection, verticalNavigationDirection } from "./editor/mindmapShortcuts";
 import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { t } from "./i18n";
 import { showToast } from "./toast";
@@ -154,6 +154,7 @@ export class MindmapModal extends Modal {
 		const runtime = host.runtime;
 		this.runtime = runtime;
 		this.runtime.onDispose(() => this.autoExpand.cancel());
+		this.registerKeys(runtime);
 		this.chip = t("思维导图");
 		this.dirty = false;
 		updateEditorTitle(this, this.chip, false);
@@ -572,6 +573,21 @@ export class MindmapModal extends Modal {
 					this.moveSelected(direction, id);
 				}
 			}
+			if (!action && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+				const input = event.currentTarget as HTMLTextAreaElement;
+				const direction = verticalNavigationDirection(event.key, input.value, input.selectionStart, input.selectionEnd);
+				if (direction !== null) {
+					event.preventDefault();
+					this.commitTextEdit();
+					this.navigateVisibleNode(id, direction);
+				}
+			}
+			return;
+		}
+		if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+			event.preventDefault();
+			this.commitTextEdit();
+			this.navigateVisibleNode(id, event.key === "ArrowUp" ? -1 : 1);
 			return;
 		}
 		if (event.key === "Enter") {
@@ -599,6 +615,37 @@ export class MindmapModal extends Modal {
 				this.moveSelected(direction, id);
 			}
 		}
+	}
+
+	private navigateVisibleNode(id: string, direction: -1 | 1): void {
+		const rows = Array.from(this.treeEl.querySelectorAll<HTMLElement>(".pg-mm-row"));
+		const index = rows.findIndex((row) => row.dataset.id === id);
+		const next = rows[index + direction];
+		if (!next?.dataset.id) return;
+		this.select(next.dataset.id, true);
+		this.focusRow(next.dataset.id);
+	}
+
+	private registerKeys(runtime: EditorRuntime): void {
+		const register: typeof this.scope.register = (modifiers, key, callback) => {
+			const binding = this.scope.register(modifiers, key, callback);
+			runtime.onDispose(() => {
+				if (typeof (this.scope as unknown as { unregister?: (value: unknown) => void }).unregister === "function") {
+					(this.scope as unknown as { unregister(value: unknown): void }).unregister(binding);
+				}
+			});
+			return binding;
+		};
+		const history = (eventKey: string, event: KeyboardEvent): boolean => {
+			const action = historyShortcut(eventKey, event, this.editSnapshot !== null);
+			if (action === "native") return true;
+			if (action === "undo") { this.commitTextEdit(); this.undo(); return false; }
+			if (action === "redo") { this.commitTextEdit(); this.redo(); return false; }
+			return true;
+		};
+		register(["Mod"], "z", (_event) => history("z", _event as unknown as KeyboardEvent));
+		register(["Mod", "Shift"], "z", (_event) => history("z", _event as unknown as KeyboardEvent));
+		register(["Mod"], "y", (_event) => history("y", _event as unknown as KeyboardEvent));
 	}
 
 	private select(id: string, rerender: boolean): void {
