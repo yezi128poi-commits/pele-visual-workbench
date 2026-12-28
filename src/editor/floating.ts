@@ -59,17 +59,31 @@ export function openAnchoredEditor(
 	onDismiss: () => void,
 	focusTarget: () => HTMLElement | null = () => anchor,
 ): AnchoredEditor {
+	const doc = parent.ownerDocument;
 	const win = parent.ownerDocument.defaultView;
-	const form = parent.createEl("form", {
-		cls: "pg-anchored-editor",
-		attr: { role: "dialog", "aria-label": label },
-	});
+	const form = parent.ownerDocument.createElement("form");
+	form.className = "pg-anchored-editor";
+	form.setAttribute("role", "dialog");
+	form.setAttribute("aria-label", label);
+	parent.append(form);
 	form.noValidate = true;
 	const apply = build(form);
-	const feedback = form.createDiv({ cls: "pg-anchored-error", attr: { role: "alert" } });
-	const actions = form.createDiv({ cls: "pg-anchored-actions" });
-	const cancel = actions.createEl("button", { type: "button", text: t("取消") });
-	actions.createEl("button", { type: "submit", cls: "mod-cta", text: t("确定") });
+	const feedback = doc.createElement("div");
+	feedback.className = "pg-anchored-error";
+	feedback.setAttribute("role", "alert");
+	form.append(feedback);
+	const actions = doc.createElement("div");
+	actions.className = "pg-anchored-actions";
+	form.append(actions);
+	const cancel = doc.createElement("button");
+	cancel.type = "button";
+	cancel.textContent = t("取消");
+	actions.append(cancel);
+	const submit = doc.createElement("button");
+	submit.type = "submit";
+	submit.className = "mod-cta";
+	submit.textContent = t("确定");
+	actions.append(submit);
 	let closed = false;
 
 	const position = (): void => {

@@ -366,6 +366,8 @@ const EN: Record<string, string> = {
 	"所属象限": "Quadrant",
 	"点位名称不能为空，坐标需在 0–1 之间。": "Enter a point name and coordinates between 0 and 1.",
 	"点位名称包含无法安全写入的语法。": "The point name contains unsupported syntax.",
+	"编辑任务": "Edit task",
+	"任务名不能为空，评分需为 1–5 的整数。": "Enter a task name and an integer score from 1 to 5.",
 	"无障碍描述": "Accessibility description",
 	"添加分段": "Add section",
 	"分段和任务按当前顺序写回；删除分段时任务会按原顺序并入前一分段。": "Sections and tasks are written in the current order; deleting a section merges its tasks into the previous section in their original order.",

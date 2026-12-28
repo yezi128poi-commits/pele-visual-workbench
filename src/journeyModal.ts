@@ -234,6 +234,7 @@ export class JourneyModal extends Modal {
 				this.openTask(taskId);
 			},
 			notify: (): void => {},
+			floatingRoot: this.contentEl,
 		};
 	}
 
@@ -510,6 +511,7 @@ export class JourneyModal extends Modal {
 	}
 
 	private async save(): Promise<boolean> {
+		if (this.canvas?.commitEditor?.() === false) return false;
 		if (!this.dirty) return true;
 		const issues = validateJourneyDraft(this.draft);
 		if (issues.length > 0) {

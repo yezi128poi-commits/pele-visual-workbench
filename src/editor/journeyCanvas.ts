@@ -7,6 +7,7 @@ import {
 	type JourneyDraftTask,
 	type JourneyScore,
 } from "../journeyModel";
+import { openAnchoredEditor, type AnchoredEditor } from "./floating";
 
 const DRAG_START = 3;
 const CARD_STEP = 124;
@@ -29,11 +30,13 @@ export interface JourneyCanvasHost {
 	deleteTask(taskId: string): void;
 	openTask(taskId: string): void;
 	notify(message: string): void;
+	floatingRoot?: HTMLElement;
 }
 
 export interface JourneyCanvasController {
 	refresh(focusTaskId?: string | null): void;
 	cancel(): boolean;
+	commitEditor?(): boolean;
 	destroy(): void;
 }
 
@@ -110,6 +113,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 
 	let disposed = false;
 	let dragging: DragState | null = null;
+	let editor: AnchoredEditor | null = null;
 	let resizeObserver: ResizeObserver | null = null;
 	let resizeFrame = 0;
 
@@ -255,6 +259,11 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 			card.append(badge, label, actors);
 			card.addEventListener("pointerdown", (event) => startDrag(event, task.id, card));
 			card.addEventListener("keydown", (event) => onCardKey(event, task.id));
+			card.addEventListener("dblclick", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				openInlineTask(task.id, card);
+			});
 			plot.append(card);
 		});
 		lane.append(head, plot);
@@ -483,6 +492,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 	const onBlur = (): void => finishDrag(false);
 
 	const startDrag = (event: PointerEvent, taskId: string, card: HTMLButtonElement): void => {
+		editor?.dismiss();
 		if (event.button !== 0 && event.pointerType !== "touch") return;
 		if (dragging) finishDrag(false);
 		card.focus({ preventScroll: true });
@@ -507,6 +517,75 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 		win.addEventListener("pointerup", onUp);
 		win.addEventListener("pointercancel", onCancel);
 		win.addEventListener("blur", onBlur);
+	};
+
+	const openInlineTask = (taskId: string, card: HTMLButtonElement): void => {
+		const task = host.draft().tasks.find((item) => item.id === taskId);
+		if (!task) return;
+		editor?.dismiss();
+		editor = openAnchoredEditor(host.floatingRoot ?? container, card, t("编辑任务"), (form) => {
+			const makeLabel = (label: string): HTMLLabelElement => {
+				const wrap = form.ownerDocument.createElement("label");
+				wrap.textContent = label;
+				form.append(wrap);
+				return wrap;
+			};
+			const text = (label: string, value: string): HTMLInputElement => {
+				const wrap = makeLabel(label);
+				const input = form.ownerDocument.createElement("input");
+				input.className = "pg-input";
+				input.type = "text";
+				wrap.append(input);
+				input.value = value;
+				return input;
+			};
+			const name = text(t("任务名"), task.name);
+			const scoreWrap = makeLabel(t("评分"));
+			const score = form.ownerDocument.createElement("select");
+			score.className = "pg-input";
+			scoreWrap.append(score);
+			for (const value of [1, 2, 3, 4, 5]) {
+				const option = form.ownerDocument.createElement("option");
+				option.value = String(value);
+				option.textContent = String(value);
+				score.append(option);
+			}
+			score.value = String(task.score);
+			const actors = text(t("参与者"), task.actors.join(", "));
+			const sectionWrap = makeLabel(t("所属分段"));
+			const section = form.ownerDocument.createElement("select");
+			section.className = "pg-input";
+			sectionWrap.append(section);
+			const unfiled = form.ownerDocument.createElement("option");
+			unfiled.value = "";
+			unfiled.textContent = t("未分段任务");
+			section.append(unfiled);
+			for (const item of host.draft().sections) {
+				const option = form.ownerDocument.createElement("option");
+				option.value = item.id;
+				option.textContent = item.name;
+				section.append(option);
+			}
+			section.value = task.sectionId ?? "";
+			return () => {
+				const nextName = name.value.trim();
+				const nextScore = Number(score.value);
+				if (!nextName || !Number.isInteger(nextScore) || nextScore < 1 || nextScore > 5) {
+					return t("任务名不能为空，评分需为 1–5 的整数。");
+				}
+				const nextActors = actors.value.split(",").map((value) => value.trim()).filter(Boolean);
+				const nextSection = section.value || null;
+				const next = cloneJourneyDraft(host.draft());
+				const updated = next.tasks.find((item) => item.id === taskId);
+				if (!updated) return null;
+				updated.name = nextName;
+				updated.score = nextScore as JourneyScore;
+				updated.actors = nextActors;
+				host.replaceDraft(moveJourneyTask(next, taskId, nextSection, journeyTasksOf(next, nextSection).length));
+				host.markChanged({ history: true, rebuild: true, focusTask: taskId });
+				return null;
+			};
+		}, () => { editor = null; }, () => card);
 	};
 
 	const onCardKey = (event: KeyboardEvent, taskId: string): void => {
@@ -617,13 +696,17 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 			render(focusTaskId ?? activeTaskId());
 		},
 		cancel(): boolean {
-			if (!dragging) return false;
+			if (!dragging) return editor?.dismiss(true) ?? false;
 			finishDrag(false);
 			return true;
+		},
+		commitEditor(): boolean {
+			return editor?.commit() ?? true;
 		},
 		destroy(): void {
 			if (disposed) return;
 			disposed = true;
+			editor?.dismiss();
 			if (dragging) finishDrag(false, true);
 			cleanupDrag();
 			stopEdgeScroll();

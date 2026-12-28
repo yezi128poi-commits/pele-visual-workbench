@@ -107,6 +107,46 @@ describe("Journey semantic canvas", () => {
 		expect(addTask).toHaveBeenCalledWith(null);
 	});
 
+	it("double-click edits task fields as one undo step and Escape discards the local draft", () => {
+		const { container, draft, markChanged } = setup();
+		const first = card(container);
+		first.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+		let editor = document.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+		expect(editor).not.toBeNull();
+		const inputs = editor.querySelectorAll<HTMLInputElement>("input");
+		inputs[0]!.value = "早起";
+		inputs[1]!.value = "我, 同伴";
+		editor.querySelector<HTMLSelectElement>("select")!.value = "5";
+		inputs[0]!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" }));
+		expect(draft().tasks.find((task) => task.id === first.dataset.taskId)).toMatchObject({
+			name: "早起",
+			score: 5,
+			actors: ["我", "同伴"],
+		});
+		expect(markChanged).toHaveBeenCalledWith({ history: true, rebuild: true, focusTask: "t1" });
+
+		const second = card(container, 1);
+		second.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+		editor = document.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+		editor.querySelector<HTMLInputElement>("input")!.value = "未提交";
+		const escape = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Escape" });
+		editor.dispatchEvent(escape);
+		expect(escape.defaultPrevented).toBe(true);
+		expect(document.querySelector(".pg-anchored-editor")).toBeNull();
+		expect(draft().tasks.find((task) => task.id === "t2")?.name).toBe("洗漱");
+	});
+
+	it("keeps an invalid Journey quick edit open with an error and no history step", () => {
+		const { container, markChanged } = setup();
+		card(container).dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+		const editor = document.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+		editor.querySelector<HTMLInputElement>("input")!.value = "   ";
+		editor.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+		expect(editor.isConnected).toBe(true);
+		expect(editor.querySelector("[role=alert]")?.textContent).toContain("任务名不能为空");
+		expect(markChanged).not.toHaveBeenCalled();
+	});
+
 	it("Alt+Right moves a task across sections and records one step", () => {
 		const { container, draft, markChanged } = setup();
 		const lastOfFirst = card(container, 1);
