@@ -133,9 +133,18 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 			editor?.dismiss();
 			select(button);
 			editor = openAnchoredEditor(host.floatingRoot ?? container, button, t("编辑点位"), (form) => {
+				const makeLabel = (label: string): HTMLLabelElement => {
+					const wrap = form.ownerDocument.createElement("label");
+					wrap.textContent = label;
+					form.append(wrap);
+					return wrap;
+				};
 				const field = (label: string, value: string): HTMLInputElement => {
-					const wrap = form.createEl("label", { text: label });
-					const input = wrap.createEl("input", { cls: "pg-input", type: "text" });
+					const wrap = makeLabel(label);
+					const input = form.ownerDocument.createElement("input");
+					input.className = "pg-input";
+					input.type = "text";
+					wrap.append(input);
 					input.value = value;
 					return input;
 				};
@@ -143,11 +152,19 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 				const x = field("X", row.x);
 				const y = field("Y", row.y);
 				x.inputMode = y.inputMode = "decimal";
-				const wrap = form.createEl("label", { text: t("所属象限") });
-				const quadrant = wrap.createEl("select", { cls: "pg-input" });
-				quadrant.createEl("option", { value: "", text: "—" });
+				const wrap = makeLabel(t("所属象限"));
+				const quadrant = form.ownerDocument.createElement("select");
+				quadrant.className = "pg-input";
+				wrap.append(quadrant);
+				const emptyOption = form.ownerDocument.createElement("option");
+				emptyOption.value = "";
+				emptyOption.textContent = "—";
+				quadrant.append(emptyOption);
 				for (const n of [1, 2, 3, 4]) {
-					quadrant.createEl("option", { value: String(n), text: String(host.values["q" + n] || n) });
+					const option = form.ownerDocument.createElement("option");
+					option.value = String(n);
+					option.textContent = String(host.values["q" + n] || n);
+					quadrant.append(option);
 				}
 				const coordinates = new Map([
 					["1", ["0.75", "0.75"]],

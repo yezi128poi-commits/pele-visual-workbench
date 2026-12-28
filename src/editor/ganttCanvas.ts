@@ -23,6 +23,7 @@ interface CanvasOptions {
 	edit(change: TaskEdit, uid: string): boolean;
 	select(uid: string): void;
 	addTask(section: string | null): void;
+	quickEdit(uid: string, anchor: HTMLElement): void;
 	blank(): void;
 	runtime: EditorRuntime;
 }
@@ -247,6 +248,11 @@ export function mountGanttCanvas(host: HTMLElement, options: CanvasOptions) {
 				for (const tag of task.tags) bar.addClass("is-" + tag);
 				bar.style.left = left + "px";
 				bar.style.width = width + "px";
+				bar.addEventListener("dblclick", (event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					options.quickEdit(task.uid, bar);
+				});
 				const shift = control(bar, t("平移") + " · " + task.name);
 				shift.textContent = task.name;
 				const resize = control(bar, t("调整工期") + " · " + task.name, "grip-vertical");

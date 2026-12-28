@@ -89,6 +89,21 @@ describe("quadrant canvas direct manipulation", () => {
 		expect(addRow).toHaveBeenCalledWith({ label: "新点", x: "0.5", y: "0.5" });
 	});
 
+	it("opens an anchored point editor on double-click and commits one local edit", () => {
+		const { container, rows, markChanged } = setup();
+		const first = dot(container);
+		first.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+		const editor = document.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+		expect(editor).not.toBeNull();
+		const inputs = editor.querySelectorAll<HTMLInputElement>("input");
+		inputs[0]!.value = "离线导出新";
+		inputs[1]!.value = "0.4";
+		inputs[2]!.value = "0.8";
+		inputs[0]!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" }));
+		expect(rows[0]).toMatchObject({ label: "离线导出新", x: "0.4", y: "0.8" });
+		expect(markChanged).toHaveBeenCalledWith({ history: true });
+	});
+
 	it("drags live but records exactly one history step on pointerup", () => {
 		const { container, rows, markChanged } = setup();
 		const first = dot(container);

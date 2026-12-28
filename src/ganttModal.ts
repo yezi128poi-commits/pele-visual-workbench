@@ -11,6 +11,7 @@ import { consumeEditorEscape } from "./editor/escape";
 import { bindVerticalDrawerSplitter } from "./editor/drawerSplitter";
 import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import type { EditorRuntime } from "./editor/runtime";
+import { openAnchoredEditor, type AnchoredEditor } from "./editor/floating";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
@@ -56,6 +57,7 @@ export class GanttModal extends Modal {
 	private undoButton!: HTMLButtonElement;
 	private redoButton!: HTMLButtonElement;
 	private applyDrawerSizing: (() => void) | null = null;
+	private quickEditor: AnchoredEditor | null = null;
 
 	constructor(private readonly opts: GanttOptions) {
 		super(opts.app);
@@ -97,9 +99,14 @@ export class GanttModal extends Modal {
 		const tools = this.contentEl.createDiv({ cls: "pg-gantt-toolbar" });
 		this.undoButton = this.historyButton(tools, "undo-2", t("撤销"), () => this.history.undo());
 		this.redoButton = this.historyButton(tools, "redo-2", t("重做"), () => this.history.redo());
+		const addTask = tools.createEl("button", { cls: "pg-mini", attr: { type: "button" }, text: t("新建任务") });
+		const addMilestone = tools.createEl("button", { cls: "pg-mini", attr: { type: "button" }, text: t("新建里程碑") });
 		this.drawerButton = tools.createEl("button", { attr: { type: "button", "aria-controls": "pg-gantt-details" } });
 		this.drawerButton.addEventListener("click", () => this.setDrawer(this.drawer.hidden));
 		this.feedback = tools.createSpan({ cls: "pg-gantt-feedback", attr: { role: "alert" } });
+		const hint = tools.createSpan({ cls: "pg-gantt-toolbar-hint", text: t("双击任务条编辑；拖动日期条调整排期。") });
+		addTask.addEventListener("click", () => this.openNewTask(this.selectedTask()?.sectionUid ?? null, false, addTask));
+		addMilestone.addEventListener("click", () => this.openNewTask(this.selectedTask()?.sectionUid ?? null, true, addMilestone));
 		const layout = this.contentEl.createDiv({ cls: "pg-gantt-layout" });
 		const canvasHost = layout.createDiv({ cls: "pg-gantt-canvas" });
 		this.drawer = layout.createEl("aside", { cls: "pg-gantt-drawer", attr: { id: "pg-gantt-details", "aria-label": t("编辑详情") } });
@@ -112,6 +119,7 @@ export class GanttModal extends Modal {
 			edit: (edit, uid) => this.edit(edit, uid),
 			select: (uid) => this.select(uid),
 			addTask: (uid) => this.openNewTask(uid),
+			quickEdit: (uid, anchor) => this.openTaskQuickEdit(uid, anchor),
 			blank: () => {
 				this.selected = null;
 				this.setDrawer(false);
@@ -151,6 +159,7 @@ export class GanttModal extends Modal {
 
 	onEscapeKey(event: KeyboardEvent): void {
 		const consumed = consumeEditorEscape(event, [
+			() => this.quickEditor?.dismiss(true) ?? false,
 			() => this.canvas?.cancelDrag() ?? false,
 			() => {
 				const field = this.activeField();
@@ -194,6 +203,93 @@ export class GanttModal extends Modal {
 		this.drawerButton.textContent = open ? t("收起详情") : t("编辑详情");
 		this.drawerButton.setAttribute("aria-expanded", String(open));
 		if (open) this.renderDrawer();
+	}
+
+	private selectedTask(): GanttTask | undefined {
+		return this.model.tasks.find((task) => task.uid === this.selected);
+	}
+
+	private openTaskQuickEdit(uid: string, anchor: HTMLElement): void {
+		const task = this.model.tasks.find((item) => item.uid === uid);
+		if (!task) return;
+		this.quickEditor?.dismiss();
+		this.select(uid);
+		this.quickEditor = openAnchoredEditor(this.contentEl, anchor, t("编辑任务"), (form) => {
+			const makeInput = (label: string, value: string): HTMLInputElement => {
+				const field = form.ownerDocument.createElement("label");
+				field.textContent = label;
+				const input = form.ownerDocument.createElement("input");
+				input.className = "pg-input";
+				input.type = "text";
+				input.value = value;
+				field.append(input);
+				form.append(field);
+				return input;
+			};
+			const name = makeInput(t("任务名"), task.name);
+			const start = makeInput(t("开始时间"), task.start.kind === "date" ? task.start.value : "");
+			const end = makeInput(task.end.kind === "duration" ? t("时长") : t("结束时间"), task.end.value);
+			const dependencies = form.ownerDocument.createElement("fieldset");
+			dependencies.className = "pg-gantt-quick-dependencies";
+			const legend = form.ownerDocument.createElement("legend");
+			legend.textContent = t("前置任务");
+			dependencies.append(legend);
+			for (const candidate of this.model.tasks) {
+				if (candidate.uid === task.uid || candidate.explicitId === null) continue;
+				const label = form.ownerDocument.createElement("label");
+				const checkbox = form.ownerDocument.createElement("input");
+				checkbox.type = "checkbox";
+				checkbox.value = candidate.id;
+				checkbox.checked = task.start.kind === "after" && task.start.ids.includes(candidate.id);
+				const text = form.ownerDocument.createElement("span");
+				text.textContent = candidate.name + " · " + candidate.id;
+				label.append(checkbox, text);
+				dependencies.append(label);
+			}
+			form.append(dependencies);
+			const tags = form.ownerDocument.createElement("fieldset");
+			const tagLegend = form.ownerDocument.createElement("legend");
+			tagLegend.textContent = t("状态");
+			tags.append(tagLegend);
+			for (const tag of GANTT_TAGS) {
+				const label = form.ownerDocument.createElement("label");
+				const checkbox = form.ownerDocument.createElement("input");
+				checkbox.type = "checkbox";
+				checkbox.checked = task.tags.includes(tag);
+				checkbox.value = tag;
+				label.append(checkbox, form.ownerDocument.createTextNode(tag));
+				tags.append(label);
+			}
+			form.append(tags);
+			const checks = (): string[] => Array.from(
+				dependencies.querySelectorAll<HTMLInputElement>("input:checked"),
+				(input) => input.value,
+			);
+			return () => {
+				if (!name.value.trim()) return t("任务名不能为空。");
+				const ids = checks();
+				const fallback = this.model.tasks.find((item) => item.uid !== task.uid && item.start.kind === "date")?.start;
+				const dependencyStart = ids.length
+					? "after " + ids.join(" ")
+					: start.value.trim() || (fallback?.kind === "date" ? fallback.value : fallbackGanttDate(this.model.dateFormat, this.now));
+				if (!dependencyStart) return t("请填写开始时间，或选择前置任务。");
+				let selectedUid = uid;
+				const ok = this.edit((doc) => {
+					let next = renameGanttTask(doc, uid, name.value);
+					next = setGanttTaskStart(next, uid, dependencyStart);
+					next = setGanttTaskEnd(next, uid, end.value);
+					const current = next.tasks.find((item) => item.uid === uid);
+					if (!current) throw new Error(t("找不到任务。"));
+					for (const tag of GANTT_TAGS) {
+						const wanted = Boolean(form.querySelector<HTMLInputElement>(`input[value="${tag}"]`)?.checked);
+						if (current.tags.includes(tag) !== wanted) next = setGanttTaskTag(next, uid, tag, wanted);
+					}
+					return next;
+				}, selectedUid);
+				if (!ok) return this.feedback.textContent || t("排期字段无效。");
+				return null;
+			};
+		}, () => { this.quickEditor = null; }, () => anchor);
 	}
 
 	private input(parent: HTMLElement, label: string, value = "", multiline = false): HTMLInputElement | HTMLTextAreaElement {
@@ -336,25 +432,58 @@ export class GanttModal extends Modal {
 		this.removeButton(fields, t("删除任务"), () => this.edit((doc) => deleteGanttTask(doc, task.uid)));
 	}
 
-	private openNewTask(section: string | null): void {
-		this.setDrawer(true);
-		const form = this.drawer.createEl("form", { cls: "pg-gantt-new-task" });
-		const name = this.input(form, t("任务"), t("新任务"));
-		const firstStart = this.model.tasks.find((task) => task.start.kind === "date")?.start;
-		const start = this.input(form, t("开始 / after"), firstStart?.kind === "date" ? firstStart.value : "");
-		const end = this.input(form, t("时长 / 结束"), "1d");
-		form.createEl("button", { text: t("添加任务"), attr: { type: "submit" } });
-		form.addEventListener("submit", (event) => {
-			event.preventDefault();
-			const before = new Set(this.model.tasks.map((task) => task.uid));
-			if (this.edit((doc) => addGanttTask(doc, section, { name: name.value, start: start.value, end: end.value }))) {
+	private openNewTask(section: string | null, milestone = false, anchor: HTMLElement = this.drawerButton): void {
+		this.quickEditor?.dismiss();
+		this.quickEditor = openAnchoredEditor(this.contentEl, anchor, milestone ? t("新建里程碑") : t("新建任务"), (form) => {
+			const makeInput = (label: string, value: string): HTMLInputElement => {
+				const field = form.ownerDocument.createElement("label");
+				field.textContent = label;
+				const control = form.ownerDocument.createElement("input");
+				control.className = "pg-input";
+				control.type = "text";
+				control.value = value;
+				field.append(control);
+				form.append(field);
+				return control;
+			};
+			const name = makeInput(t("任务名"), milestone ? t("里程碑") : t("新任务"));
+			const groupField = form.ownerDocument.createElement("label");
+			groupField.textContent = t("分组");
+			const group = form.ownerDocument.createElement("select");
+			group.className = "pg-input";
+			const ungrouped = form.ownerDocument.createElement("option");
+			ungrouped.value = "";
+			ungrouped.textContent = t("未分组");
+			group.append(ungrouped);
+			for (const item of this.model.sections) {
+				const option = form.ownerDocument.createElement("option");
+				option.value = item.uid;
+				option.textContent = item.name;
+				group.append(option);
+			}
+			group.value = section ?? "";
+			groupField.append(group);
+			form.append(groupField);
+			const firstStart = this.model.tasks.find((task) => task.start.kind === "date")?.start;
+			const start = makeInput(t("开始时间"), firstStart?.kind === "date" ? firstStart.value : fallbackGanttDate(this.model.dateFormat, this.now));
+			const end = makeInput(milestone ? t("结束时间") : t("时长"), milestone ? start.value : "1d");
+			return () => {
+				if (!name.value.trim()) return t("任务名不能为空。");
+				if (!start.value.trim() || !end.value.trim()) return t("请填写开始时间和工期。");
+				const before = new Set(this.model.tasks.map((task) => task.uid));
+				if (!this.edit((doc) => {
+					let next = addGanttTask(doc, group.value || null, { name: name.value.trim(), start: start.value.trim(), end: end.value.trim() });
+					const added = next.tasks.find((task) => !doc.tasks.some((before) => before.uid === task.uid));
+					if (milestone && added) next = setGanttTaskTag(next, added.uid, "milestone", true);
+					return next;
+				})) {
+					return this.feedback.textContent || t("任务字段无效。");
+				}
 				const added = this.model.tasks.find((task) => !before.has(task.uid));
 				if (added) this.select(added.uid);
-			}
-		});
-		this.drawer.prepend(form);
-		name.focus();
-		name.select();
+				return null;
+			};
+		}, () => { this.quickEditor = null; }, () => anchor);
 	}
 
 	private batchFields(): void {

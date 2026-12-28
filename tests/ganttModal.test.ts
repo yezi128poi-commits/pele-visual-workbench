@@ -75,6 +75,36 @@ it("blocks a cyclic dependency selected in the drawer", () => {
 	modal.onClose();
 });
 
+it("opens a compact task editor from a double-click and writes checked dependencies", () => {
+	const { root, modal } = mount();
+	const bar = root.querySelector<HTMLElement>('[data-bar="task1"], .pg-gantt-bar')!;
+	bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+	const editor = root.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+	expect(editor).not.toBeNull();
+	const name = editor.querySelector<HTMLInputElement>("input")!;
+	name.value = "Kickoff";
+	const dependency = editor.querySelector<HTMLInputElement>('input[type="checkbox"][value="b"]');
+	expect(dependency).not.toBeNull();
+	editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+	expect(editor.isConnected).toBe(false);
+	modal.onClose();
+});
+
+it("adds a task from the compact toolbar and cancels without leaving a drawer form", () => {
+	const { root, modal } = mount();
+	button(root, "新建任务").click();
+	const editor = root.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+	expect(editor).not.toBeNull();
+	const inputs = editor.querySelectorAll<HTMLInputElement>("input");
+	inputs[0]!.value = "Review";
+	inputs[1]!.value = "2026-01-03";
+	inputs[2]!.value = "2d";
+	inputs[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+	expect(root.textContent).toContain("Review");
+	expect(root.querySelector(".pg-gantt-new-task")).toBeNull();
+	modal.onClose();
+});
+
 it("clears selection and collapses the drawer on Gantt whitespace", () => {
 	const { root, modal } = mount();
 	button(root, "A").click();
