@@ -102,6 +102,7 @@ describe("KanbanModal", () => {
 			save.click();
 			await vi.waitFor(() => expect(onSave.mock.calls).toEqual([[expected]]));
 			expect(() => parse(expected)).not.toThrow();
+			expect(content.querySelector(".pg-kanban-card.is-selected")?.textContent).toContain("新建卡片");
 		} finally {
 			modal.onClose();
 		}

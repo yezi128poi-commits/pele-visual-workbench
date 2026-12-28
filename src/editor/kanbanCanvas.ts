@@ -25,6 +25,7 @@ export interface KanbanCanvasHost {
 
 export interface KanbanCanvasController {
 	refresh(): void;
+	selectCard(uid: string): void;
 	clearSelection(): boolean;
 	cancelDrag(): boolean;
 	scrollBy(delta: number): void;
@@ -56,6 +57,11 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 
 	const controller: KanbanCanvasController = {
 		refresh: render,
+		selectCard(uid: string): void {
+			selectedCard = uid;
+			selectedColumn = null;
+			render();
+		},
 		clearSelection(): boolean {
 			if (!selectedCard && !selectedColumn) return false;
 			selectedCard = null;

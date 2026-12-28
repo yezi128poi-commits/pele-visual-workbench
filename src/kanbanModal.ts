@@ -348,6 +348,7 @@ export class KanbanModal extends Modal {
 		this.selectedColumnUid = null;
 		this.markChanged(true);
 		this.canvas?.refresh();
+		this.canvas?.selectCard(uid);
 		this.renderDrawer();
 		this.setDrawerOpen(true);
 	}

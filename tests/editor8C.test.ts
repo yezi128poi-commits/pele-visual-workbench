@@ -95,3 +95,63 @@ it("keeps Mindmap help collapsed by default and leaves the outline editable", as
 		root.remove();
 	}
 });
+
+it("navigates a multiline label at its first and last line and keeps focused undo in the modal history", () => {
+	const source = [
+		"mindmap",
+		"  root((Roadmap))",
+		"    First",
+		"    id2[\"`Line one",
+		"Line two`\"]",
+		"    Last",
+	].join("\n");
+	const bindings: Array<{ key: string; callback: (event: KeyboardEvent) => boolean }> = [];
+	const modal = new MindmapModal({
+		app: {} as never,
+		source,
+		pele: { render: () => ({ svg: "<svg class=\"pele\"></svg>" }) },
+		onSave: vi.fn(),
+	});
+	const root = document.createElement("div");
+	const titleEl = document.createElement("div");
+	const contentEl = document.createElement("div");
+	root.append(titleEl, contentEl);
+	document.body.append(root);
+	Object.assign(modal, {
+		modalEl: root,
+		titleEl,
+		contentEl,
+		scope: { register: vi.fn((_: unknown, key: string, callback: (event: KeyboardEvent) => boolean) => {
+			bindings.push({ key, callback });
+			return {};
+		}) },
+	});
+	modal.onOpen();
+	try {
+		const area = root.querySelector<HTMLTextAreaElement>(".pg-mm-label-area")!;
+		area.focus();
+		area.selectionStart = 0;
+		area.selectionEnd = 0;
+		area.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+		expect((root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(".pg-mm-input")[1]).value).toBe("First");
+
+		const areas = root.querySelectorAll<HTMLTextAreaElement>(".pg-mm-label-area");
+		const currentArea = areas[0]!;
+		currentArea.focus();
+		currentArea.selectionStart = currentArea.value.length;
+		currentArea.selectionEnd = currentArea.value.length;
+		currentArea.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+		expect(Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(".pg-mm-input")).some((input) => input.value === "Last")).toBe(true);
+
+		const first = Array.from(root.querySelectorAll<HTMLInputElement>(".pg-mm-input")).find((input) => input.value === "First")!;
+		first.focus();
+		root.querySelector<HTMLButtonElement>('button[aria-label="添加同级"]')!.click();
+		expect(Array.from(root.querySelectorAll<HTMLInputElement>(".pg-mm-input")).some((input) => input.value === "新节点")).toBe(true);
+		const undo = bindings.find((binding) => binding.key === "z")!;
+		undo.callback(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, cancelable: true }));
+		expect(Array.from(root.querySelectorAll<HTMLInputElement>(".pg-mm-input")).some((input) => input.value === "新节点")).toBe(false);
+	} finally {
+		modal.onClose();
+		root.remove();
+	}
+});

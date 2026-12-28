@@ -1,6 +1,6 @@
 import { NEWLINE } from "./text";
 import { mountSvg } from "./mountSvg";
-import { Modal, Notice, type App } from "obsidian";
+import { Modal, Notice, setIcon, type App } from "obsidian";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { AutoExpander } from "./mindmapAutoExpand";
 import type { Pele } from "./pele";
@@ -96,6 +96,8 @@ export class MindmapModal extends Modal {
 	private previewEl!: HTMLElement;
 	private treeEl!: HTMLElement;
 	private saveBtn: HTMLButtonElement | null = null;
+	private undoBtn: HTMLButtonElement | null = null;
+	private redoBtn: HTMLButtonElement | null = null;
 	private copyBtn: HTMLButtonElement | null = null;
 	private moveUpBtn: HTMLButtonElement | null = null;
 	private moveDownBtn: HTMLButtonElement | null = null;
@@ -200,8 +202,18 @@ export class MindmapModal extends Modal {
 			btn.addEventListener("click", run);
 			return btn;
 		};
-		action(t("撤销"), t("撤销"), () => this.undo());
-		action(t("重做"), t("重做"), () => this.redo());
+		this.undoBtn = toolbar.createEl("button", {
+			cls: "clickable-icon pg-mm-action",
+			attr: { type: "button", "aria-label": t("撤销"), title: t("撤销") },
+		});
+		setIcon(this.undoBtn, "undo-2");
+		this.undoBtn.addEventListener("click", () => this.undo());
+		this.redoBtn = toolbar.createEl("button", {
+			cls: "clickable-icon pg-mm-action",
+			attr: { type: "button", "aria-label": t("重做"), title: t("重做") },
+		});
+		setIcon(this.redoBtn, "redo-2");
+		this.redoBtn.addEventListener("click", () => this.redo());
 		toolbar.createDiv({ cls: "pg-mm-sep" });
 		action(t("添加子级"), t("添加子级"), () => this.addChildToSelection());
 		action(t("添加同级"), t("添加同级"), () => this.addSiblingToSelection());
@@ -380,16 +392,17 @@ export class MindmapModal extends Modal {
 			}
 			input.value = nodeLabelText(node);
 			input.addEventListener("focus", () => this.select(node.id, false));
-			input.addEventListener("focus", () => this.beginTextEdit());
 			input.addEventListener("input", () => {
 				const current = findNode(this.tree, node.id);
 				if (!current) return;
-				this.beginTextEdit();
+				if (input.value === nodeLabelText(current)) return;
+				const snapshot = JSON.stringify(this.tree);
 				if (!setNodeLabelText(current, input.value)) {
 					new Notice(t("标签内容里不能出现会提前结束多行标签的 `\"` 序列。"));
 					input.value = nodeLabelText(current);
 					return;
 				}
+				if (this.editSnapshot === null) this.editSnapshot = snapshot;
 				this.markDirty();
 				this.schedulePreview();
 				if (shapeSelect) this.refreshShapeSelect(shapeSelect, current);
@@ -573,7 +586,7 @@ export class MindmapModal extends Modal {
 					this.moveSelected(direction, id);
 				}
 			}
-			if (!action && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+			if (action === "none" && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
 				const input = event.currentTarget as HTMLTextAreaElement;
 				const direction = verticalNavigationDirection(event.key, input.value, input.selectionStart, input.selectionEnd);
 				if (direction !== null) {
@@ -637,7 +650,11 @@ export class MindmapModal extends Modal {
 			return binding;
 		};
 		const history = (eventKey: string, event: KeyboardEvent): boolean => {
-			const action = historyShortcut(eventKey, event, this.editSnapshot !== null);
+			const action = historyShortcut(
+				eventKey,
+				event,
+				this.editSnapshot !== null && this.editSnapshot !== JSON.stringify(this.tree),
+			);
 			if (action === "native") return true;
 			if (action === "undo") { this.commitTextEdit(); this.undo(); return false; }
 			if (action === "redo") { this.commitTextEdit(); this.redo(); return false; }
@@ -748,6 +765,8 @@ export class MindmapModal extends Modal {
 	}
 
 	private updateMoveButtons(): void {
+		if (this.undoBtn) this.undoBtn.disabled = this.index <= 0;
+		if (this.redoBtn) this.redoBtn.disabled = this.index >= this.history.length - 1;
 		if (this.copyBtn) this.copyBtn.disabled = !canDuplicateBranch(this.tree, this.selected);
 		if (this.moveUpBtn) this.moveUpBtn.disabled = !canMoveSibling(this.tree, this.selected, -1);
 		if (this.moveDownBtn) this.moveDownBtn.disabled = !canMoveSibling(this.tree, this.selected, 1);
@@ -772,11 +791,6 @@ export class MindmapModal extends Modal {
 		this.schedulePreview();
 		this.pushHistory();
 		this.focusRow(this.selected);
-	}
-
-	/** 文字编辑期间第一次改动前记下快照，提交时压入历史，保证改名可单独撤销。 */
-	private beginTextEdit(): void {
-		if (this.editSnapshot === null) this.editSnapshot = JSON.stringify(this.tree);
 	}
 
 	private commitTextEdit(): void {
