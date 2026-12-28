@@ -838,6 +838,8 @@ export class MindmapModal extends Modal {
 		this.history.push(snapshot);
 		if (this.history.length > 60) this.history.shift();
 		this.index = this.history.length - 1;
+		if (this.undoBtn) this.undoBtn.disabled = this.index <= 0;
+		if (this.redoBtn) this.redoBtn.disabled = this.index >= this.history.length - 1;
 	}
 
 	private undo(): void {
