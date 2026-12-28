@@ -138,6 +138,8 @@ export interface FormSpec {
 	/** 用来识别“这个代码块该用哪份表单”的图类型（与 detectKind 的返回值一致）。 */
 	kind: string;
 	fields: FieldDef[];
+	/** Optional group for the non-row settings in the field drawer. */
+	settingsLabel?: string;
 	/** 预填：从现有源码解析回表单值；解析不了就返回空对象。 */
 	parse?: (source: string) => FormValues;
 	/** Read form values and report unsupported syntax in the same model pass. */
@@ -237,6 +239,7 @@ export const QUADRANT_SPEC: FormSpec = {
 	id: "quadrant",
 	kind: "quadrantchart",
 	title: "四象限",
+	settingsLabel: "图表与四象限轴配置",
 	description: "两个轴 + 若干点；坐标范围 0–1。点样式写 Pele 原生属性，源码里显式 style / classDef 优先。",
 	fields: [
 		{ key: "title", type: "text", label: "图表标题", placeholder: "需求优先级" },
@@ -251,7 +254,7 @@ export const QUADRANT_SPEC: FormSpec = {
 		{
 			key: "rows",
 			type: "rows",
-			label: "点",
+			label: "点位列表",
 			addLabel: "添加点",
 			help: "点颜色 / 描边颜色写 #rrggbb；描边粗细写 3px（只写 3 会自动补 px）。描边颜色要配合描边粗细才会显示。带 classDef、::: 或未识别样式键的图会改用源码编辑。",
 			columns: [

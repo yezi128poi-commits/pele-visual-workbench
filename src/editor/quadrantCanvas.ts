@@ -2,14 +2,9 @@ import { t } from "../i18n";
 import { formatQuadrant, nudgeQuadrant, quadrantKeyboardDelta, quantizeQuadrant } from "../quadrantModel";
 import type { Row } from "../formValues";
 import type { FormCanvasController, FormCanvasHost, FormCanvasSpec } from "./formCanvas";
+import { openAnchoredEditor, type AnchoredEditor } from "./floating";
 
 const DRAG_START = 3;
-
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, cls = ""): HTMLElementTagNameMap[K] {
-	const el = document.createElement(tag);
-	if (cls) el.className = cls;
-	return el;
-}
 
 function coordinate(raw: string, fallback: number): number {
 	const value = Number((raw ?? "").trim());
@@ -67,9 +62,22 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 	help: "拖动点位调整坐标；方向键 0.01，Shift 0.1；Delete 删除；Esc 取消本次拖动。",
 	formDrawer: true,
 	mount(container, host): FormCanvasController {
+		const doc = container.ownerDocument;
+		const win = doc.defaultView;
+		const element = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = ""): HTMLElementTagNameMap[K] => {
+			const el = doc.createElement(tag);
+			if (cls) el.className = cls;
+			return el;
+		};
 		const root = element("div", "pg-quad");
 		const help = element("p", "pg-quad-help");
 		help.textContent = t("拖动点位调整坐标；方向键 0.01，Shift 0.1；Delete 删除；Esc 取消本次拖动。");
+		const editButton = element("button", "pg-mini pg-quad-edit-point");
+		editButton.type = "button";
+		editButton.textContent = t("编辑点位");
+		editButton.disabled = true;
+		const toolbar = element("div", "pg-quad-toolbar");
+		toolbar.append(help, editButton);
 		const plane = element("div", "pg-quad-plane");
 		plane.setAttribute("role", "group");
 		plane.setAttribute("aria-label", t("四象限点位画布"));
@@ -105,11 +113,92 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 		const live = element("p", "pg-quad-live");
 		live.setAttribute("role", "status");
 		live.setAttribute("aria-live", "polite");
-		root.append(help, plane, live);
+		root.append(toolbar, plane, live);
 		container.append(root);
 
 		let dragging: DragState | null = null;
 		let disposed = false;
+		let selected: HTMLButtonElement | null = null;
+		let editor: AnchoredEditor | null = null;
+
+		const select = (button: HTMLButtonElement | null): void => {
+			selected?.classList.remove("is-selected");
+			selected = button;
+			selected?.classList.add("is-selected");
+			editButton.disabled = !selected;
+		};
+
+		const editPoint = (button: HTMLButtonElement, row: Row, point: HTMLElement): void => {
+			if (dragging) return;
+			editor?.dismiss();
+			select(button);
+			editor = openAnchoredEditor(host.floatingRoot ?? container, button, t("编辑点位"), (form) => {
+				const field = (label: string, value: string): HTMLInputElement => {
+					const wrap = form.createEl("label", { text: label });
+					const input = wrap.createEl("input", { cls: "pg-input", type: "text" });
+					input.value = value;
+					return input;
+				};
+				const name = field(t("点位名称"), row.label);
+				const x = field("X", row.x);
+				const y = field("Y", row.y);
+				x.inputMode = y.inputMode = "decimal";
+				const wrap = form.createEl("label", { text: t("所属象限") });
+				const quadrant = wrap.createEl("select", { cls: "pg-input" });
+				quadrant.createEl("option", { value: "", text: "—" });
+				for (const n of [1, 2, 3, 4]) {
+					quadrant.createEl("option", { value: String(n), text: String(host.values["q" + n] || n) });
+				}
+				const coordinates = new Map([
+					["1", ["0.75", "0.75"]],
+					["2", ["0.25", "0.75"]],
+					["3", ["0.25", "0.25"]],
+					["4", ["0.75", "0.25"]],
+				]);
+				const readAxis = (input: HTMLInputElement): number => {
+					const value = input.value.trim();
+					return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) ? Number(value) : NaN;
+				};
+				const syncQuadrant = (): void => {
+					const a = readAxis(x);
+					const b = readAxis(y);
+					quadrant.value = a >= 0 && a <= 1 && b >= 0 && b <= 1 && a !== 0.5 && b !== 0.5
+						? b > 0.5 ? a > 0.5 ? "1" : "2" : a > 0.5 ? "4" : "3"
+						: "";
+				};
+				syncQuadrant();
+				x.addEventListener("input", syncQuadrant);
+				y.addEventListener("input", syncQuadrant);
+				quadrant.addEventListener("change", () => {
+					const target = coordinates.get(quadrant.value);
+					if (target) [x.value, y.value] = target;
+					else syncQuadrant();
+				});
+				return () => {
+					const label = name.value.trim();
+					const a = readAxis(x);
+					const b = readAxis(y);
+					if (!label || !(a >= 0 && a <= 1 && b >= 0 && b <= 1)) {
+						return t("点位名称不能为空，坐标需在 0–1 之间。");
+					}
+					if (/%%|:::|:\s*\[/.test(label)) return t("点位名称包含无法安全写入的语法。");
+					const nextX = a === Number(row.x) ? row.x : x.value.trim().replace(/^\./, "0.");
+					const nextY = b === Number(row.y) ? row.y : y.value.trim().replace(/^\./, "0.");
+					if (row.label === label && row.x === nextX && row.y === nextY) return null;
+					Object.assign(row, { label, x: nextX, y: nextY });
+					const text = point.querySelector(".pg-quad-point-label");
+					if (text) text.textContent = label;
+					refreshPoint(point, row);
+					host.markChanged({ history: true });
+					return null;
+				};
+			}, () => { editor = null; });
+		};
+		editButton.addEventListener("click", () => {
+			const point = selected?.parentElement;
+			const row = selected && pointsOf()[Number(selected.dataset.rowIndex)];
+			if (selected && point && row) editPoint(selected, row, point);
+		});
 
 		const paintAxes = (): void => {
 			axes.xLow.textContent = host.values.xLow ? String(host.values.xLow) : t("低");
@@ -158,14 +247,16 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 			`${labelOf(row)}，X ${coordinateText(row.x)}，Y ${coordinateText(row.y)}。${t("方向键移动；Shift 加速；Delete 删除。")}`;
 
 		const focusIndex = (): number | null => {
-			const active = document.activeElement;
-			if (!(active instanceof HTMLElement) || !points.contains(active)) return null;
-			const index = Number(active.dataset.rowIndex);
+			const active = doc.activeElement;
+			if (!active || !points.contains(active)) return null;
+			const index = Number((active as HTMLElement).dataset.rowIndex);
 			return Number.isFinite(index) ? index : null;
 		};
 
 		const renderPoints = (focus?: number | null): void => {
 			const wanted = focus === undefined ? focusIndex() : focus;
+			editor?.dismiss();
+			select(null);
 			points.replaceChildren();
 			const rows = pointsOf();
 			empty.hidden = rows.length > 0;
@@ -179,6 +270,8 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 				button.dataset.rowIndex = String(index);
 				button.addEventListener("pointerdown", (event) => startDrag(event, row, index, button, point));
 				button.addEventListener("keydown", (event) => onPointKey(event, row, index));
+				button.addEventListener("click", () => select(button));
+				point.addEventListener("dblclick", () => editPoint(button, row, point));
 				const label = element("span", "pg-quad-point-label");
 				label.textContent = labelOf(row);
 				point.append(button, label);
@@ -200,10 +293,10 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 		};
 
 		const cleanupDrag = (): void => {
-			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
-			window.removeEventListener("pointercancel", onCancel);
-			window.removeEventListener("blur", onBlur);
+			win?.removeEventListener("pointermove", onMove);
+			win?.removeEventListener("pointerup", onUp);
+			win?.removeEventListener("pointercancel", onCancel);
+			win?.removeEventListener("blur", onBlur);
 			plane.classList.remove("is-dragging");
 		};
 
@@ -244,7 +337,7 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 			finishDrag(false);
 			announce(t("已取消本次拖动；历史未改变。"));
 		};
-		window.addEventListener("keydown", onHistoryKey, true);
+		win?.addEventListener("keydown", onHistoryKey, true);
 
 		const onMove = (event: PointerEvent): void => {
 			const drag = dragging;
@@ -281,6 +374,7 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 		): void => {
 			if (event.button !== 0 && event.pointerType !== "touch") return;
 			if (dragging) finishDrag(false);
+			select(button);
 			button.focus({ preventScroll: true });
 			event.preventDefault();
 			dragging = {
@@ -294,13 +388,19 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 				clientY: event.clientY,
 				moved: false,
 			};
-			window.addEventListener("pointermove", onMove);
-			window.addEventListener("pointerup", onUp);
-			window.addEventListener("pointercancel", onCancel);
-			window.addEventListener("blur", onBlur);
+			win?.addEventListener("pointermove", onMove);
+			win?.addEventListener("pointerup", onUp);
+			win?.addEventListener("pointercancel", onCancel);
+			win?.addEventListener("blur", onBlur);
 		};
 
 		const onPointKey = (event: KeyboardEvent, row: Row, index: number): void => {
+			const button = event.currentTarget as HTMLButtonElement;
+			if (event.key === "Enter" && !event.isComposing && button.parentElement) {
+				event.preventDefault();
+				editPoint(button, row, button.parentElement);
+				return;
+			}
 			if (event.key === "Escape" && dragging) {
 				event.preventDefault();
 				event.stopPropagation();
@@ -338,16 +438,20 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 				renderPoints(focus);
 			},
 			cancel(): boolean {
-				if (!dragging) return false;
+				if (!dragging) return editor?.dismiss(true) ?? false;
 				finishDrag(false);
 				return true;
+			},
+			commitEditor(): boolean {
+				return editor?.commit() ?? true;
 			},
 			destroy(): void {
 				if (disposed) return;
 				disposed = true;
+				editor?.dismiss();
 				if (dragging) finishDrag(false, true);
 				cleanupDrag();
-				window.removeEventListener("keydown", onHistoryKey, true);
+				win?.removeEventListener("keydown", onHistoryKey, true);
 				root.remove();
 			},
 		};

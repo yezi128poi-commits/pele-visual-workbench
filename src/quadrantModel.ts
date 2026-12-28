@@ -93,7 +93,7 @@ function quotePointLabel(label: string): string {
 
 /** 只在 Pele 会把冒号/方括号当成语法时加引号；空格标签本身是合法的。 */
 function formatPointLabel(label: string, wasQuoted: boolean): string {
-	if (wasQuoted || /[:\]\["]/.test(label) || /^\s|\s$/.test(label)) return quotePointLabel(label);
+	if (wasQuoted || /[:\]\["]/.test(label) || /^\s|\s$|^(?:title|[xy]-axis|quadrant-[1-4]|classDef|style)\s/i.test(label)) return quotePointLabel(label);
 	return label;
 }
 
@@ -325,13 +325,24 @@ function styleSuffix(row: QuadrantRow): string {
 	return parts.join(", ");
 }
 
-function pointLine(row: QuadrantRow, original: Record<string, string>): string {
+function pointLine(row: QuadrantRow, original: Record<string, string>, raw: string): string {
 	const indent = " ".repeat(Number(row.__indent) || 4);
 	const labelChanged = (row.label ?? "").trim() !== (original.label ?? "").trim();
 	const label = labelChanged
 		? formatPointLabel((row.label ?? "").trim(), /^".*"$/.test(row.__labelToken ?? ""))
 		: row.__labelToken || formatPointLabel((row.label ?? "").trim(), false);
 	const className = row.__className ? ":::" + row.__className : "";
+	if (["radius", "color", "strokeColor", "strokeWidth"].every((key) =>
+		(row[key as keyof QuadrantPointStyle] ?? "").trim() === (original[key] ?? "").trim(),
+	)) {
+		const tokens = /^(\s*)(.*?)(\s*:\s*\[\s*)(-?\d+(?:\.\d+)?)(\s*,\s*)(-?\d+(?:\.\d+)?)(\s*\].*)$/.exec(raw);
+		if (tokens) {
+			const [, spacing, prefix, beforeX, , beforeY, , suffix] = tokens;
+			const classToken = className ? /\s*:::\s*[^\s:]+$/.exec(prefix)?.[0] ?? className : "";
+			return spacing + (labelChanged ? label + classToken : prefix) + beforeX + coordinate(row.x, original.x ?? "") +
+				beforeY + coordinate(row.y, original.y ?? "") + suffix;
+		}
+	}
 	const suffix = styleSuffix(row);
 	return (
 		indent +
@@ -414,7 +425,7 @@ export function serializeQuadrant(template: QuadrantTemplate, header: Record<Qua
 			const row = entry.key ? byKey.get(entry.key) : undefined;
 			if (row && (row.label ?? "").trim()) {
 				const original = originalOf(row);
-				out.push(rowChanged(row, original) ? pointLine(row, original) : entry.raw);
+				out.push(rowChanged(row, original) ? pointLine(row, original, entry.raw) : entry.raw);
 				lastPointEmitted = out.length - 1;
 			}
 			continue;

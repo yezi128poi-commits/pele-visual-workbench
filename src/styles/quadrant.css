@@ -6,6 +6,18 @@
 	min-width: 0;
 }
 
+.pg-quad-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+}
+
+.pg-quad-dot.is-selected {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
+
 .pg-quad-help {
 	margin: 0;
 	font-size: var(--font-ui-smaller);

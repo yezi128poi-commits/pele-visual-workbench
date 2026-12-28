@@ -1,6 +1,48 @@
 
 /* ------------------------------- floating UI ------------------------------ */
 
+.pg-anchored-editor {
+	position: fixed;
+	z-index: var(--layer-menu, 65);
+	display: grid;
+	gap: 8px;
+	box-sizing: border-box;
+	width: min(320px, calc(100vw - 16px));
+	max-height: calc(100vh - 16px);
+	overflow: auto;
+	padding: 12px;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-surface, var(--background-primary));
+	box-shadow: var(--shadow-l);
+}
+
+.pg-anchored-editor > label {
+	display: grid;
+	gap: 3px;
+	min-width: 0;
+}
+
+.pg-anchored-editor > label > .pg-input {
+	width: 100%;
+	min-width: 0;
+}
+
+.pg-anchored-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.pg-anchored-error {
+	color: var(--text-error);
+	overflow-wrap: anywhere;
+}
+
+.pg-anchored-error:empty {
+	display: none;
+}
+
 .pg-edge-menu {
 	position: fixed;
 	z-index: var(--layer-menu, 65);

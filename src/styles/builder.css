@@ -133,3 +133,16 @@
 	opacity: 0.35;
 	cursor: default;
 }
+.pg-builder-settings {
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+	margin: 0;
+	padding: 8px;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+}
+
+.pg-builder-settings > legend {
+	padding-inline: 4px;
+}

@@ -11,6 +11,7 @@ import type { FormValues, Row } from "../formValues";
  */
 export interface FormCanvasHost {
 	values: FormValues;
+	floatingRoot?: HTMLElement;
 	rows(key: string): Row[];
 	/** Append one row, repaint the table/preview and record one undo step. */
 	addRow(initial?: Partial<Row>): number;
@@ -32,6 +33,8 @@ export interface FormCanvasController {
 	refresh(focusIndex?: number): void;
 	/** Cancel an in-progress drag and restore its starting coordinates. */
 	cancel(): boolean;
+	/** Commit an open local editor before the host saves. */
+	commitEditor?(): boolean;
 	/** Cancel any drag and remove window listeners. */
 	destroy(): void;
 }

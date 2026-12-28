@@ -157,6 +157,10 @@ export class BuilderModal extends Modal {
 			this.drawerBtn?.setAttribute("aria-controls", formHost.id);
 		}
 		const form = formHost.createDiv({ cls: "pg-builder-form" });
+		const settings = this.spec.settingsLabel
+			? form.createEl("fieldset", { cls: "pg-builder-settings" })
+			: form;
+		if (this.spec.settingsLabel) settings.createEl("legend", { text: t(this.spec.settingsLabel) });
 		const aside = body.createDiv({ cls: "pg-builder-preview" });
 		this.previewEl = createPreviewPanel(aside, "预览", this.runtime ?? undefined).body;
 
@@ -170,7 +174,7 @@ export class BuilderModal extends Modal {
 				}
 				continue;
 			}
-			const wrap = form.createDiv({ cls: "pg-field" });
+			const wrap = settings.createDiv({ cls: "pg-field" });
 			this.fieldWraps.set(field.key, wrap);
 			wrap.createEl("label", { cls: "pg-label", text: field.label });
 			const current = this.values[field.key];
@@ -284,7 +288,7 @@ export class BuilderModal extends Modal {
 		if (!field || field.type !== "rows") return null;
 		const wrap = parent.createDiv({ cls: "pg-field pg-rows" });
 		const head = wrap.createDiv({ cls: "pg-rows-head" });
-		head.createEl("span", { cls: "pg-label", text: field.label });
+		head.createEl("span", { cls: "pg-label", text: t(field.label) });
 		if (field.help) wrap.createEl("p", { cls: "pg-hint", text: field.help });
 		const table = wrap.createDiv({ cls: "pg-rows-table" });
 		const headRow = table.createDiv({ cls: "pg-data-row is-head" });
@@ -463,6 +467,7 @@ export class BuilderModal extends Modal {
 	}
 
 	private async save(): Promise<boolean> {
+		if (this.canvas?.commitEditor?.() === false) return false;
 		if (!this.dirty) return true;
 		const source = this.spec.generate(this.values);
 		try {
@@ -575,6 +580,7 @@ export class BuilderModal extends Modal {
 	private canvasHost(): FormCanvasHost {
 		const self = this;
 		return {
+			floatingRoot: self.contentEl,
 			get values() {
 				return self.values;
 			},
