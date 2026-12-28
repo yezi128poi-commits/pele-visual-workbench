@@ -44,7 +44,7 @@ const EN: Record<string, string> = {
 	"适配": "Fit",
 	"工单": "Ticket",
 	"负责人": "Assigned",
-	"优先级字段": "Priority",
+	"卡片优先级": "Priority",
 	"列标题": "Column title",
 	"卡片标题": "Card title",
 	"删除列": "Delete column",

@@ -43,7 +43,7 @@ interface DragState {
 	ghost: HTMLElement | null;
 }
 
-/** Horizontal Kanban board with accessible keyboard movement and pointer reordering. */
+/** Kanban board with keyboard movement and pointer reordering. */
 export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost): KanbanCanvasController {
 	const viewport = host;
 	const board = host.createDiv({ cls: "pg-kanban-board" });
@@ -98,7 +98,7 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 
 	function clearDropIndicators(): void {
 		for (const element of Array.from(board.querySelectorAll<HTMLElement>(".is-drop-target, .is-drop-before, .is-drop-after"))) {
-			element.removeClass("is-drop-target", "is-drop-before", "is-drop-after");
+			element.removeClass("is-drop-target", "is-drop-before", "is-drop-after", "is-drop-vertical");
 		}
 	}
 
@@ -119,17 +119,25 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 		const item = target.closest<HTMLElement>(drag.kind === "column" ? ".pg-kanban-column" : ".pg-kanban-card");
 		if (!item) return;
 		item.addClass("is-drop-target");
-		const bounds = item.getBoundingClientRect();
-		const after = drag.kind === "column"
-			? event.clientX > bounds.left + bounds.width / 2
-			: event.clientY > bounds.top + bounds.height / 2;
+		const verticalColumn = drag.kind === "column" && isSingleColumnGrid(item);
+		item.toggleClass("is-drop-vertical", verticalColumn);
+		const after = isAfter(item, event, drag.kind === "card" || verticalColumn);
 		item.addClass(after ? "is-drop-after" : "is-drop-before");
+	}
+
+	function isSingleColumnGrid(column: HTMLElement): boolean {
+		return board.clientWidth > 0 && column.offsetWidth * 2 > board.clientWidth;
+	}
+
+	function isAfter(item: HTMLElement, event: PointerEvent, vertical: boolean): boolean {
+		const bounds = item.getBoundingClientRect();
+		return vertical ? event.clientY > bounds.top + bounds.height / 2 : event.clientX > bounds.left + bounds.width / 2;
 	}
 
 	function autoScroll(event: PointerEvent): void {
 		const bounds = viewport.getBoundingClientRect();
-		if (event.clientX < bounds.left + 36) viewport.scrollLeft -= 14;
-		else if (event.clientX > bounds.right - 36) viewport.scrollLeft += 14;
+		if (event.clientY < bounds.top + 36) viewport.scrollTop -= 14;
+		else if (event.clientY > bounds.bottom - 36) viewport.scrollTop += 14;
 	}
 
 	function finishPointerDrag(event: PointerEvent): void {
@@ -146,9 +154,10 @@ export function mountKanbanCanvas(host: HTMLElement, options: KanbanCanvasHost):
 			const uid = targetColumn?.dataset.columnUid;
 			let index = options.columns().findIndex((column) => column.uid === uid);
 			if (index >= 0 && targetColumn) {
-				const bounds = targetColumn.getBoundingClientRect();
-				if (event.clientX > bounds.left + bounds.width / 2) index += 1;
-				options.move({ kind: "column", uid: state.uid, index: Math.min(index, options.columns().length - 1) });
+				const sourceIndex = options.columns().findIndex((column) => column.uid === state.uid);
+				if (isAfter(targetColumn, event, isSingleColumnGrid(targetColumn))) index += 1;
+				if (sourceIndex < index) index -= 1;
+				options.move({ kind: "column", uid: state.uid, index });
 			}
 			return;
 		}

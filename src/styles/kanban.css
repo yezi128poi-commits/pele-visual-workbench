@@ -45,7 +45,9 @@
 .pg-kanban-board {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(248px, 100%), 1fr));
+	align-content: start;
 	align-items: start;
+	box-sizing: border-box;
 	gap: 12px;
 	min-height: 100%;
 	width: 100%;
@@ -132,6 +134,17 @@
 
 .pg-kanban-column.is-drop-before::before { left: -8px; }
 .pg-kanban-column.is-drop-after::after { right: -8px; }
+
+.pg-kanban-column.is-drop-vertical::before,
+.pg-kanban-column.is-drop-vertical::after {
+	left: 4px;
+	right: 4px;
+	width: auto;
+	height: 3px;
+}
+
+.pg-kanban-column.is-drop-vertical.is-drop-before::before { top: -8px; bottom: auto; }
+.pg-kanban-column.is-drop-vertical.is-drop-after::after { top: auto; bottom: -8px; }
 
 .pg-kanban-card.is-drop-before::before,
 .pg-kanban-card.is-drop-after::after {

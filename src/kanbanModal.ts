@@ -38,7 +38,7 @@ export interface KanbanOptions extends EditorModalOptions {
 const METADATA_FIELDS: { key: KanbanMetadataKey; label: () => string }[] = [
 	{ key: "ticket", label: () => t("工单") },
 	{ key: "assigned", label: () => t("负责人") },
-	{ key: "priority", label: () => t("优先级字段") },
+	{ key: "priority", label: () => t("卡片优先级") },
 ];
 
 /** Source-preserving semantic Kanban canvas with a collapsed metadata drawer. */
