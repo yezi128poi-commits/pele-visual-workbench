@@ -358,6 +358,7 @@ const EN: Record<string, string> = {
 	"按分段列出任务；评分只接受 1–5 的整数，未填参与者就留空。": "List tasks under sections; scores must be integers 1–5. Leave actors empty when there are none.",
 	"无障碍标题": "Accessibility title",
 	"无障碍": "Accessibility",
+	"高级 / 无障碍": "Advanced / Accessibility",
 	"无障碍描述": "Accessibility description",
 	"添加分段": "Add section",
 	"分段和任务按当前顺序写回；删除分段时任务会按原顺序并入前一分段。": "Sections and tasks are written in the current order; deleting a section merges its tasks into the previous section in their original order.",

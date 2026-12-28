@@ -82,6 +82,10 @@ beforeEach(() => document.body.replaceChildren());
 describe("JourneyModal", () => {
 	it("回显标题、分段和任务，并渲染当前源码", () => {
 		const { content, render } = mount();
+		const advanced = content.querySelector<HTMLDetailsElement>(".pg-accessibility-options")!;
+		expect(advanced.open).toBe(false);
+		expect(advanced.querySelector("input")?.value).toBe("通勤流程");
+		expect(advanced.querySelector("textarea")).not.toBeNull();
 		expect((content.querySelector(".pg-journey-accdescr") as HTMLTextAreaElement).value).toBe("");
 		expect(content.querySelectorAll(".pg-journey-section")).toHaveLength(3);
 		expect(tasks(content)).toHaveLength(4);
@@ -89,6 +93,16 @@ describe("JourneyModal", () => {
 		expect(taskInput(content, 0, "score").value).toBe("3");
 		expect(taskInput(content, 0, "actors").value).toBe("我");
 		expect(render).toHaveBeenCalledWith(SOURCE, { idPrefix: "pg-journey" });
+	});
+
+	it("saves accessibility fields from the collapsed section without rewriting task lines", async () => {
+		const { modal, content, onSave } = mount();
+		const advanced = content.querySelector<HTMLDetailsElement>(".pg-accessibility-options")!;
+		advanced.open = true;
+		change(advanced.querySelector("input")!, "早间通勤说明");
+		content.querySelector<HTMLButtonElement>("button.mod-cta")!.click();
+		await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(SOURCE.replace("通勤流程", "早间通勤说明")));
+		modal.onClose();
 	});
 
 	it("改名、评分和参与者后保存，只把任务行写回", async () => {

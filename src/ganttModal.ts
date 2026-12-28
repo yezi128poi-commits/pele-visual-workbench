@@ -241,7 +241,8 @@ export class GanttModal extends Modal {
 		settings.createEl("summary", { text: t("图表设置") });
 		this.field(settings, t("坐标轴格式"), this.model.directives.axisFormat ?? "", (doc, value) => setGanttDirective(doc, "axisFormat", value));
 		const advanced = settings.createEl("details");
-		advanced.createEl("summary", { text: t("高级选项") });
+		advanced.classList.add("pg-accessibility-options");
+		advanced.createEl("summary", { text: t("高级 / 无障碍") });
 		for (const [key, label] of [["accTitle", "无障碍标题"], ["accDescr", "无障碍描述"]] as const) {
 			this.field(advanced, t(label), this.model.directives[key] ?? "", (doc, value) => setGanttDirective(doc, key, value), key === "accDescr");
 		}

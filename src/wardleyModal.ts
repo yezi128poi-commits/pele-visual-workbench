@@ -348,11 +348,12 @@ export class WardleyModal extends Modal {
 	}
 
 	private renderFields(host: HTMLElement): void {
-		host.createEl("h3", { cls: "pg-wardley-section-title", text: t("无障碍") });
-		this.field(host, t("无障碍标题"), this.draft.accTitle, (value) => {
+		const advanced = host.createEl("details", { cls: "pg-accessibility-options" });
+		advanced.createEl("summary", { text: t("高级 / 无障碍") });
+		this.field(advanced, t("无障碍标题"), this.draft.accTitle, (value) => {
 			this.draft.accTitle = value;
 		});
-		this.field(host, t("无障碍描述"), this.draft.accDescr, (value) => {
+		this.field(advanced, t("无障碍描述"), this.draft.accDescr, (value) => {
 			this.draft.accDescr = value;
 		}, true);
 

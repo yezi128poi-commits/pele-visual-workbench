@@ -182,7 +182,7 @@ it("clears selected dependencies to an absolute date and keeps accessibility fie
 	button(root, "B").click();
 	const advanced = root.querySelector<HTMLDetailsElement>(".pg-gantt-drawer > details details")!;
 	expect(advanced.open).toBe(false);
-	expect(advanced.querySelector("summary")?.textContent).toBe("高级选项");
+	expect(advanced.querySelector("summary")?.textContent).toBe("高级 / 无障碍");
 	const dependency = root.querySelector<HTMLInputElement>('.pg-gantt-dependency-list input[value="a"]')!;
 	expect(dependency.checked).toBe(true);
 	dependency.checked = false;

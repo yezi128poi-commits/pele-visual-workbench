@@ -69,6 +69,9 @@ describe("WardleyModal", () => {
 	});
 	it("回显节点、连线、演进并渲染当前源码", () => {
 		const { content, render } = mount();
+		const advanced = content.querySelector<HTMLDetailsElement>(".pg-accessibility-options")!;
+		expect(advanced.open).toBe(false);
+		expect(advanced.querySelectorAll("input, textarea")).toHaveLength(2);
 		expect(content.querySelectorAll(".pg-wardley-node-name-input")).toHaveLength(2);
 		expect(content.querySelectorAll(".pg-wardley-link-row")).toHaveLength(1);
 		expect(content.querySelectorAll(".pg-wardley-evolve-row")).toHaveLength(1);

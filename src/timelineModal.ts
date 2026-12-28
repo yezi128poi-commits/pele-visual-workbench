@@ -177,7 +177,8 @@ export class TimelineModal extends Modal {
 	private renderDetails(): void {
 		this.drawer.empty();
 		const advanced = this.drawer.createEl("details", { cls: "pg-timeline-advanced" });
-		advanced.createEl("summary", { text: t("高级选项") });
+		advanced.classList.add("pg-accessibility-options");
+		advanced.createEl("summary", { text: t("高级 / 无障碍") });
 		this.field(advanced, t("无障碍标题"), this.model.accTitle, (value) => this.edit((doc) => updateTimelineAccTitle(doc, value), false));
 		this.field(advanced, t("无障碍描述"), this.model.accDescr, (value) => this.edit((doc) => updateTimelineAccDescr(doc, value), false), true);
 		const directionField = this.drawer.createEl("label", { cls: "pg-field" });
