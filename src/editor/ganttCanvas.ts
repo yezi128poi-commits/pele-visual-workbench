@@ -200,7 +200,13 @@ export function mountGanttCanvas(host: HTMLElement, options: CanvasOptions) {
 				const name = row.createDiv({ cls: "pg-gantt-name" });
 				const grip = control(name, t("排序（方向键移动，Shift + 方向键跨组）"), "grip-vertical");
 				grip.addClass("pg-gantt-grip");
-				control(name, task.name).addEventListener("click", () => options.select(task.uid));
+				const taskNameButton = control(name, task.name);
+				taskNameButton.addEventListener("click", () => options.select(task.uid));
+				taskNameButton.addEventListener("dblclick", (event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					options.quickEdit(task.uid, taskNameButton);
+				});
 				const reorder = (sectionUid: string | null, at: number): void => {
 					if (options.edit((next) => moveGanttTask(next, task.uid, sectionUid, at), task.uid)) {
 						Array.from(host.querySelectorAll<HTMLElement>("[data-gantt-task]"))
@@ -244,7 +250,7 @@ export function mountGanttCanvas(host: HTMLElement, options: CanvasOptions) {
 				}
 				const left = (position(date.start) - min) * scale;
 				const width = Math.max(14, (position(date.end) - position(date.start)) * scale);
-				const bar = track.createDiv({ cls: "pg-gantt-bar", attr: { "data-bar": task.uid } });
+				const bar = track.createDiv({ cls: "pg-gantt-bar", attr: { "data-bar": task.uid, tabindex: "0" } });
 				for (const tag of task.tags) bar.addClass("is-" + tag);
 				bar.style.left = left + "px";
 				bar.style.width = width + "px";

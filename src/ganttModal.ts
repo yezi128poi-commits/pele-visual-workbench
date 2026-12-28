@@ -392,12 +392,31 @@ export class GanttModal extends Modal {
 		const dependencies = fields.createEl("fieldset", { cls: "pg-field pg-gantt-field-wide pg-gantt-dependencies" });
 		dependencies.createEl("legend", { text: t("前置任务") });
 		const choices = dependencies.createDiv({ cls: "pg-gantt-dependency-list" });
+		const fallbackStart = (): string => {
+			const absoluteStart = this.model.tasks.find((item) => item.uid !== task.uid && item.start.kind === "date")?.start;
+			const absoluteEnd = this.model.tasks.find((item) => item.uid !== task.uid && item.end.kind === "date")?.end;
+			return absoluteStart?.kind === "date" ? absoluteStart.value
+				: absoluteEnd?.kind === "date" ? absoluteEnd.value
+					: fallbackGanttDate(this.model.dateFormat, this.now);
+		};
+		const updateDependencyHint = (): void => {
+			const ids = Array.from(choices.querySelectorAll<HTMLInputElement>("input:checked"), (check) => check.value);
+			if (task.start.kind !== "after" || ids.length > 0 || startInput.value.trim()) {
+				if (ids.length > 0 && !startInput.value.trim()) startInput.placeholder = t("由前置任务决定");
+				if (ids.length > 0) this.feedback.textContent = "";
+				return;
+			}
+			const fallback = fallbackStart();
+			startInput.placeholder = fallback;
+			this.feedback.textContent = t("已清除前置任务，开始时间将回退为 ") + fallback;
+		};
 		for (const item of this.model.tasks) {
 			if (item.uid === task.uid) continue;
 			const label = choices.createEl("label", { cls: "pg-gantt-dependency-option" });
 			const check = label.createEl("input", { attr: { type: "checkbox", value: item.id } });
 			check.checked = task.start.kind === "after" && task.start.ids.includes(item.id);
 			check.disabled = item.explicitId === null;
+			check.addEventListener("change", updateDependencyHint);
 			label.createSpan({ text: item.name + " · " + item.id });
 			if (item.explicitId === null) label.createSpan({ cls: "pg-gantt-dependency-note", text: t("需显式 ID") });
 		}
@@ -412,11 +431,7 @@ export class GanttModal extends Modal {
 				this.feedback.textContent = t("当前任务没有前置依赖。");
 				return;
 			}
-			const absoluteStart = this.model.tasks.find((item) => item.uid !== task.uid && item.start.kind === "date")?.start;
-			const absoluteEnd = this.model.tasks.find((item) => item.uid !== task.uid && item.end.kind === "date")?.end;
-			const fallback = absoluteStart?.kind === "date" ? absoluteStart.value
-				: absoluteEnd?.kind === "date" ? absoluteEnd.value
-					: fallbackGanttDate(this.model.dateFormat, this.now);
+			const fallback = fallbackStart();
 			if (this.edit((doc) => setGanttTaskStart(doc, task.uid, fallback), task.uid)) {
 				this.feedback.textContent = t("前置依赖已清除，开始时间回退为 ") + fallback;
 			}
@@ -615,6 +630,7 @@ export class GanttModal extends Modal {
 	}
 
 	private save(): Promise<boolean> {
+		if (this.quickEditor && !this.quickEditor.commit()) return Promise.resolve(false);
 		return this.write(this.source());
 	}
 

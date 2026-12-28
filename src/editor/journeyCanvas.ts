@@ -258,7 +258,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 			actors.textContent = task.actors.length > 0 ? task.actors.join(", ") : t("未填参与者");
 			card.append(badge, label, actors);
 			card.addEventListener("pointerdown", (event) => startDrag(event, task.id, card));
-			card.addEventListener("keydown", (event) => onCardKey(event, task.id));
+			card.addEventListener("keydown", (event) => onCardKey(event, task.id, card));
 			card.addEventListener("dblclick", (event) => {
 				event.preventDefault();
 				event.stopPropagation();
@@ -588,7 +588,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 		}, () => { editor = null; }, () => card);
 	};
 
-	const onCardKey = (event: KeyboardEvent, taskId: string): void => {
+	const onCardKey = (event: KeyboardEvent, taskId: string, card: HTMLButtonElement): void => {
 		if (event.key === "Escape" && dragging) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -598,7 +598,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 		if (event.key === "Enter") {
 			event.preventDefault();
 			event.stopPropagation();
-			host.openTask(taskId);
+			openInlineTask(taskId, card);
 			return;
 		}
 		if (event.key === "Delete" || event.key === "Backspace") {

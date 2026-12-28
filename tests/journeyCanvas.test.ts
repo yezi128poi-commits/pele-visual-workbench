@@ -99,7 +99,9 @@ describe("Journey semantic canvas", () => {
 		const { container, openTask, deleteTask, addTask } = setup();
 		const first = card(container);
 		first.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
-		expect(openTask).toHaveBeenCalledWith("t1");
+		expect(document.querySelector(".pg-anchored-editor")).not.toBeNull();
+		expect(openTask).not.toHaveBeenCalled();
+		document.querySelector<HTMLButtonElement>('.pg-anchored-editor button[type="button"]')?.click();
 		first.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Delete" }));
 		expect(deleteTask).toHaveBeenCalledWith("t1");
 		const empty = container.querySelector<HTMLButtonElement>(".pg-journey-empty")!;

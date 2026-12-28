@@ -90,6 +90,75 @@ it("opens a compact task editor from a double-click and writes checked dependenc
 	modal.onClose();
 });
 
+it("opens the compact task editor from the task name and restores focus to either anchor on Escape", () => {
+	const { root, modal } = mount();
+	const name = button(root, "A");
+	name.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+	const editor = root.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+	expect(editor).not.toBeNull();
+	const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+	editor.dispatchEvent(escape);
+	expect(escape.defaultPrevented).toBe(true);
+	expect(document.activeElement).toBe(name);
+
+	const bar = root.querySelector<HTMLElement>(".pg-gantt-bar")!;
+	expect(bar.getAttribute("tabindex")).toBe("0");
+	bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+	root.querySelector<HTMLFormElement>(".pg-anchored-editor")!.dispatchEvent(
+		new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+	);
+	expect(document.activeElement).toBe(bar);
+	modal.onClose();
+});
+
+it("shows the absolute start date immediately when all dependencies are unchecked", () => {
+	const { root, modal } = mount();
+	button(root, "B").click();
+	const start = field(root, "开始时间");
+	const dependency = root.querySelector<HTMLInputElement>('.pg-gantt-dependency-list input[value="a"]')!;
+	dependency.checked = false;
+	dependency.dispatchEvent(new Event("change", { bubbles: true }));
+	expect(start.getAttribute("placeholder")).toBe("2026-01-01");
+	expect(root.querySelector("[role=alert]")?.textContent).toContain("2026-01-01");
+	modal.onClose();
+});
+
+it("commits a valid quick editor draft before Ctrl+S writes", async () => {
+	vi.useFakeTimers();
+	const write = vi.fn().mockResolvedValue({ ok: true as const });
+	const { root, modal } = mount(write);
+	const bar = root.querySelector<HTMLElement>(".pg-gantt-bar")!;
+	bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+	const editor = root.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+	const name = editor.querySelector<HTMLInputElement>("input")!;
+	name.value = "Kickoff saved";
+	name.dispatchEvent(new KeyboardEvent("keydown", {
+		key: "s", ctrlKey: true, bubbles: true, cancelable: true,
+	}));
+	vi.runAllTimers();
+	await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+	expect(write.mock.calls[0]![0]).toContain("Kickoff saved : a,");
+	expect(root.querySelector(".pg-anchored-editor")).toBeNull();
+	modal.onClose();
+});
+
+it("keeps an invalid quick editor open and blocks Ctrl+S", async () => {
+	vi.useFakeTimers();
+	const write = vi.fn().mockResolvedValue({ ok: true as const });
+	const { root, modal } = mount(write);
+	button(root, "A").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+	const editor = root.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+	editor.querySelector<HTMLInputElement>("input")!.value = "  ";
+	editor.dispatchEvent(new KeyboardEvent("keydown", {
+		key: "s", ctrlKey: true, bubbles: true, cancelable: true,
+	}));
+	vi.runAllTimers();
+	await vi.waitFor(() => expect(editor.querySelector("[role=alert]")?.textContent).toContain("任务名不能为空"));
+	expect(editor.isConnected).toBe(true);
+	expect(write).not.toHaveBeenCalled();
+	modal.onClose();
+});
+
 it("adds a task from the compact toolbar and cancels without leaving a drawer form", () => {
 	const { root, modal } = mount();
 	button(root, "新建任务").click();

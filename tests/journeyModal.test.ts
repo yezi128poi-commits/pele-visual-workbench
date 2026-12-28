@@ -188,14 +188,13 @@ describe("JourneyModal", () => {
 		expect(toggle.getAttribute("aria-expanded")).toBe("false");
 	});
 
-	it("Enter on a canvas card opens the drawer and focuses that task name", () => {
+	it("Enter on a canvas card opens the inline editor", () => {
 		const { content } = mount();
 		const first = content.querySelector<HTMLButtonElement>("button.pg-journey-card")!;
 		first.focus();
 		first.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
-		const drawer = content.querySelector<HTMLElement>(".pg-builder-form-drawer")!;
-		expect(drawer.hidden).toBe(false);
-		expect(document.activeElement?.classList.contains("pg-journey-task-name")).toBe(true);
+		expect(content.querySelector(".pg-anchored-editor")).not.toBeNull();
+		expect(content.querySelector<HTMLElement>(".pg-builder-form-drawer")?.hidden).toBe(true);
 	});
 
 	it("deleting the first section moves its tasks to unfiled and keeps them before the next section", async () => {
