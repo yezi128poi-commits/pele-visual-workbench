@@ -123,6 +123,21 @@ it("shows the absolute start date immediately when all dependencies are unchecke
 	modal.onClose();
 });
 
+it("shows the fallback date immediately when quick-edit dependencies are all unchecked", () => {
+	const { root, modal } = mount();
+	const bar = button(root, "平移 · B").closest<HTMLElement>(".pg-gantt-row")?.querySelector<HTMLElement>(".pg-gantt-bar")!;
+	bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+	const editor = root.querySelector<HTMLFormElement>(".pg-anchored-editor")!;
+	const start = editor.querySelectorAll<HTMLInputElement>("input")[1]!;
+	const dependency = editor.querySelector<HTMLInputElement>('input[type="checkbox"][value="a"]')!;
+	expect(dependency.checked).toBe(true);
+	dependency.checked = false;
+	dependency.dispatchEvent(new Event("change", { bubbles: true }));
+	expect(start.value).toBe("");
+	expect(start.placeholder).toBe("2026-01-01");
+	modal.onClose();
+});
+
 it("commits a valid quick editor draft before Ctrl+S writes", async () => {
 	vi.useFakeTimers();
 	const write = vi.fn().mockResolvedValue({ ok: true as const });

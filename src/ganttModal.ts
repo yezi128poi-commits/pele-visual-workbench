@@ -265,6 +265,26 @@ export class GanttModal extends Modal {
 				dependencies.querySelectorAll<HTMLInputElement>("input:checked"),
 				(input) => input.value,
 			);
+			const updateDependencyHint = (): void => {
+				const ids = checks();
+				if (task.start.kind !== "after" || ids.length > 0 || start.value.trim()) {
+					if (ids.length > 0 && !start.value.trim()) start.placeholder = t("由前置任务决定");
+					return;
+				}
+				const absoluteStart = this.model.tasks.find(
+					(item) => item.uid !== task.uid && item.start.kind === "date",
+				)?.start;
+			const absoluteEnd = this.model.tasks.find(
+					(item) => item.uid !== task.uid && item.end.kind === "date",
+				)?.end;
+			const fallback = absoluteStart?.kind === "date" ? absoluteStart.value
+				: absoluteEnd?.kind === "date" ? absoluteEnd.value
+					: fallbackGanttDate(this.model.dateFormat, this.now);
+			start.placeholder = fallback;
+			};
+		dependencies.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach((checkbox) => {
+			checkbox.addEventListener("change", updateDependencyHint);
+		});
 			return () => {
 				if (!name.value.trim()) return t("任务名不能为空。");
 				const ids = checks();
