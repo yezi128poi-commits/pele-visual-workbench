@@ -34,9 +34,13 @@ afterEach(() => {
 describe("editor skin sync settings", () => {
 	it("defaults to off and only opens for an explicit boolean true", () => {
 		expect(normalizeAppearance(undefined).syncEditor).toBe(false);
-		expect(normalizeAppearance({ skin: "paper", scope: "app" }).syncEditor).toBe(false);
-		expect(normalizeAppearance({ skin: "paper", scope: "app", syncEditor: true }).syncEditor).toBe(true);
-		expect(normalizeAppearance({ skin: "paper", scope: "app", syncEditor: "true" as unknown as boolean }).syncEditor).toBe(false);
+		expect(normalizeAppearance({ skin: "mist", scope: "app" }).syncEditor).toBe(false);
+		expect(normalizeAppearance({ skin: "mist", scope: "app", syncEditor: true }).syncEditor).toBe(true);
+		expect(normalizeAppearance({ skin: "mist", scope: "app", syncEditor: "true" as unknown as boolean }).syncEditor).toBe(false);
+		expect(normalizeAppearance({ skin: "slate" as never }).skin).toBe("mist");
+		expect(normalizeAppearance({ skin: "paper" as never }).skin).toBe("coral");
+		expect(normalizeAppearance({ skin: "warm" as never }).skin).toBe("matcha");
+		expect(normalizeAppearance({ skin: "ink" as never }).skin).toBe("obsidian");
 	});
 
 	it("adds the sync attribute only when enabled, and updates it live", () => {
@@ -44,39 +48,39 @@ describe("editor skin sync settings", () => {
 		modal.className = "pg-modal";
 		document.body.appendChild(modal);
 
-		applyAppearance({ skin: "paper", scope: "app", syncEditor: false });
-		expect(modal.classList.contains("pele-skin-paper")).toBe(true);
+		applyAppearance({ skin: "mist", scope: "app", syncEditor: false });
+		expect(modal.classList.contains("pele-skin-mist")).toBe(true);
 		expect(modal.hasAttribute(SKIN_SYNC_ATTR)).toBe(false);
 
-		applyAppearance({ skin: "paper", scope: "app", syncEditor: true });
-		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("paper");
+		applyAppearance({ skin: "mist", scope: "app", syncEditor: true });
+		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("mist");
 
-		applyAppearance({ skin: "ink", scope: "app", syncEditor: true });
-		expect(modal.classList.contains("pele-skin-ink")).toBe(true);
-		expect(modal.classList.contains("pele-skin-paper")).toBe(false);
-		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("ink");
+		applyAppearance({ skin: "wisteria", scope: "app", syncEditor: true });
+		expect(modal.classList.contains("pele-skin-wisteria")).toBe(true);
+		expect(modal.classList.contains("pele-skin-mist")).toBe(false);
+		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("wisteria");
 
-		applyAppearance({ skin: "ink", scope: "app", syncEditor: false });
+		applyAppearance({ skin: "wisteria", scope: "app", syncEditor: false });
 		expect(modal.hasAttribute(SKIN_SYNC_ATTR)).toBe(false);
-		expect(modal.classList.contains("pele-skin-ink")).toBe(true);
+		expect(modal.classList.contains("pele-skin-wisteria")).toBe(true);
 	});
 
 	it("never attaches sync to obsidian, and closing clears both class and attribute", () => {
 		const modal = document.createElement("div");
 		modal.className = "pg-modal";
 		document.body.appendChild(modal);
-		applyAppearance({ skin: "warm", scope: "editor", syncEditor: true });
-		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("warm");
+		applyAppearance({ skin: "matcha", scope: "editor", syncEditor: true });
+		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("matcha");
 
 		clearEditorAppearance(modal);
 		expect(modal.hasAttribute(SKIN_SYNC_ATTR)).toBe(false);
-		expect(modal.classList.contains("pele-skin-warm")).toBe(false);
+		expect(modal.classList.contains("pele-skin-matcha")).toBe(false);
 
 		decorateEditorSkin(modal);
-		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("warm");
+		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("matcha");
 		applyAppearance({ skin: "obsidian", scope: "app", syncEditor: true });
 		expect(modal.hasAttribute(SKIN_SYNC_ATTR)).toBe(false);
-		expect(modal.classList.contains("pele-skin-warm")).toBe(false);
+		expect(modal.classList.contains("pele-skin-matcha")).toBe(false);
 	});
 
 	it("keeps chart scope independent from editor sync", () => {
@@ -84,35 +88,35 @@ describe("editor skin sync settings", () => {
 		modal.className = "pg-skin-preview";
 		document.body.appendChild(modal);
 
-		applyAppearance({ skin: "slate", scope: "editor", syncEditor: true });
-		expect(document.body.classList.contains("pele-skin-slate")).toBe(false);
-		expect(modal.classList.contains("pele-skin-slate")).toBe(true);
-		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("slate");
+		applyAppearance({ skin: "coral", scope: "editor", syncEditor: true });
+		expect(document.body.classList.contains("pele-skin-coral")).toBe(false);
+		expect(modal.classList.contains("pele-skin-coral")).toBe(true);
+		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("coral");
 
-		applyAppearance({ skin: "slate", scope: "app", syncEditor: true });
-		expect(document.body.classList.contains("pele-skin-slate")).toBe(true);
-		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("slate");
+		applyAppearance({ skin: "coral", scope: "app", syncEditor: true });
+		expect(document.body.classList.contains("pele-skin-coral")).toBe(true);
+		expect(modal.getAttribute(SKIN_SYNC_ATTR)).toBe("coral");
 	});
 
 	it("uses the same selector contract for the settings preview", () => {
 		const preview = document.createElement("div");
 		preview.className = "pg-skin-preview";
 		document.body.appendChild(preview);
-		applyAppearance({ skin: "paper", scope: "app", syncEditor: true });
-		expect(preview.getAttribute(SKIN_SYNC_ATTR)).toBe("paper");
-		const light = block(`body.theme-light :is(${containers})[data-skin-sync="paper"]`);
-		expect(light["--pg-surface"]).toBe("#fdfbf7");
-		expect(light["--pg-radius"]).toBe("4px");
+		applyAppearance({ skin: "coral", scope: "app", syncEditor: true });
+		expect(preview.getAttribute(SKIN_SYNC_ATTR)).toBe("coral");
+		const light = block(`body.theme-light :is(${containers})[data-skin-sync="coral"]`);
+		expect(light["--pg-surface"]).toBe("#FFFFFF");
+		expect(light["--pg-radius"]).toBe("8px");
 	});
 });
 
 describe("editor skin token blocks", () => {
 	it("defines light and dark tokens for all four non-obsidian skins", () => {
 		const expected: Record<string, [string, string, string]> = {
-			paper: ["#fdfbf7", "#2d2b29", "4px"],
-			ink: ["#ffffff", "#161616", "0px"],
-			slate: ["#3a4048", "#202328", "6px"],
-			warm: ["#f4ebd9", "#36332e", "8px"],
+			mist: ["#FFFFFF", "#11161E", "8px"],
+			wisteria: ["#FFFFFF", "#14131E", "8px"],
+			matcha: ["#FFFFFF", "#111A16", "8px"],
+			coral: ["#FFFFFF", "#121620", "8px"],
 		};
 		for (const [skin, [lightSurface, darkSurface, radius]] of Object.entries(expected)) {
 			const light = block(`body.theme-light :is(${containers})[data-skin-sync="${skin}"]`);
@@ -139,7 +143,7 @@ describe("editor skin token blocks", () => {
 	});
 
 	it("does not let the sync layer override semantic error, success or shadow tokens", () => {
-		for (const skin of ["paper", "ink", "slate", "warm"]) {
+		for (const skin of ["mist", "wisteria", "matcha", "coral"]) {
 			const light = block(`body.theme-light :is(${containers})[data-skin-sync="${skin}"]`);
 			for (const token of ["--pg-color-error", "--pg-color-success", "--pg-color-info-text", "--pg-text-faint", "--pg-selection-ring", "--pg-connect-ring", "--pg-shadow-card", "--pg-shadow-overlay", "--pg-shadow-toast"]) {
 				expect(light[token], skin + " " + token).toBeUndefined();

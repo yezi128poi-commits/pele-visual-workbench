@@ -92,10 +92,10 @@ export class PeleSettingTab extends PluginSettingTab {
 			.setDesc(t("作用于 Pele 图：节点、连线、文字、饼图系列色等。默认「跟随 Obsidian」不写任何变量。"))
 			.addDropdown((drop) => {
 				drop.addOption("obsidian", t("跟随 Obsidian（默认）"));
-				drop.addOption("paper", t("纸感"));
-				drop.addOption("ink", t("墨线"));
-				drop.addOption("slate", t("石板"));
-				drop.addOption("warm", t("暖砂"));
+				drop.addOption("mist", t("冰川薄雾"));
+				drop.addOption("wisteria", t("紫藤空气"));
+				drop.addOption("matcha", t("抹茶晨露"));
+				drop.addOption("coral", t("珊瑚晨曦"));
 				drop.setValue(this.plugin.settings.appearance.skin);
 				drop.onChange(async (value) => {
 					this.plugin.settings.appearance.skin = (SKIN_IDS as string[]).includes(value) ? (value as SkinId) : "obsidian";
@@ -203,7 +203,7 @@ export class PeleSettingTab extends PluginSettingTab {
 			return;
 		}
 		try {
-			mountSvg(chart, pele.render("flowchart LR\n  A[纸感] --> B[墨线]").svg);
+			mountSvg(chart, pele.render("flowchart LR\n  A[冰川薄雾] --> B[珊瑚晨曦]").svg);
 		} catch {
 			chart.setText(t("预览渲染失败"));
 		}

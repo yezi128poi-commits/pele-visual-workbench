@@ -9,7 +9,7 @@
  * - 默认 `obsidian` 不写任何变量，保持宿主原样。
  */
 
-export type SkinId = "obsidian" | "paper" | "ink" | "slate" | "warm";
+export type SkinId = "obsidian" | "mist" | "wisteria" | "matcha" | "coral";
 export type AppearanceScope = "app" | "editor";
 
 export interface AppearanceSettings {
@@ -41,125 +41,125 @@ interface SkinDefinition {
 }
 
 const SKINS: Record<Exclude<SkinId, "obsidian">, SkinDefinition> = {
-	paper: {
-		label: "纸感",
+	mist: {
+		label: "冰川薄雾",
 		light: {
-			bg: "#fbf7ef",
-			fg: "#2b2a26",
-			muted: "#7c766a",
-			line: "#5b564d",
-			surface: "#f2ede2",
-			surfaceAlt: "#eae3d5",
-			border: "#d6cdbc",
-			accent: "#a9572f",
-			critical: "#b23a2b",
-			radius: "6px",
-			series: ["#2f6f8f", "#3f8a6e", "#b7791f", "#a34d6b", "#5b6fa8", "#7a8f3f", "#8a5a9e", "#4f7f7f"],
-		},
-		dark: {
-			bg: "#201f1c",
-			fg: "#eee8dc",
-			muted: "#a9a294",
-			line: "#d3ccbe",
-			surface: "#2a2824",
-			surfaceAlt: "#34312b",
-			border: "#4a463e",
-			accent: "#e0a070",
-			critical: "#ff7a6b",
-			radius: "6px",
-			series: ["#79b6d4", "#77c3a3", "#e0b25f", "#d98aa8", "#93a6df", "#b4c474", "#c39bd8", "#86c1c1"],
-		},
-	},
-	ink: {
-		label: "墨线",
-		light: {
-			bg: "#ffffff",
-			fg: "#111111",
-			muted: "#666666",
-			line: "#222222",
-			surface: "#f4f4f4",
-			surfaceAlt: "#e8e8e8",
-			border: "#b9b9b9",
-			accent: "#111111",
-			critical: "#b00020",
-			radius: "2px",
-			series: ["#111111", "#3a3a3a", "#5c5c5c", "#707070", "#8a8a8a", "#2e2e2e", "#666666", "#4a4a4a"],
-		},
-		dark: {
-			bg: "#111111",
-			fg: "#f2f2f2",
-			muted: "#a8a8a8",
-			line: "#f2f2f2",
-			surface: "#1b1b1b",
-			surfaceAlt: "#242424",
-			border: "#3a3a3a",
-			accent: "#f2f2f2",
-			critical: "#ff6b6b",
-			radius: "2px",
-			series: ["#f2f2f2", "#d0d0d0", "#aaaaaa", "#888888", "#7c7c7c", "#e0e0e0", "#bbbbbb", "#999999"],
-		},
-	},
-	slate: {
-		label: "石板",
-		light: {
-			bg: "#f5f7fa",
-			fg: "#1f2933",
-			muted: "#64748b",
-			line: "#334155",
-			surface: "#eef2f7",
-			surfaceAlt: "#e2e8f0",
-			border: "#cbd5e1",
-			accent: "#3b6ea5",
-			critical: "#c2410c",
+			bg: "#FFFFFF",
+			fg: "#1B2838",
+			muted: "#64788E",
+			line: "#6E8CA8",
+			surface: "#F0FAFE",
+			surfaceAlt: "#EBF9F7",
+			border: "#9CD8F7",
+			accent: "#4E8BFF",
+			critical: "#F27474",
 			radius: "8px",
-			series: ["#3b6ea5", "#3f8a6e", "#b7791f", "#a34d6b", "#5b6fa8", "#7a8f3f", "#8a5a9e", "#4f7f7f"],
+			series: ["#70C4FA", "#8CE8DF", "#4E8BFF", "#9BB5FF", "#6AD7EB", "#A6E3C5", "#87A8FF", "#B5D9FF"],
 		},
 		dark: {
-			bg: "#151b24",
-			fg: "#e6edf5",
-			muted: "#9aa8ba",
-			line: "#c7d2e0",
-			surface: "#1d2632",
-			surfaceAlt: "#263140",
-			border: "#3a4758",
-			accent: "#7fb2e5",
-			critical: "#ff8a65",
+			bg: "#11161E",
+			fg: "#EAF2FA",
+			muted: "#8DA2B8",
+			line: "#7E97B0",
+			surface: "#182330",
+			surfaceAlt: "#15262B",
+			border: "#2D4A66",
+			accent: "#70C4FA",
+			critical: "#F89090",
 			radius: "8px",
-			series: ["#7fb2e5", "#79c6a5", "#e0b25f", "#d98aa8", "#93a6df", "#b4c474", "#c39bd8", "#86c1c1"],
+			series: ["#70C4FA", "#7EE0D6", "#5E9BFF", "#A2B8FF", "#6CD6EA", "#8EDBB8", "#8EACFF", "#A8D2FF"],
 		},
 	},
-	warm: {
-		label: "暖砂",
+	wisteria: {
+		label: "紫藤空气",
 		light: {
-			bg: "#fff8ee",
-			fg: "#3a2f28",
-			muted: "#8a7565",
-			line: "#5a463a",
-			surface: "#f7ecdf",
-			surfaceAlt: "#efe0cf",
-			border: "#d9c3ac",
-			accent: "#c2703d",
-			critical: "#b3261e",
-			radius: "10px",
-			series: ["#b35c2e", "#3f8a6e", "#b7791f", "#a34d6b", "#5b6fa8", "#7a8f3f", "#8a5a9e", "#4f7f7f"],
+			bg: "#FFFFFF",
+			fg: "#241E38",
+			muted: "#746C8E",
+			line: "#7F75A3",
+			surface: "#F7F4FE",
+			surfaceAlt: "#FDF2F9",
+			border: "#D5C2FA",
+			accent: "#87A8FF",
+			critical: "#EE7F86",
+			radius: "8px",
+			series: ["#C6A8FC", "#F7C2E4", "#87A8FF", "#DFB8FA", "#A5C4FF", "#F5B2D4", "#B5AEFC", "#9CD6F5"],
 		},
 		dark: {
-			bg: "#241d18",
-			fg: "#f2e7db",
-			muted: "#b3a08d",
-			line: "#e0d1c0",
-			surface: "#30261f",
-			surfaceAlt: "#3b3028",
-			border: "#55463b",
-			accent: "#e8a06f",
-			critical: "#ff8a7a",
-			radius: "10px",
-			series: ["#e0955f", "#79c6a5", "#e0b25f", "#d98aa8", "#93a6df", "#b4c474", "#c39bd8", "#86c1c1"],
+			bg: "#14131E",
+			fg: "#EFEBF9",
+			muted: "#9E96B8",
+			line: "#8F86AD",
+			surface: "#1F1C2E",
+			surfaceAlt: "#281E2C",
+			border: "#463D66",
+			accent: "#C6A8FC",
+			critical: "#F49298",
+			radius: "8px",
+			series: ["#C6A8FC", "#F0B6DB", "#87A8FF", "#D9B0FA", "#9EBFFF", "#EDA4CA", "#B2ABFC", "#94CEE8"],
+		},
+	},
+	matcha: {
+		label: "抹茶晨露",
+		light: {
+			bg: "#FFFFFF",
+			fg: "#1B2E26",
+			muted: "#5F7A6D",
+			line: "#5E8774",
+			surface: "#EFFAF4",
+			surfaceAlt: "#F7FBEB",
+			border: "#96E0AA",
+			accent: "#4FC098",
+			critical: "#EE7F76",
+			radius: "8px",
+			series: ["#96E0AA", "#6FD4B0", "#CFE88E", "#4FC098", "#8AE3C8", "#B5E69A", "#70C4FA", "#A2EFE8"],
+		},
+		dark: {
+			bg: "#111A16",
+			fg: "#E8F4ED",
+			muted: "#89A898",
+			line: "#7AA18E",
+			surface: "#182921",
+			surfaceAlt: "#1E291C",
+			border: "#2F5442",
+			accent: "#6ED4AF",
+			critical: "#F28B82",
+			radius: "8px",
+			series: ["#85D69B", "#63C9A5", "#B8D47C", "#4FC098", "#7ED6BB", "#A2D688", "#70C4FA", "#8DE0D8"],
+		},
+	},
+	coral: {
+		label: "珊瑚晨曦",
+		light: {
+			bg: "#FFFFFF",
+			fg: "#212836",
+			muted: "#6E778A",
+			line: "#79889E",
+			surface: "#F2F8FF",
+			surfaceAlt: "#FFF3F4",
+			border: "#B2DAFF",
+			accent: "#FC9272",
+			critical: "#E55C50",
+			radius: "8px",
+			series: ["#B2DAFF", "#FFB0BA", "#FC9E82", "#8DC4FA", "#FAC4CC", "#96E0AA", "#C6A8FC", "#FFE89B"],
+		},
+		dark: {
+			bg: "#121620",
+			fg: "#EDF1F7",
+			muted: "#939EB2",
+			line: "#8492A8",
+			surface: "#1B2230",
+			surfaceAlt: "#232030",
+			border: "#374A6B",
+			accent: "#FF9E94",
+			critical: "#FF8A80",
+			radius: "8px",
+			series: ["#8DC4FA", "#F5A3B2", "#FF9E94", "#75B2ED", "#EBB8C5", "#7ED1A2", "#B89DF2", "#E8D080"],
 		},
 	},
 };
 
-export const SKIN_IDS: SkinId[] = ["obsidian", "paper", "ink", "slate", "warm"];
+export const SKIN_IDS: SkinId[] = ["obsidian", "mist", "wisteria", "matcha", "coral"];
 export const DEFAULT_APPEARANCE: AppearanceSettings = { skin: "obsidian", scope: "app", syncEditor: false };
 
 const STYLE_ID = "pele-editor-skin-styles";
@@ -174,7 +174,11 @@ export function isAppearanceScope(value: string): value is AppearanceScope {
 }
 
 export function skinIdOf(value: string | undefined): SkinId {
-	return value && isSkinId(value) ? value : "obsidian";
+	if (value && isSkinId(value)) return value;
+	if (value === "slate") return "mist";
+	if (value === "paper") return "coral";
+	if (value === "warm") return "matcha";
+	return "obsidian";
 }
 
 /** 旧设置没有 syncEditor 时一律按 false 处理，只有显式 true 才开启。 */

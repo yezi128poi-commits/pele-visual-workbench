@@ -227,13 +227,13 @@ describe("EditorRuntime resources", () => {
 		const original = getAppearance();
 		const modalEl = document.createElement("div");
 		try {
-			applyAppearance({ skin: "paper", scope: "editor", syncEditor: true });
+			applyAppearance({ skin: "mist", scope: "editor", syncEditor: true });
 			const { runtime } = setup({ modalEl });
 
-			expect(modalEl.classList.contains("pele-skin-paper")).toBe(true);
-			expect(modalEl.getAttribute("data-skin-sync")).toBe("paper");
+			expect(modalEl.classList.contains("pele-skin-mist")).toBe(true);
+			expect(modalEl.getAttribute("data-skin-sync")).toBe("mist");
 			runtime.dispose();
-			expect(modalEl.classList.contains("pele-skin-paper")).toBe(false);
+			expect(modalEl.classList.contains("pele-skin-mist")).toBe(false);
 			expect(modalEl.hasAttribute("data-skin-sync")).toBe(false);
 		} finally {
 			applyAppearance(original);

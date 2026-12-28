@@ -6,6 +6,7 @@ import {
 	disposeAppearance,
 	isAppearanceScope,
 	isSkinId,
+	SKIN_IDS,
 	skinClass,
 	skinCss,
 	skinSeries,
@@ -18,52 +19,52 @@ afterEach(() => disposeAppearance());
 describe("appearance skins", () => {
 	it("generates zero-specificity rules and only verified Pele tokens", () => {
 		const css = skinCss();
-		expect(css).toContain(":where(body.theme-light.pele-skin-paper) :where(svg.pele)");
-		expect(css).toContain(":where(body.theme-light) :where(.pele-skin-paper) :where(svg.pele)");
+		expect(css).toContain(":where(body.theme-light.pele-skin-mist) :where(svg.pele)");
+		expect(css).toContain(":where(body.theme-light) :where(.pele-skin-mist) :where(svg.pele)");
 		expect(css).toContain("--pele-surface:");
 		expect(css).toContain("--pele-series-8:");
 		expect(css).not.toContain("--pele-font");
 	});
 
 	it("app scope puts the class on body; editor scope leaves notes alone", () => {
-		applyAppearance({ skin: "paper", scope: "app", syncEditor: false });
-		expect(document.body.classList.contains("pele-skin-paper")).toBe(true);
+		applyAppearance({ skin: "mist", scope: "app", syncEditor: false });
+		expect(document.body.classList.contains("pele-skin-mist")).toBe(true);
 		expect(document.getElementById("pele-editor-skin-styles")).not.toBeNull();
 
-		applyAppearance({ skin: "paper", scope: "editor", syncEditor: false });
-		expect(document.body.classList.contains("pele-skin-paper")).toBe(false);
+		applyAppearance({ skin: "mist", scope: "editor", syncEditor: false });
+		expect(document.body.classList.contains("pele-skin-mist")).toBe(false);
 		const modal = document.createElement("div");
 		modal.className = "pg-modal";
 		document.body.appendChild(modal);
 		decorateEditorSkin(modal);
-		expect(modal.classList.contains("pele-skin-paper")).toBe(true);
+		expect(modal.classList.contains("pele-skin-mist")).toBe(true);
 
 		applyAppearance({ skin: "obsidian", scope: "app", syncEditor: false });
-		expect(document.body.classList.contains("pele-skin-paper")).toBe(false);
-		expect(modal.classList.contains("pele-skin-paper")).toBe(false);
+		expect(document.body.classList.contains("pele-skin-mist")).toBe(false);
+		expect(modal.classList.contains("pele-skin-mist")).toBe(false);
 		expect(document.getElementById("pele-editor-skin-styles")).toBeNull();
 		modal.remove();
 	});
 
 	it("dispose removes body, open editor, and injected style artifacts", () => {
-		applyAppearance({ skin: "warm", scope: "app", syncEditor: false });
+		applyAppearance({ skin: "matcha", scope: "app", syncEditor: false });
 		const modal = document.createElement("div");
 		modal.className = "pg-modal";
 		document.body.appendChild(modal);
 		decorateEditorSkin(modal);
-		expect(document.body.classList.contains("pele-skin-warm")).toBe(true);
-		expect(modal.classList.contains("pele-skin-warm")).toBe(true);
+		expect(document.body.classList.contains("pele-skin-matcha")).toBe(true);
+		expect(modal.classList.contains("pele-skin-matcha")).toBe(true);
 		expect(document.getElementById("pele-editor-skin-styles")).not.toBeNull();
 
 		disposeAppearance();
-		expect(document.body.classList.contains("pele-skin-warm")).toBe(false);
-		expect(modal.classList.contains("pele-skin-warm")).toBe(false);
+		expect(document.body.classList.contains("pele-skin-matcha")).toBe(false);
+		expect(modal.classList.contains("pele-skin-matcha")).toBe(false);
 		expect(document.getElementById("pele-editor-skin-styles")).toBeNull();
 		modal.remove();
 	});
 
 
-	it("keeps ink series readable with Pele's fixed slice label color", () => {
+	it("keeps series readable with the ink Pele actually selects for each slice", () => {
 		const contrast = (a: string, b: string): number => {
 			const lum = (hex: string): number => {
 				const h = hex.replace("#", "");
@@ -78,24 +79,32 @@ describe("appearance skins", () => {
 			return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 		};
 
-		// Pele 在浅色主题给扇区标签固定白字，在深色主题固定 #111；系列色必须让这层文字可读。
-		const light = skinSeries("ink", "light");
-		const dark = skinSeries("ink", "dark");
-		expect(light).not.toBeNull();
-		expect(dark).not.toBeNull();
-		for (const color of light ?? []) expect(contrast(color, "#ffffff")).toBeGreaterThanOrEqual(3.4);
-		for (const color of dark ?? []) expect(contrast(color, "#111111")).toBeGreaterThanOrEqual(4.5);
+		// Pele picks --pele-fg-on-light (#1f1f1f) or --pele-fg-on-dark (#fff) per slice luminance.
+		for (const skin of ["mist", "wisteria", "matcha", "coral"] as const) {
+			for (const theme of ["light", "dark"] as const) {
+				for (const color of skinSeries(skin, theme) ?? []) {
+					const ink = contrast(color, "#1f1f1f") >= contrast(color, "#ffffff") ? "#1f1f1f" : "#ffffff";
+					expect(contrast(color, ink), `${skin} ${theme} ${color}`).toBeGreaterThanOrEqual(4.5);
+				}
+			}
+		}
 		expect(skinSeries("obsidian", "light")).toBeNull();
 	});
 
 	it("normalizes unknown ids and scopes", () => {
-		expect(skinIdOf("ink")).toBe("ink");
+		expect(SKIN_IDS).toEqual(["obsidian", "mist", "wisteria", "matcha", "coral"]);
+		expect(skinIdOf("mist")).toBe("mist");
+		expect(skinIdOf("slate")).toBe("mist");
+		expect(skinIdOf("paper")).toBe("coral");
+		expect(skinIdOf("warm")).toBe("matcha");
+		expect(skinIdOf("ink")).toBe("obsidian");
 		expect(skinIdOf("nope")).toBe("obsidian");
-		expect(isSkinId("slate")).toBe(true);
+		expect(isSkinId("wisteria")).toBe(true);
+		expect(isSkinId("slate")).toBe(false);
 		expect(isSkinId("nope")).toBe(false);
 		expect(isAppearanceScope("editor")).toBe(true);
 		expect(isAppearanceScope("elsewhere")).toBe(false);
-		expect(skinClass("warm")).toBe("pele-skin-warm");
+		expect(skinClass("coral")).toBe("pele-skin-coral");
 	});
 });
 

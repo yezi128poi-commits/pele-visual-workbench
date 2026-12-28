@@ -54,12 +54,12 @@ describe("导出快照以当前草稿为准", () => {
 	it("仅弹窗皮肤的快照作用域会带进离屏容器", async () => {
 		const stale = staleSvg("旧标题");
 		const modal = document.createElement("div");
-		modal.className = "pg-modal pele-skin-ink";
-		modal.setAttribute("data-skin-sync", "ink");
+		modal.className = "pg-modal pele-skin-wisteria";
+		modal.setAttribute("data-skin-sync", "wisteria");
 		document.body.appendChild(modal);
 		const original = window.getComputedStyle;
 		vi.spyOn(window, "getComputedStyle").mockImplementation(((el: Element) => {
-			const skinned = Boolean(el.closest?.(".pele-skin-ink"));
+			const skinned = Boolean(el.closest?.(".pele-skin-wisteria"));
 			return {
 				getPropertyValue: (prop: string) => {
 					if (prop === "--pele-bg") return "#000000";
