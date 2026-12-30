@@ -5,8 +5,7 @@
       "*.ts",
       "src/**",
       "tests/**",
-      "scripts/**",
-      "!!scripts/archive"
+      "scripts/**"
     ]
   },
   "linter": {
