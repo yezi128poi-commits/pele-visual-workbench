@@ -1,35 +1,9 @@
 import esbuild from "esbuild";
 import { readFile, writeFile } from "node:fs/promises";
 import process from "node:process";
+import { buildStyles, stylesOutput } from "./scripts/build-styles.mjs";
 
 const prod = process.argv[2] === "production";
-
-// Keep the original cascade order, including the late layout and skin overrides.
-const styleFiles = [
-  "editor-shell.css",
-  "flowchart.css",
-  "chart-appearance.css",
-  "code-drawer.css",
-  "floating-ui.css",
-  "note-entry.css",
-  "templates-help.css",
-  "data-forms.css",
-  "builder.css",
-  "journey-canvas.css",
-  "quadrant.css",
-  "journey-form.css",
-  "form-layout.css",
-  "flowchart-layout.css",
-  "mindmap.css",
-  "source.css",
-  "toast.css",
-  "excalidraw.css",
-  "editor-skin.css",
-  "wardley.css",
-  "kanban.css",
-  "timeline.css",
-  "gantt.css",
-];
 
 if (prod) {
   const [pkg, manifest] = await Promise.all(
@@ -44,9 +18,7 @@ if (prod) {
   }
 }
 
-const styles = await Promise.all(
-  styleFiles.map((file) => readFile(new URL(`src/styles/${file}`, import.meta.url))),
-);
+const styles = await buildStyles();
 
 await esbuild.build({
   entryPoints: ["src/main.ts"],
@@ -62,4 +34,4 @@ await esbuild.build({
   logLevel: "info",
 });
 
-await writeFile(new URL("styles.css", import.meta.url), Buffer.concat(styles));
+await writeFile(stylesOutput, styles);
