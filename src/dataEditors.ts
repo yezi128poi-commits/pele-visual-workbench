@@ -11,6 +11,7 @@ import { showToast } from "./toast";
 import { friendlyRendererError } from "./validate";
 import { parsePie, type PieDoc } from "./dataModel";
 
+// 兼容既有调用的模型导入路径。
 export { detectKind, parsePie, serializePie } from "./dataModel";
 export type { DataKind, PieDoc } from "./dataModel";
 
@@ -21,6 +22,7 @@ export interface DataEditorOptions extends EditorModalOptions {
 	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 }
 
+/** 饼图编辑弹窗。表单操作更新草稿与预览，显式保存时写回。 */
 export class DataEditorModal extends Modal {
 	private host: EditorModalHost | null = null;
 	private readonly form: PieForm;
@@ -35,7 +37,7 @@ export class DataEditorModal extends Modal {
 	constructor(private readonly opts: DataEditorOptions) {
 		super(opts.app);
 		this.form = new PieForm(opts.initial ?? parsePie(opts.source), {
-			touch: (writeBack) => this.touch(writeBack),
+			touch: () => this.touch(),
 			renderPreview: () => this.renderPreview(),
 			setStatus: (state, message) => this.status.set(state, message),
 		});
@@ -141,10 +143,9 @@ export class DataEditorModal extends Modal {
 		return this.form.source();
 	}
 
-	private touch(writeBack = true): void {
+	private touch(): void {
 		this.markDirty();
 		this.renderPreview();
-		void writeBack;
 	}
 
 	private markClean(): void {
