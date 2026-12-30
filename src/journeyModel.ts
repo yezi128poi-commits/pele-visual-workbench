@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * User journey 的结构化模型。
  *
@@ -151,7 +152,7 @@ function lineOf(layout: JourneyLayout, bodyIndex: number): number {
 function fail(layout: JourneyLayout, bodyIndex: number, detail: string): never {
 	const raw = layout.body[bodyIndex] ?? "";
 	throw new JourneyUnsupportedError(
-		"这个用户旅程暂不支持结构化编辑：" + detail + "，请直接编辑源码。",
+		t("这个用户旅程暂不支持结构化编辑：{0}，请直接编辑源码。", detail),
 		lineOf(layout, bodyIndex),
 		raw.trim(),
 	);
@@ -159,15 +160,15 @@ function fail(layout: JourneyLayout, bodyIndex: number, detail: string): never {
 
 function safeText(value: string, what: string, allowColon = false): string {
 	const text = value.trim();
-	if (!text) throw new Error(what + "不能为空。");
+	if (!text) throw new Error(what + t("不能为空。"));
 	if (allowColon ? /[#;]/.test(text) : /[:#;]/.test(text)) {
-		throw new Error(what + (allowColon ? "不能包含井号或分号。" : "不能包含英文冒号、井号或分号。"));
+		throw new Error(what + (allowColon ? t("不能包含井号或分号。") : t("不能包含英文冒号、井号或分号。")));
 	}
 	return text;
 }
 
 function scoreOf(raw: string): JourneyScore {
-	if (!/^[1-5]$/.test(raw)) throw new Error("评分必须是 1–5 的整数。");
+	if (!/^[1-5]$/.test(raw)) throw new Error(t("评分必须是 1–5 的整数。"));
 	return Number(raw) as JourneyScore;
 }
 
@@ -175,7 +176,7 @@ function parseTitle(layout: JourneyLayout, bodyIndex: number): HeaderSlot {
 	const raw = layout.body[bodyIndex];
 	const { code, suffix } = splitComment(raw);
 	const match = code.match(/^(\s*)title\b\s+(.*?)\s*$/i);
-	if (!match || !match[2].trim()) fail(layout, bodyIndex, "title 行没有标题文字");
+	if (!match || !match[2].trim()) fail(layout, bodyIndex, t("title 行没有标题文字"));
 	return {
 		kind: "title",
 		raw,
@@ -191,7 +192,7 @@ function parseAccTitle(layout: JourneyLayout, bodyIndex: number): HeaderSlot {
 	const raw = layout.body[bodyIndex];
 	const { code, suffix } = splitComment(raw);
 	const match = code.match(/^(\s*)accTitle\s*:\s*(.*?)\s*$/i);
-	if (!match) fail(layout, bodyIndex, "accTitle 行格式不正确");
+	if (!match) fail(layout, bodyIndex, t("accTitle 行格式不正确"));
 	return {
 		kind: "accTitle",
 		raw,
@@ -218,15 +219,15 @@ function parseAccDescr(layout: JourneyLayout, bodyIndex: number): HeaderSlot {
 			suffix,
 		};
 	}
-	if (!/^\s*accDescr\s*\{\s*$/i.test(code)) fail(layout, bodyIndex, "accDescr 行格式不正确");
+	if (!/^\s*accDescr\s*\{\s*$/i.test(code)) fail(layout, bodyIndex, t("accDescr 行格式不正确"));
 	const bodyLines: string[] = [];
 	let close = bodyIndex + 1;
 	while (close < layout.body.length && !/^\s*\}\s*$/.test(layout.body[close])) {
-		if (layout.body[close].includes("}")) fail(layout, close, "accDescr 块里出现了无法安全解析的右花括号");
+		if (layout.body[close].includes("}")) fail(layout, close, t("accDescr 块里出现了无法安全解析的右花括号"));
 		bodyLines.push(layout.body[close]);
 		close += 1;
 	}
-	if (close >= layout.body.length) fail(layout, bodyIndex, "accDescr 块没有闭合的右花括号");
+	if (close >= layout.body.length) fail(layout, bodyIndex, t("accDescr 块没有闭合的右花括号"));
 	return {
 		kind: "accDescrBlock",
 		raw,
@@ -244,9 +245,9 @@ function parseSection(layout: JourneyLayout, bodyIndex: number, id: string): Jou
 	const raw = layout.body[bodyIndex];
 	const { code, suffix } = splitComment(raw);
 	const match = code.match(/^(\s*)section\s+(.+?)\s*$/i);
-	if (!match || !match[2].trim()) fail(layout, bodyIndex, "section 行没有分段名");
+	if (!match || !match[2].trim()) fail(layout, bodyIndex, t("section 行没有分段名"));
 	const name = match[2].trim();
-	if (/[:#;]/.test(name)) fail(layout, bodyIndex, "分段名里不能有英文冒号、井号或分号");
+	if (/[:#;]/.test(name)) fail(layout, bodyIndex, t("分段名里不能有英文冒号、井号或分号"));
 	return {
 		id,
 		name,
@@ -262,29 +263,29 @@ function parseTask(layout: JourneyLayout, bodyIndex: number, id: string, section
 	const raw = layout.body[bodyIndex];
 	const { code, suffix } = splitComment(raw);
 	const colon = code.indexOf(":");
-	if (colon < 0) fail(layout, bodyIndex, "任务行缺少第一个冒号");
+	if (colon < 0) fail(layout, bodyIndex, t("任务行缺少第一个冒号"));
 	const name = code.slice(0, colon).trim();
-	if (!name) fail(layout, bodyIndex, "任务名不能为空");
-	if (/[:#;]/.test(name)) fail(layout, bodyIndex, "任务名里不能有英文冒号、井号或分号");
+	if (!name) fail(layout, bodyIndex, t("任务名不能为空"));
+	if (/[:#;]/.test(name)) fail(layout, bodyIndex, t("任务名里不能有英文冒号、井号或分号"));
 	const rest = code.slice(colon + 1);
 	const second = rest.indexOf(":");
 	if (second >= 0 && rest.slice(second + 1).includes(":")) {
-		fail(layout, bodyIndex, "任务行有多个冒号，Pele 只会保留第二段参与者");
+		fail(layout, bodyIndex, t("任务行有多个冒号，Pele 只会保留第二段参与者"));
 	}
 	const scoreText = (second >= 0 ? rest.slice(0, second) : rest).trim();
 	let score: JourneyScore;
 	try {
 		score = scoreOf(scoreText);
 	} catch {
-		fail(layout, bodyIndex, "评分 " + (scoreText || "（空）") + " 不是 1–5 的整数");
+		fail(layout, bodyIndex, t("评分 {0} 不是 1–5 的整数", scoreText || t("（空）")));
 	}
 	const actorText = second >= 0 ? rest.slice(second + 1).trim() : "";
-	if (actorText.includes(";")) fail(layout, bodyIndex, "参与者里不能有分号");
+	if (actorText.includes(";")) fail(layout, bodyIndex, t("参与者里不能有分号"));
 	const actors = actorText
 		.split(",")
 		.map((actor) => actor.trim())
 		.filter((actor) => actor !== "");
-	if (actorText && actors.length === 0) fail(layout, bodyIndex, "参与者不能为空");
+	if (actorText && actors.length === 0) fail(layout, bodyIndex, t("参与者不能为空"));
 	return {
 		id,
 		sectionId,
@@ -316,7 +317,7 @@ export function parseJourney(source: string): JourneyDoc {
 	const lf = (source.match(/\n/g) ?? []).length;
 	if (crlf > 0 && lf > crlf) {
 		throw new JourneyUnsupportedError(
-			"这个用户旅程混用了 CRLF 与 LF 行尾，暂不支持结构化编辑，请直接编辑源码。",
+			t("这个用户旅程混用了 CRLF 与 LF 行尾，暂不支持结构化编辑，请直接编辑源码。"),
 			1,
 			lines[0]?.trim() ?? "",
 		);
@@ -325,12 +326,12 @@ export function parseJourney(source: string): JourneyDoc {
 	const finalNewline = /\r?\n$/.test(source);
 	const start = leadingEnd(lines);
 	if (start >= lines.length) {
-		throw new JourneyUnsupportedError("这个代码块不是用户旅程（缺少 journey 行）。", 1, "");
+		throw new JourneyUnsupportedError(t("这个代码块不是用户旅程（缺少 journey 行）。"), 1, "");
 	}
 	const keywordRaw = lines[start];
 	if (!/^\s*journey\s*$/i.test(keywordRaw)) {
 		throw new JourneyUnsupportedError(
-			"这个代码块不是用户旅程（首行不是 journey）。",
+			t("这个代码块不是用户旅程（首行不是 journey）。"),
 			start + 1,
 			keywordRaw.trim(),
 		);
@@ -379,7 +380,7 @@ export function parseJourney(source: string): JourneyDoc {
 				: /^accTitle\b/i.test(trimmed)
 					? "accTitle"
 					: "accDescr";
-			if (headerSeen.has(kind)) fail(layout, index, "同一种头部指令出现了多次");
+			if (headerSeen.has(kind)) fail(layout, index, t("同一种头部指令出现了多次"));
 			headerSeen.add(kind);
 			const slot = kind === "title"
 				? parseTitle(layout, index)
@@ -396,7 +397,7 @@ export function parseJourney(source: string): JourneyDoc {
 		}
 		if (!inBody) {
 			if (!/^section\b/i.test(trimmed) && !/^[^:]+\s*:/.test(trimmed)) {
-				fail(layout, index, "无法识别的行");
+				fail(layout, index, t("无法识别的行"));
 			}
 			inBody = true;
 		}
@@ -417,7 +418,7 @@ export function parseJourney(source: string): JourneyDoc {
 			index += 1;
 			continue;
 		}
-		fail(layout, index, "无法识别的行");
+		fail(layout, index, t("无法识别的行"));
 	}
 	layouts.set(doc, layout);
 	return doc;
@@ -517,32 +518,32 @@ export function validateJourneyDraft(draft: JourneyDraft): JourneyIssue[] {
 	const issues: JourneyIssue[] = [];
 	if (draft.title.trim()) {
 		try {
-			safeText(draft.title, "标题", true);
+			safeText(draft.title, t("标题"), true);
 		} catch (error) {
 			issues.push({ message: messageOf(error) });
 		}
 	}
-	if (/[#;]/.test(draft.accTitle)) issues.push({ message: "无障碍标题不能包含井号或分号。" });
-	if (draft.accDescr.includes("}")) issues.push({ message: "无障碍描述里不能出现右花括号。" });
+	if (/[#;]/.test(draft.accTitle)) issues.push({ message: t("无障碍标题不能包含井号或分号。") });
+	if (draft.accDescr.includes("}")) issues.push({ message: t("无障碍描述里不能出现右花括号。") });
 	for (const section of draft.sections) {
 		try {
-			safeText(section.name, "分段名");
+			safeText(section.name, t("分段名"));
 		} catch (error) {
 			issues.push({ sectionId: section.id, message: messageOf(error) });
 		}
 	}
 	for (const task of draft.tasks) {
 		try {
-			safeText(task.name, "任务名");
+			safeText(task.name, t("任务名"));
 		} catch (error) {
 			issues.push({ taskId: task.id, message: messageOf(error) });
 		}
 		if (![1, 2, 3, 4, 5].includes(task.score)) {
-			issues.push({ taskId: task.id, message: "评分必须是 1–5 的整数。" });
+			issues.push({ taskId: task.id, message: t("评分必须是 1–5 的整数。") });
 		}
 		for (const actor of task.actors) {
 			try {
-				safeText(actor, "参与者");
+				safeText(actor, t("参与者"));
 			} catch (error) {
 				issues.push({ taskId: task.id, message: messageOf(error) });
 			}

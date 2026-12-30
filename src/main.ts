@@ -1,9 +1,9 @@
-import { Component, MarkdownRenderer, MarkdownView, Notice, Plugin, TFile, type Editor, type MarkdownPostProcessorContext } from "obsidian";
+import { Component, MarkdownRenderer, MarkdownView, Notice, Plugin, TFile, setTooltip, type Command, type Editor, type MarkdownPostProcessorContext } from "obsidian";
 import type { EditorView } from "@codemirror/view";
 import type { Pele } from "./pele";
 import { TemplatesModal } from "./templatesModal";
 import { DEFAULT_SETTINGS, PeleSettingTab, type PeleEditorSettings } from "./settings";
-import { setLang, t } from "./i18n";
+import { setLang, t, type Lang } from "./i18n";
 import { blockEditExtension } from "./entry";
 import { NEWLINE, allBlocks, findBlockAt } from "./blocks";
 import { openBlockEditor } from "./editorRegistry";
@@ -23,6 +23,9 @@ declare global {
 
 export default class PeleEditorPlugin extends Plugin {
 	private pelePromise: Promise<Pele | null> | null = null;
+	private languageCommands: Array<{ command: Command; name: () => string }> = [];
+	private templateRibbon: HTMLElement | null = null;
+	private settingsTab: PeleSettingTab | null = null;
 	settings: PeleEditorSettings = { ...DEFAULT_SETTINGS };
 
 	async onload(): Promise<void> {
@@ -60,32 +63,29 @@ export default class PeleEditorPlugin extends Plugin {
 			new Notice(t("已停用旧版 pele-editor，避免两个入口同时生效。"));
 		}
 		applyAppearance(this.settings.appearance);
-		this.addSettingTab(new PeleSettingTab(this.app, this));
+		this.settingsTab = new PeleSettingTab(this.app, this);
+		this.addSettingTab(this.settingsTab);
 		// 代码块内的铅笔按钮和「插入 Mermaid 模板」已经覆盖日常入口；
 		// 「编辑光标所在 Mermaid 图」要求先把光标放进 md 再点侧栏，属于重复入口，0.12.5 移除。
-		this.addRibbonIcon("layout-template", t("插入 Mermaid 模板"), () => void this.openTemplatesAtCursor());
+		this.templateRibbon = this.addRibbonIcon("layout-template", t("插入 Mermaid 模板"), () => void this.openTemplatesAtCursor());
 
-		this.addCommand({
+		this.addLocalizedCommand(() => t("编辑 Mermaid 结构"), {
 			id: "edit-mermaid-structure",
-			name: t("编辑 Mermaid 结构"),
 			editorCallback: () => void this.openAtCursor(),
 		});
-		this.addCommand({
+		this.addLocalizedCommand(() => t("插入 Mermaid 模板…"), {
 			id: "insert-mermaid-template",
-			name: t("插入 Mermaid 模板…"),
 			editorCallback: (editor) => void this.openTemplates(editor),
 		});
-		this.addCommand({
+		this.addLocalizedCommand(() => t("撤销上一次结构编辑"), {
 			id: "undo-last-structure-edit",
-			name: t("撤销上一次结构编辑"),
 			callback: () => {
 				const file = this.app.workspace.getActiveFile();
 				if (file) void undoLast(this.app, file);
 			},
 		});
-		this.addCommand({
+		this.addLocalizedCommand(() => t("切换界面语言（中文 / English）"), {
 			id: "toggle-language",
-			name: "切换界面语言（中文 / English）",
 			callback: () => void this.toggleLanguage(),
 		});
 
@@ -109,6 +109,32 @@ export default class PeleEditorPlugin extends Plugin {
 
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
+	}
+
+	private addLocalizedCommand(name: () => string, options: Omit<Command, "name">): void {
+		const command = this.addCommand({ ...options, name: name() });
+		this.languageCommands.push({ command, name });
+	}
+
+	async changeLanguage(lang: Lang): Promise<void> {
+		this.settings.lang = lang;
+		setLang(lang);
+		for (const { command, name } of this.languageCommands) {
+			command.name = `${this.manifest.name}: ${name()}`;
+		}
+		if (this.templateRibbon) setTooltip(this.templateRibbon, t("插入 Mermaid 模板"), { placement: "right" });
+		this.app.workspace.iterateAllLeaves(({ view }) => {
+			view.containerEl.querySelectorAll(".pg-edit-badge").forEach((badge) => {
+				badge.setAttribute("aria-label", t("在 Pele 可视化工作台中打开"));
+				badge.textContent = t("编辑");
+			});
+			view.containerEl.querySelectorAll<HTMLElement>(".pg-block-edit, .pg-embed-edit").forEach((button) => {
+				button.title = t("编辑这个图表");
+				button.setAttribute("aria-label", button.title);
+			});
+		});
+		if (this.settingsTab?.containerEl.isConnected) this.settingsTab.display();
+		await this.saveSettings();
 	}
 
 	/* ------------------------------ entry points ------------------------------ */
@@ -260,10 +286,8 @@ export default class PeleEditorPlugin extends Plugin {
 	}
 
 	private async toggleLanguage(): Promise<void> {
-		this.settings.lang = this.settings.lang === "zh" ? "en" : "zh";
-		setLang(this.settings.lang);
-		await this.saveSettings();
-		new Notice(this.settings.lang === "en" ? "Interface language: English (reload the plugin to update menus)" : "界面语言：中文（重新加载插件后菜单生效）");
+		await this.changeLanguage(this.settings.lang === "zh" ? "en" : "zh");
+		new Notice(t("界面语言已切换为中文。"));
 	}
 
 	/* ---------------------------------- Pele ---------------------------------- */
@@ -282,7 +306,7 @@ export default class PeleEditorPlugin extends Plugin {
 					return null;
 				}
 				if (gaps.length) {
-					new Notice(t(`当前 Pele 缺少 ${gaps.join(" / ")}()：校验或支持判定会降级。`));
+					new Notice(t("当前 Pele 缺少 {0}()：校验或支持判定会降级。", gaps.join(" / ")));
 				}
 				return value;
 			});

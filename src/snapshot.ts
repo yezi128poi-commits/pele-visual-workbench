@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * 把"活"的 Pele SVG 反序列化成一份自带样式的独立 SVG。
  *
@@ -170,7 +171,7 @@ export function captureFromSource(
 	doc.body.appendChild(host);
 	try {
 		const svg = mountSvg(host, pele.render(source, { idPrefix: "pele-export" }).svg);
-		if (!svg.classList.contains("pele")) throw new Error("SVG 渲染失败");
+		if (!svg.classList.contains("pele")) throw new Error(t("SVG 渲染失败"));
 		return captureSvg(svg, options);
 	} finally {
 		host.remove();

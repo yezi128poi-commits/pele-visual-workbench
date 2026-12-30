@@ -263,7 +263,7 @@ export class KanbanModal extends Modal {
 		this.drawerBtn.setAttribute("aria-controls", drawer.id);
 		this.drawerContentEl = drawer.createDiv({ cls: "pg-builder-form pg-kanban-details" });
 		const previewHost = body.createDiv({ cls: "pg-builder-preview" });
-		this.previewEl = createPreviewPanel(previewHost, "预览", this.runtime ?? undefined).body;
+		this.previewEl = createPreviewPanel(previewHost, undefined, this.runtime ?? undefined).body;
 		const footer = createFooter(this.contentEl, [
 			{ label: t("还原"), onClick: () => this.revertAll() },
 			{ label: t("关闭"), onClick: () => this.close() },

@@ -11,7 +11,7 @@ import { EditorRuntime } from "./editor/runtime";
 import { editModeOf, type EditMode } from "./editCapability";
 import type { Pele } from "./pele";
 import { GALLERY2, GALLERY_CATS, resolveTemplateSource, type GalleryItem, type TemplateVariant } from "./gallery2";
-import { t } from "./i18n";
+import { getLang, readLocalizedText, t } from "./i18n";
 import { mountSvg } from "./mountSvg";
 import { supportsSource } from "./validate";
 
@@ -31,7 +31,7 @@ export interface TemplatesModalLayout {
 type CapabilityFilter = "all" | "visual" | "source";
 
 export class TemplatesModal extends Modal {
-	private cards: Array<{ item: GalleryItem; mode: EditMode; el: HTMLElement }> = [];
+	private cards: Array<{ item: GalleryItem; mode: EditMode; el: HTMLElement; searchText: string }> = [];
 	private sections: Array<{ cat: string; el: HTMLElement; grid: HTMLElement }> = [];
 	private activeSyntax: GalleryItem | null = null;
 	private searchQuery = "";
@@ -127,14 +127,17 @@ export class TemplatesModal extends Modal {
 
 		for (const cat of GALLERY_CATS) {
 			const heading = this.contentEl.createDiv({ cls: "pg-tpl-section-head" });
-			heading.createEl("span", { cls: "pg-tpl-section-title", text: t(cat.title) });
-			heading.createEl("span", { cls: "pg-tpl-section-hint", text: t(cat.hint) });
+			heading.createEl("span", { cls: "pg-tpl-section-title", text: cat.title });
+			heading.createEl("span", { cls: "pg-tpl-section-hint", text: cat.hint });
 			const grid = this.contentEl.createDiv({ cls: "pg-tpl-grid" });
 			this.sections.push({ cat: cat.id, el: heading, grid });
 			for (const item of GALLERY2.filter((g) => g.cat === cat.id)) {
 				const source = resolveTemplateSource(item);
 				const mode = editModeOf(source);
-				this.cards.push({ item, mode, el: this.syntaxCard(grid, item, source, mode) });
+				const labels = () => [item, ...item.variants].map(({ name, desc, tag }) => `${name} ${desc} ${tag}`).join(" ");
+				const alternate = readLocalizedText(getLang() === "zh" ? "en" : "zh", labels);
+				const searchText = `${item.type} ${item.cat} ${labels()} ${alternate}`.toLowerCase();
+				this.cards.push({ item, mode, searchText, el: this.syntaxCard(grid, item, source, mode) });
 			}
 		}
 		this.applyFilter();
@@ -155,11 +158,11 @@ export class TemplatesModal extends Modal {
 		});
 
 		const titleRow = head.createDiv({ cls: "pg-tpl-level2-title" });
-		titleRow.createEl("h3", { text: `${t(item.name)} · ${item.type}` });
+		titleRow.createEl("h3", { text: `${item.name} · ${item.type}` });
 		this.appendModeBadge(titleRow, mode);
 		head.createEl("p", {
 			cls: "pg-tpl-sub",
-			text: `${t(item.desc)} (${item.variants.length} ${t("个模板可用")})`,
+			text: `${item.desc} (${item.variants.length} ${t("个模板可用")})`,
 		});
 
 		const grid = this.contentEl.createDiv({ cls: "pg-tpl-grid pg-tpl-variants-grid" });
@@ -175,13 +178,13 @@ export class TemplatesModal extends Modal {
 		const thumb = card.createDiv({ cls: "pg-tpl-thumb" });
 		const meta = card.createDiv({ cls: "pg-tpl-meta" });
 		const titleRow = meta.createDiv({ cls: "pg-tpl-name-row" });
-		titleRow.createEl("strong", { cls: "pg-tpl-name", text: t(item.name) });
+		titleRow.createEl("strong", { cls: "pg-tpl-name", text: item.name });
 		titleRow.createEl("span", { cls: "pg-tpl-count", text: `${item.variants.length} ${t("个模板")}` });
 		meta.createEl("span", { cls: "pg-tpl-type", text: item.type });
-		meta.createEl("p", { cls: "pg-tpl-desc", text: t(item.desc) });
+		meta.createEl("p", { cls: "pg-tpl-desc", text: item.desc });
 		const badges = meta.createDiv({ cls: "pg-tpl-badges" });
 		this.appendModeBadge(badges, mode);
-		badges.createEl("span", { cls: "pg-tpl-tag", text: t(item.tag) });
+		badges.createEl("span", { cls: "pg-tpl-tag", text: item.tag });
 
 		if (supportsSource(source) === false) {
 			card.addClass("is-bad");
@@ -204,12 +207,12 @@ export class TemplatesModal extends Modal {
 		card.dataset.mode = mode;
 		const thumb = card.createDiv({ cls: "pg-tpl-thumb" });
 		const meta = card.createDiv({ cls: "pg-tpl-meta" });
-		meta.createEl("strong", { cls: "pg-tpl-name", text: t(variant.name) });
+		meta.createEl("strong", { cls: "pg-tpl-name", text: variant.name });
 		meta.createEl("span", { cls: "pg-tpl-type", text: item.type });
-		meta.createEl("p", { cls: "pg-tpl-desc", text: t(variant.desc) });
+		meta.createEl("p", { cls: "pg-tpl-desc", text: variant.desc });
 		const badges = meta.createDiv({ cls: "pg-tpl-badges" });
 		this.appendModeBadge(badges, mode);
-		badges.createEl("span", { cls: "pg-tpl-tag", text: t(variant.tag) });
+		badges.createEl("span", { cls: "pg-tpl-tag", text: variant.tag });
 
 		if (supportsSource(source) === false) {
 			card.addClass("is-bad");
@@ -259,23 +262,19 @@ export class TemplatesModal extends Modal {
 			mountSvg(holder, rendered.svg);
 		} catch (err) {
 			card.addClass("is-bad");
-			card.title = `这条模板渲染失败：${err instanceof Error ? err.message : String(err)}`;
+			card.title = t("这条模板渲染失败：{0}", err instanceof Error ? err.message : String(err));
 			setIcon(thumb.createDiv({ cls: "pg-tpl-fallback" }), "alert-triangle");
 		}
 	}
 
 	private applyFilter(): void {
 		const q = this.searchQuery.trim().toLowerCase();
-		for (const { item, mode, el } of this.cards) {
+		for (const { mode, el, searchText } of this.cards) {
 			const modeMatch =
 				this.filterMode === "all" ||
 				(this.filterMode === "visual" && (mode === "structure" || mode === "form")) ||
 				(this.filterMode === "source" && mode === "source");
-			const variantText = item.variants
-				.map((v) => `${v.name} ${t(v.name)} ${v.desc} ${t(v.desc)} ${v.tag} ${t(v.tag)}`)
-				.join(" ");
-			const hay = `${item.name} ${t(item.name)} ${item.type} ${item.desc} ${t(item.desc)} ${item.tag} ${t(item.tag)} ${item.cat} ${variantText}`.toLowerCase();
-			const queryMatch = q.length === 0 || hay.includes(q);
+			const queryMatch = searchText.includes(q);
 			el.toggleClass("is-hidden", !(modeMatch && queryMatch));
 		}
 		for (const section of this.sections) {

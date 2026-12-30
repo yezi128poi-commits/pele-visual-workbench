@@ -292,7 +292,7 @@ export class Inspector {
 				const stops = seriesPresetStops(preset);
 				const solid = stops.length > 2;
 				const title = solid
-					? stops.length + " 色 · " + stops[0] + " → " + stops[stops.length - 1]
+					? t("{0} 色 · {1} → {2}", stops.length, stops[0], stops[stops.length - 1])
 					: preset.first + " → " + preset.last;
 				const button = chip.createEl("button", { cls: "pg-preset-apply", text: preset.name, attr: { title } });
 				button.setCssStyles({ background: solid ? hardStopGradient(stops) : "linear-gradient(90deg, " + preset.first + ", " + preset.last + ")" });
@@ -576,8 +576,8 @@ export class Inspector {
 		this.textField(t("标题"), g.title, (value) => editSubgraph(this.ctx, (d) => ops.renameGroup(d, id, value)));
 		const directionLabel = t("子图方向");
 		const direction = this.field(directionLabel).createEl("select", { cls: "pg-input dropdown", attr: { "aria-label": directionLabel } });
-		for (const [value, label] of [["", "继承外层方向"], ["TB", "从上到下"], ["LR", "从左到右"], ["BT", "从下到上"], ["RL", "从右到左"]]) {
-			direction.createEl("option", { text: t(label), attr: { value } });
+		for (const [value, label] of [["", t("继承外层方向")], ["TB", t("从上到下")], ["LR", t("从左到右")], ["BT", t("从下到上")], ["RL", t("从右到左")]]) {
+			direction.createEl("option", { text: label, attr: { value } });
 		}
 		direction.value = g.direction ?? "";
 		direction.addEventListener("change", () => {

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * 离散色序列：色带上的 N 个采样色，在 OKLCH 里沿短色相路线插值，再回到 sRGB。
  *
@@ -41,10 +42,10 @@ const ROUTE_LIME_MORNING = [
 
 /** 四组 16 色短路线；顺序即 0% → 100%。 */
 export const COLOR_ROUTE_PRESETS: ColorSeriesPreset[] = [
-	{ id: "violet-sunset", name: "紫黄夕阳", first: ROUTE_VIOLET_SUNSET[0], last: ROUTE_VIOLET_SUNSET[15], stops: [...ROUTE_VIOLET_SUNSET] },
-	{ id: "blue-orange", name: "蓝橙时刻", first: ROUTE_BLUE_ORANGE[0], last: ROUTE_BLUE_ORANGE[15], stops: [...ROUTE_BLUE_ORANGE] },
-	{ id: "pink-glow", name: "粉紫微光", first: ROUTE_PINK_GLOW[0], last: ROUTE_PINK_GLOW[15], stops: [...ROUTE_PINK_GLOW] },
-	{ id: "lime-morning", name: "青柠清晨", first: ROUTE_LIME_MORNING[0], last: ROUTE_LIME_MORNING[15], stops: [...ROUTE_LIME_MORNING] },
+	{ id: "violet-sunset", get name() { return t("紫黄夕阳"); }, first: ROUTE_VIOLET_SUNSET[0], last: ROUTE_VIOLET_SUNSET[15], stops: [...ROUTE_VIOLET_SUNSET] },
+	{ id: "blue-orange", get name() { return t("蓝橙时刻"); }, first: ROUTE_BLUE_ORANGE[0], last: ROUTE_BLUE_ORANGE[15], stops: [...ROUTE_BLUE_ORANGE] },
+	{ id: "pink-glow", get name() { return t("粉紫微光"); }, first: ROUTE_PINK_GLOW[0], last: ROUTE_PINK_GLOW[15], stops: [...ROUTE_PINK_GLOW] },
+	{ id: "lime-morning", get name() { return t("青柠清晨"); }, first: ROUTE_LIME_MORNING[0], last: ROUTE_LIME_MORNING[15], stops: [...ROUTE_LIME_MORNING] },
 ];
 
 /** 内置预设只保留四组短路线；旧两色预设不再出现在列表，但仍按用户数据格式读取。 */

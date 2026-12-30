@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * Wardley 的结构化模型：解析、行保真序列化、草稿校验。
  *
@@ -258,7 +259,7 @@ function lineOf(layout: Layout, bodyIndex: number): number {
 function fail(layout: Layout, bodyIndex: number, detail: string): never {
 	const text = layout.body[bodyIndex]?.trim() ?? "";
 	throw new WardleyUnsupportedError(
-		"这个 Wardley 图暂不支持结构化编辑：" + detail + "，请直接编辑源码。",
+		t("这个 Wardley 图暂不支持结构化编辑：{0}，请直接编辑源码。", detail),
 		lineOf(layout, bodyIndex),
 		text,
 	);
@@ -398,7 +399,7 @@ function coordValue(token: string): number {
 
 function checkCoord(value: number, what: string): number {
 	if (!Number.isFinite(value) || value < 0 || value > 100) {
-		throw new Error(what + "必须在 0–100 之间。");
+		throw new Error(what + t("必须在 0–100 之间。"));
 	}
 	return value;
 }
@@ -448,12 +449,12 @@ function parseNode(layout: Layout, bodyIndex: number, kind: WardleyKind): Wardle
 	const indent = indentOf(split.code);
 	let at = skipSpace(split.code, indent.length + kind.length);
 	const name = readName(split.code, at);
-	if (!name) fail(layout, bodyIndex, kind + " 行缺少名称");
+	if (!name) fail(layout, bodyIndex, kind + t(" 行缺少名称"));
 	at = skipSpace(split.code, name.end);
 	const pair = readPair(split.code, at);
-	if (!pair) fail(layout, bodyIndex, kind + " 坐标必须是 [visibility, evolution] 的十进制");
+	if (!pair) fail(layout, bodyIndex, kind + t(" 坐标必须是 [visibility, evolution] 的十进制"));
 	const tail = split.code.slice(pair.end);
-	if (kind === "anchor" && tail.trim()) fail(layout, bodyIndex, "anchor 行不支持 strategy / inertia / label 后缀");
+	if (kind === "anchor" && tail.trim()) fail(layout, bodyIndex, t("anchor 行不支持 strategy / inertia / label 后缀"));
 	const visibility = checkCoord(coordValue(split.code.slice(pair.firstSpan.start, pair.firstSpan.end)), "visibility");
 	const evolution = checkCoord(coordValue(split.code.slice(pair.secondSpan.start, pair.secondSpan.end)), "evolution");
 	const label = /label\s*\[\s*-?\d+\s*,\s*-?\d+\s*\]/i.exec(tail);
@@ -510,14 +511,14 @@ function parseLink(layout: Layout, bodyIndex: number): WardleyLink {
 	const indent = indentOf(split.code);
 	let at = skipSpace(split.code, indent.length);
 	const from = readName(split.code, at);
-	if (!from) fail(layout, bodyIndex, "连线缺少起点");
+	if (!from) fail(layout, bodyIndex, t("连线缺少起点"));
 	at = skipSpace(split.code, from.end);
 	const fromPort = PORT.exec(split.code.slice(at))?.[0];
 	if (fromPort) at = skipSpace(split.code, at + fromPort.length);
 	const arrow = ARROW.exec(split.code.slice(at))?.[0];
 	if (arrow) at = skipSpace(split.code, at + arrow.length);
 	const to = readName(split.code, at);
-	if (!to) fail(layout, bodyIndex, "连线缺少终点");
+	if (!to) fail(layout, bodyIndex, t("连线缺少终点"));
 	at = skipSpace(split.code, to.end);
 	const toPort = PORT.exec(split.code.slice(at))?.[0];
 	if (toPort) at = skipSpace(split.code, at + toPort.length);
@@ -526,11 +527,11 @@ function parseLink(layout: Layout, bodyIndex: number): WardleyLink {
 		label = split.code.slice(at + 1).trim();
 		at = split.code.length;
 	}
-	if (split.code.slice(at).trim()) fail(layout, bodyIndex, "连线末尾有无法识别的文本");
+	if (split.code.slice(at).trim()) fail(layout, bodyIndex, t("连线末尾有无法识别的文本"));
 	const flowCount = Number(Boolean(fromPort)) + Number(Boolean(toPort)) + Number(Boolean(arrow && arrow.startsWith("+")));
-	if (flowCount > 1) fail(layout, bodyIndex, "同一连线出现多个流向载体，暂不能安全往返");
+	if (flowCount > 1) fail(layout, bodyIndex, t("同一连线出现多个流向载体，暂不能安全往返"));
 	const arrowText = arrowLabel(arrow ?? "");
-	if (arrowText !== undefined && label !== undefined) fail(layout, bodyIndex, "同一连线同时使用了箭头标签和行尾标签");
+	if (arrowText !== undefined && label !== undefined) fail(layout, bodyIndex, t("同一连线同时使用了箭头标签和行尾标签"));
 	const flow = fromPort ? (fromPort === "+<>" ? "both" : fromPort === "+<" ? "backward" : "forward")
 		: toPort ? (toPort === "+<>" ? "both" : toPort === "+<" ? "backward" : "forward")
 			: arrowFlow(arrow ?? "");
@@ -561,13 +562,13 @@ function parseEvolve(layout: Layout, bodyIndex: number): WardleyEvolve {
 	const indent = indentOf(split.code);
 	const at = skipSpace(split.code, indent.length + "evolve".length);
 	const match = /([0-9]+\.[0-9]+)\s*$/.exec(split.code);
-	if (!match) fail(layout, bodyIndex, "evolve 的目标必须是十进制");
+	if (!match) fail(layout, bodyIndex, t("evolve 的目标必须是十进制"));
 	const numberAt = match.index;
 	const component = readName(split.code, at, numberAt);
-	if (!component) fail(layout, bodyIndex, "evolve 缺少组件名");
-	if (split.code.slice(component.end, numberAt).trim()) fail(layout, bodyIndex, "evolve 末尾有无法识别的文本");
+	if (!component) fail(layout, bodyIndex, t("evolve 缺少组件名"));
+	if (split.code.slice(component.end, numberAt).trim()) fail(layout, bodyIndex, t("evolve 末尾有无法识别的文本"));
 	const target = coordValue(match[1]);
-	if (target < 0 || target > 100) fail(layout, bodyIndex, "evolve 目标必须在 0–100");
+	if (target < 0 || target > 100) fail(layout, bodyIndex, t("evolve 目标必须在 0–100"));
 	return {
 		id: "evolve-" + bodyIndex,
 		component: component.value,
@@ -592,12 +593,12 @@ function parseNote(layout: Layout, bodyIndex: number): WardleyNote {
 	const indent = indentOf(split.code);
 	let at = skipSpace(split.code, indent.length + "note".length);
 	const text = readName(split.code, at);
-	if (!text || !text.quoted) fail(layout, bodyIndex, "note 的文本必须是带引号的字符串");
+	if (!text || !text.quoted) fail(layout, bodyIndex, t("note 的文本必须是带引号的字符串"));
 	at = skipSpace(split.code, text.end);
 	const pair = readPair(split.code, at);
-	if (!pair) fail(layout, bodyIndex, "note 坐标必须是 [visibility, evolution] 的十进制");
+	if (!pair) fail(layout, bodyIndex, t("note 坐标必须是 [visibility, evolution] 的十进制"));
 	const rest = split.code.slice(pair.end).trim();
-	if (rest) fail(layout, bodyIndex, "note 末尾有无法识别的文本");
+	if (rest) fail(layout, bodyIndex, t("note 末尾有无法识别的文本"));
 	const visibility = checkCoord(coordValue(split.code.slice(pair.firstSpan.start, pair.firstSpan.end)), "note visibility");
 	const evolution = checkCoord(coordValue(split.code.slice(pair.secondSpan.start, pair.secondSpan.end)), "note evolution");
 	return {
@@ -651,23 +652,23 @@ function parseStageText(text: string, layout: Layout, bodyIndex: number): Wardle
 	const trimmed = text.trim();
 	let at = 0;
 	const name = readName(trimmed, at);
-	if (!name) fail(layout, bodyIndex, "evolution 阶段缺少名称");
+	if (!name) fail(layout, bodyIndex, t("evolution 阶段缺少名称"));
 	at = skipSpace(trimmed, name.end);
 	let boundary: number | undefined;
 	if (trimmed[at] === "@") {
 		const match = /^@\s*([0-9]+\.[0-9]+)/.exec(trimmed.slice(at));
-		if (!match) fail(layout, bodyIndex, "阶段边界必须是十进制");
+		if (!match) fail(layout, bodyIndex, t("阶段边界必须是十进制"));
 		boundary = Number(match[1]);
 		at = skipSpace(trimmed, at + match[0].length);
 	}
 	let secondName: string | undefined;
 	if (trimmed[at] === "/") {
 		const second = readName(trimmed, at + 1);
-		if (!second) fail(layout, bodyIndex, "阶段第二名称缺少文字");
+		if (!second) fail(layout, bodyIndex, t("阶段第二名称缺少文字"));
 		secondName = second.value;
 		at = skipSpace(trimmed, second.end);
 	}
-	if (trimmed.slice(at).trim()) fail(layout, bodyIndex, "evolution 阶段末尾有无法识别的文本");
+	if (trimmed.slice(at).trim()) fail(layout, bodyIndex, t("evolution 阶段末尾有无法识别的文本"));
 	return { name: name.value, secondName, boundary };
 }
 
@@ -679,16 +680,16 @@ function parseEvolution(layout: Layout, bodyIndex: number): WardleyStage[] {
 	const stages = parts.map((part) => parseStageText(part, layout, bodyIndex));
 	const withBoundary = stages.filter((stage) => stage.boundary !== undefined).length;
 	if (withBoundary > 0 && withBoundary !== stages.length) {
-		fail(layout, bodyIndex, "阶段边界必须全部提供或全部省略");
+		fail(layout, bodyIndex, t("阶段边界必须全部提供或全部省略"));
 	}
 	if (withBoundary === stages.length) {
 		let previous = 0;
 		for (const stage of stages) {
 			const boundary = stage.boundary!;
-			if (boundary <= previous || boundary > 1) fail(layout, bodyIndex, "阶段边界必须严格递增且不超过 1.0");
+			if (boundary <= previous || boundary > 1) fail(layout, bodyIndex, t("阶段边界必须严格递增且不超过 1.0"));
 			previous = boundary;
 		}
-		if (Math.abs(previous - 1) > 1e-9) fail(layout, bodyIndex, "阶段边界最后一项必须是 1.0");
+		if (Math.abs(previous - 1) > 1e-9) fail(layout, bodyIndex, t("阶段边界最后一项必须是 1.0"));
 	}
 	return stages;
 }
@@ -698,7 +699,7 @@ export function parseWardley(source: string): WardleyDoc {
 	const start = leadingEnd(lines);
 	const keywordRaw = lines[start] ?? "";
 	if (!/^\s*wardley-beta\b/i.test(keywordRaw)) {
-		throw new WardleyUnsupportedError("首行不是 wardley-beta，请直接编辑源码。", start + 1, keywordRaw.trim());
+		throw new WardleyUnsupportedError(t("首行不是 wardley-beta，请直接编辑源码。"), start + 1, keywordRaw.trim());
 	}
 	const layout: Layout = {
 		eol,
@@ -739,46 +740,46 @@ export function parseWardley(source: string): WardleyDoc {
 		const code = split.code.trim();
 		let handled = true;
 		if (/^title\b/i.test(code)) {
-			if (seenHeader.has("title")) fail(layout, index, "重复的 title");
+			if (seenHeader.has("title")) fail(layout, index, t("重复的 title"));
 			seenHeader.add("title");
 			const match = /^title\b\s*(.*?)\s*$/i.exec(code);
 			doc.title = (match?.[1] ?? "").trim();
 			layout.header.push({ kind: "title", bodyIndex: index, line: lineOf(layout, index), raw, indent: indentOf(raw), suffix: split.suffix });
 		} else if (/^accTitle\s*:/i.test(code)) {
-			if (seenHeader.has("accTitle")) fail(layout, index, "重复的 accTitle");
+			if (seenHeader.has("accTitle")) fail(layout, index, t("重复的 accTitle"));
 			seenHeader.add("accTitle");
 			const match = /^accTitle\s*:\s*(.*?)\s*$/i.exec(code);
 			doc.accTitle = (match?.[1] ?? "").trim();
 			layout.header.push({ kind: "accTitle", bodyIndex: index, line: lineOf(layout, index), raw, indent: indentOf(raw), suffix: split.suffix });
 		} else if (/^accDescr\s*:/i.test(code)) {
-			if (seenHeader.has("accDescr")) fail(layout, index, "重复的 accDescr");
+			if (seenHeader.has("accDescr")) fail(layout, index, t("重复的 accDescr"));
 			seenHeader.add("accDescr");
 			const match = /^accDescr\s*:\s*(.*?)\s*$/i.exec(code);
 			doc.accDescr = match?.[1] ?? "";
 			layout.header.push({ kind: "accDescrLine", bodyIndex: index, line: lineOf(layout, index), raw, indent: indentOf(raw), suffix: split.suffix });
 		} else if (/^accDescr\s*\{\s*$/i.test(code)) {
-			if (seenHeader.has("accDescr")) fail(layout, index, "重复的 accDescr");
+			if (seenHeader.has("accDescr")) fail(layout, index, t("重复的 accDescr"));
 			seenHeader.add("accDescr");
 			const bodyLines: string[] = [];
 			let close = index + 1;
 			while (close < layout.body.length && !/^\s*\}\s*$/.test(layout.body[close])) {
-				if (layout.body[close].includes("}")) fail(layout, close, "accDescr 块里出现了无法安全解析的右花括号");
+				if (layout.body[close].includes("}")) fail(layout, close, t("accDescr 块里出现了无法安全解析的右花括号"));
 				bodyLines.push(layout.body[close]);
 				close += 1;
 			}
-			if (close >= layout.body.length) fail(layout, index, "accDescr 块没有闭合的右花括号");
+			if (close >= layout.body.length) fail(layout, index, t("accDescr 块没有闭合的右花括号"));
 			doc.accDescr = bodyLines.map((line) => line.replace(/^\s+/, "")).join("\n");
 			layout.header.push({ kind: "accDescrBlock", bodyIndex: index, line: lineOf(layout, index), raw, indent: indentOf(raw), suffix: "", endIndex: close });
 			index = close + 1;
 			continue;
 		} else if (/^size\b/i.test(code)) {
-			if (seenHeader.has("size")) fail(layout, index, "重复的 size");
+			if (seenHeader.has("size")) fail(layout, index, t("重复的 size"));
 			seenHeader.add("size");
-			if (!/^size\s*\[\s*\d+\s*,\s*\d+\s*\]\s*$/i.test(code)) fail(layout, index, "size 必须是 [宽, 高] 的整数");
+			if (!/^size\s*\[\s*\d+\s*,\s*\d+\s*\]\s*$/i.test(code)) fail(layout, index, t("size 必须是 [宽, 高] 的整数"));
 			doc.sizeRaw = raw;
 			layout.header.push({ kind: "size", bodyIndex: index, line: lineOf(layout, index), raw, indent: indentOf(raw), suffix: split.suffix });
 		} else if (/^evolution\b/i.test(code)) {
-			if (seenHeader.has("evolution")) fail(layout, index, "重复的 evolution");
+			if (seenHeader.has("evolution")) fail(layout, index, t("重复的 evolution"));
 			seenHeader.add("evolution");
 			doc.stages = parseEvolution(layout, index);
 			layout.header.push({ kind: "evolution", bodyIndex: index, line: lineOf(layout, index), raw, indent: indentOf(raw), suffix: split.suffix });
@@ -799,7 +800,7 @@ export function parseWardley(source: string): WardleyDoc {
 		if (!trimmed || trimmed.startsWith("%%")) continue;
 		const split = splitComment(raw);
 		const code = split.code.trim();
-		if (unsupportedHead.test(code)) fail(layout, i, "包含首版未支持的高级语法");
+		if (unsupportedHead.test(code)) fail(layout, i, t("包含首版未支持的高级语法"));
 		if (/^anchor\b/i.test(code)) {
 			doc.nodes.push(parseNode(layout, i, "anchor"));
 		} else if (/^component\b/i.test(code)) {
@@ -809,7 +810,7 @@ export function parseWardley(source: string): WardleyDoc {
 		} else if (/^note\b/i.test(code)) {
 			doc.notes.push(parseNote(layout, i));
 		} else if (/^(title|accTitle|accDescr|size|evolution)\b/i.test(code)) {
-			fail(layout, i, "头部指令必须位于第一条节点/连线之前");
+			fail(layout, i, t("头部指令必须位于第一条节点/连线之前"));
 		} else {
 			doc.links.push(parseLink(layout, i));
 		}
@@ -817,15 +818,15 @@ export function parseWardley(source: string): WardleyDoc {
 
 	const names = new Map<string, WardleyNode>();
 	for (const node of doc.nodes) {
-		if (names.has(node.name)) fail(layout, node.bodyIndex, "节点名与前面的节点重名： " + node.name);
+		if (names.has(node.name)) fail(layout, node.bodyIndex, t("节点名与前面的节点重名： ") + node.name);
 		names.set(node.name, node);
 	}
 	for (const link of doc.links) {
-		if (!names.has(link.from)) fail(layout, link.bodyIndex, "连线起点不存在： " + link.from);
-		if (!names.has(link.to)) fail(layout, link.bodyIndex, "连线终点不存在： " + link.to);
+		if (!names.has(link.from)) fail(layout, link.bodyIndex, t("连线起点不存在： ") + link.from);
+		if (!names.has(link.to)) fail(layout, link.bodyIndex, t("连线终点不存在： ") + link.to);
 	}
 	for (const evolve of doc.evolves) {
-		if (!names.has(evolve.component)) fail(layout, evolve.bodyIndex, "evolve 引用的组件不存在： " + evolve.component);
+		if (!names.has(evolve.component)) fail(layout, evolve.bodyIndex, t("evolve 引用的组件不存在： ") + evolve.component);
 	}
 	layouts.set(doc, layout);
 	return doc;
@@ -900,19 +901,19 @@ function sameStage(a: WardleyStage, b: WardleyDraftStage): boolean {
 function checkStages(stages: WardleyDraftStage[], issues: WardleyIssue[]): void {
 	const withBoundary = stages.filter((stage) => stage.boundary !== undefined).length;
 	if (withBoundary > 0 && withBoundary !== stages.length) {
-		issues.push({ message: "阶段边界必须全部提供或全部省略。" });
+		issues.push({ message: t("阶段边界必须全部提供或全部省略。") });
 		return;
 	}
 	if (withBoundary === stages.length && stages.length > 0) {
 		let previous = 0;
 		for (const stage of stages) {
 			if (stage.boundary === undefined || stage.boundary <= previous || stage.boundary > 1) {
-				issues.push({ message: "阶段边界必须严格递增且不超过 1.0。" });
+				issues.push({ message: t("阶段边界必须严格递增且不超过 1.0。") });
 				return;
 			}
 			previous = stage.boundary;
 		}
-		if (Math.abs(previous - 1) > 1e-9) issues.push({ message: "阶段边界最后一项必须是 1.0。" });
+		if (Math.abs(previous - 1) > 1e-9) issues.push({ message: t("阶段边界最后一项必须是 1.0。") });
 	}
 }
 
@@ -920,37 +921,37 @@ export function validateWardleyDraft(draft: WardleyDraft): WardleyIssue[] {
 	const issues: WardleyIssue[] = [];
 	const names = new Set<string>();
 	for (const node of draft.nodes) {
-		if (!node.name.trim()) issues.push({ nodeId: node.id, message: "节点名不能为空。" });
+		if (!node.name.trim()) issues.push({ nodeId: node.id, message: t("节点名不能为空。") });
 		if (node.kind === "anchor" && (node.strategy || node.inertia)) {
-			issues.push({ nodeId: node.id, message: "anchor 不支持 strategy / inertia。" });
+			issues.push({ nodeId: node.id, message: t("anchor 不支持 strategy / inertia。") });
 		}
-		if (names.has(node.name)) issues.push({ nodeId: node.id, message: "节点名不能重复。" });
+		if (names.has(node.name)) issues.push({ nodeId: node.id, message: t("节点名不能重复。") });
 		names.add(node.name);
 		if (!Number.isFinite(node.visibility) || node.visibility < 0 || node.visibility > 100) {
-			issues.push({ nodeId: node.id, message: "visibility 必须在 0–100 之间。" });
+			issues.push({ nodeId: node.id, message: t("visibility 必须在 0–100 之间。") });
 		}
 		if (!Number.isFinite(node.evolution) || node.evolution < 0 || node.evolution > 100) {
-			issues.push({ nodeId: node.id, message: "evolution 必须在 0–100 之间。" });
+			issues.push({ nodeId: node.id, message: t("evolution 必须在 0–100 之间。") });
 		}
 	}
 	for (const link of draft.links) {
-		if (!names.has(link.from) || !names.has(link.to)) issues.push({ linkId: link.id, message: "连线端点不存在。" });
-		if (link.label.includes("\n") || link.label.includes("\r")) issues.push({ linkId: link.id, message: "连线标签不能换行。" });
-		if (link.label.includes("%%")) issues.push({ linkId: link.id, message: "连线标签不能包含 %% 注释起始符。" });
+		if (!names.has(link.from) || !names.has(link.to)) issues.push({ linkId: link.id, message: t("连线端点不存在。") });
+		if (link.label.includes("\n") || link.label.includes("\r")) issues.push({ linkId: link.id, message: t("连线标签不能换行。") });
+		if (link.label.includes("%%")) issues.push({ linkId: link.id, message: t("连线标签不能包含 %% 注释起始符。") });
 	}
 	for (const evolve of draft.evolves) {
-		if (!names.has(evolve.component)) issues.push({ evolveId: evolve.id, message: "evolve 引用的组件不存在。" });
+		if (!names.has(evolve.component)) issues.push({ evolveId: evolve.id, message: t("evolve 引用的组件不存在。") });
 		if (!Number.isFinite(evolve.target) || evolve.target < 0 || evolve.target > 100) {
-			issues.push({ evolveId: evolve.id, message: "evolve 目标必须在 0–100 之间。" });
+			issues.push({ evolveId: evolve.id, message: t("evolve 目标必须在 0–100 之间。") });
 		}
 	}
 	for (const note of draft.notes) {
-			if (note.text.includes("\n") || note.text.includes("\r")) issues.push({ noteId: note.id, message: "note 文本不能换行。" });
+			if (note.text.includes("\n") || note.text.includes("\r")) issues.push({ noteId: note.id, message: t("note 文本不能换行。") });
 		if (!Number.isFinite(note.visibility) || note.visibility < 0 || note.visibility > 100) {
-			issues.push({ noteId: note.id, message: "note visibility 必须在 0–100 之间。" });
+			issues.push({ noteId: note.id, message: t("note visibility 必须在 0–100 之间。") });
 		}
 		if (!Number.isFinite(note.evolution) || note.evolution < 0 || note.evolution > 100) {
-			issues.push({ noteId: note.id, message: "note evolution 必须在 0–100 之间。" });
+			issues.push({ noteId: note.id, message: t("note evolution 必须在 0–100 之间。") });
 		}
 	}
 	checkStages(draft.stages, issues);
@@ -1055,7 +1056,7 @@ export function serializeWardley(doc: WardleyDoc, draft: WardleyDraft): string {
 	for (const node of doc.nodes) {
 		const next = draftNodes.get(node.id);
 		if (next && next.name !== node.name) {
-			if (next.name.trim() === "") throw new Error("节点名不能为空。");
+			if (next.name.trim() === "") throw new Error(t("节点名不能为空。"));
 			rename.set(node.name, next.name);
 		}
 	}
@@ -1188,7 +1189,7 @@ export function serializeWardley(doc: WardleyDoc, draft: WardleyDraft): string {
 
 	if (rename.size > 0) {
 		for (const node of draft.nodes) {
-			if (!finalNames.has(node.name)) throw new Error("节点改名后名称无效。");
+			if (!finalNames.has(node.name)) throw new Error(t("节点改名后名称无效。"));
 		}
 	}
 

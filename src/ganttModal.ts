@@ -110,7 +110,7 @@ export class GanttModal extends Modal {
 		const layout = this.contentEl.createDiv({ cls: "pg-gantt-layout" });
 		const canvasHost = layout.createDiv({ cls: "pg-gantt-canvas" });
 		this.drawer = layout.createEl("aside", { cls: "pg-gantt-drawer", attr: { id: "pg-gantt-details", "aria-label": t("编辑详情") } });
-		this.preview = createPreviewPanel(layout.createDiv({ cls: "pg-gantt-preview" }), "预览", runtime).body;
+		this.preview = createPreviewPanel(layout.createDiv({ cls: "pg-gantt-preview" }), undefined, runtime).body;
 		const splitter = layout.createDiv({ cls: "pg-gantt-splitter", attr: { role: "separator", tabindex: "0", "aria-label": t("调整详情高度") } });
 		this.applyDrawerSizing = bindVerticalDrawerSplitter(layout, this.drawer, splitter, runtime);
 		this.canvas = mountGanttCanvas(canvasHost, {
@@ -359,13 +359,13 @@ export class GanttModal extends Modal {
 		const advanced = settings.createEl("details");
 		advanced.classList.add("pg-accessibility-options");
 		advanced.createEl("summary", { text: t("高级 / 无障碍") });
-		for (const [key, label] of [["accTitle", "无障碍标题"], ["accDescr", "无障碍描述"]] as const) {
-			this.field(advanced, t(label), this.model.directives[key] ?? "", (doc, value) => setGanttDirective(doc, key, value), key === "accDescr");
+		for (const [key, label] of [["accTitle", t("无障碍标题")], ["accDescr", t("无障碍描述")]] as const) {
+			this.field(advanced, label, this.model.directives[key] ?? "", (doc, value) => setGanttDirective(doc, key, value), key === "accDescr");
 		}
 		const date = this.field(settings, t("日期格式"), this.model.dateFormat, (doc, value) => setGanttDirective(doc, "dateFormat", value));
 		date.setAttribute("list", "pg-gantt-date-formats");
 		const formats = settings.createEl("datalist", { attr: { id: "pg-gantt-date-formats" } });
-		for (const option of GANTT_DATE_FORMAT_OPTIONS) formats.createEl("option", { value: option.value, text: t(option.description) });
+		for (const option of GANTT_DATE_FORMAT_OPTIONS) formats.createEl("option", { value: option.value, text: option.description });
 
 		const groups = this.drawer.createEl("details");
 		groups.createEl("summary", { text: t("分区") });
@@ -428,7 +428,7 @@ export class GanttModal extends Modal {
 			}
 			const fallback = fallbackStart();
 			startInput.placeholder = fallback;
-			this.feedback.textContent = t("已清除前置任务，开始时间将回退为 ") + fallback;
+			this.feedback.textContent = t("已清除前置任务，开始时间将回退为 {0}", fallback);
 		};
 		for (const item of this.model.tasks) {
 			if (item.uid === task.uid) continue;
@@ -453,7 +453,7 @@ export class GanttModal extends Modal {
 			}
 			const fallback = fallbackStart();
 			if (this.edit((doc) => setGanttTaskStart(doc, task.uid, fallback), task.uid)) {
-				this.feedback.textContent = t("前置依赖已清除，开始时间回退为 ") + fallback;
+				this.feedback.textContent = t("前置依赖已清除，开始时间回退为 {0}", fallback);
 			}
 		});
 		const tags = fields.createDiv({ cls: "pg-gantt-field-row" });

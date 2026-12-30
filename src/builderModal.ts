@@ -160,9 +160,9 @@ export class BuilderModal extends Modal {
 		const settings = this.spec.settingsLabel
 			? form.createEl("fieldset", { cls: "pg-builder-settings" })
 			: form;
-		if (this.spec.settingsLabel) settings.createEl("legend", { text: t(this.spec.settingsLabel) });
+		if (this.spec.settingsLabel) settings.createEl("legend", { text: this.spec.settingsLabel });
 		const aside = body.createDiv({ cls: "pg-builder-preview" });
-		this.previewEl = createPreviewPanel(aside, "预览", this.runtime ?? undefined).body;
+		this.previewEl = createPreviewPanel(aside, undefined, this.runtime ?? undefined).body;
 
 		for (const field of this.spec.fields) {
 			if (field === titleField) continue;
@@ -288,7 +288,7 @@ export class BuilderModal extends Modal {
 		if (!field || field.type !== "rows") return null;
 		const wrap = parent.createDiv({ cls: "pg-field pg-rows" });
 		const head = wrap.createDiv({ cls: "pg-rows-head" });
-		head.createEl("span", { cls: "pg-label", text: t(field.label) });
+		head.createEl("span", { cls: "pg-label", text: field.label });
 		if (field.help) wrap.createEl("p", { cls: "pg-hint", text: field.help });
 		const table = wrap.createDiv({ cls: "pg-rows-table" });
 		const headRow = table.createDiv({ cls: "pg-data-row is-head" });
@@ -308,7 +308,7 @@ export class BuilderModal extends Modal {
 		}
 		this.values[key] = rows;
 		this.paintRows(body, key, field);
-		const add = wrap.createEl("button", { cls: "pg-mini", text: field.addLabel ?? "添加一行" });
+		const add = wrap.createEl("button", { cls: "pg-mini", text: field.addLabel ?? t("添加一行") });
 		add.addEventListener("click", () => {
 			const list = editableRows(this.values, key);
 			list.push({ ...(field.emptyRow ?? {}) });
@@ -371,7 +371,7 @@ export class BuilderModal extends Modal {
 			}
 			if (field.reorder) {
 				const move = rowEl.createDiv({ cls: "pg-data-cell pg-data-move" });
-				const up = move.createEl("button", { cls: "pg-mini", attr: { "aria-label": "上移" } });
+				const up = move.createEl("button", { cls: "pg-mini", attr: { "aria-label": t("上移") } });
 				setIcon(up, "chevron-up");
 				up.disabled = index === 0;
 				up.addEventListener("click", () => {
@@ -385,7 +385,7 @@ export class BuilderModal extends Modal {
 					this.recordHistory();
 					this.canvas?.refresh();
 				});
-				const down = move.createEl("button", { cls: "pg-mini", attr: { "aria-label": "下移" } });
+				const down = move.createEl("button", { cls: "pg-mini", attr: { "aria-label": t("下移") } });
 				setIcon(down, "chevron-down");
 				down.disabled = index === rows.length - 1;
 				down.addEventListener("click", () => {
@@ -439,7 +439,7 @@ export class BuilderModal extends Modal {
 			mountSvg(this.previewEl, result.svg);
 			const warning = this.spec.validate?.(this.values) ?? null;
 			if (warning) this.status.set("warn", warning);
-			else this.status.set("ok", `语法有效 · ${source.split(String.fromCharCode(10)).length} 行`);
+			else this.status.set("ok", t("语法有效 · {0} 行", source.split(String.fromCharCode(10)).length));
 			this.setSaveEnabled(true);
 		} catch (error) {
 			const first = friendlyRendererError(error);
@@ -473,7 +473,7 @@ export class BuilderModal extends Modal {
 		try {
 			this.opts.pele.render(source, { idPrefix: "pg-builder" });
 		} catch (error) {
-			new Notice(`这一版还渲染不了，先没写回：${friendlyRendererError(error)}`);
+			new Notice(t("这一版还渲染不了，先没写回：{0}", friendlyRendererError(error)));
 			return false;
 		}
 		const outcome = await withSaving(this.saveBtn, () => this.opts.onSave(source));

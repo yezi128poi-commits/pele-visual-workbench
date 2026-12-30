@@ -83,7 +83,7 @@ export class EditorModalHost {
 			...this.host.getExport(),
 			pele: this.options.pele,
 			name: this.options.exportName ?? "diagram",
-			folder: this.options.exportFolder ?? t("Pele 导出"),
+			folder: this.options.exportFolder || t("Pele 导出"),
 		}), { scale: this.options.exportScale ?? 3, background: this.options.exportBackground ?? "skin" });
 	}
 

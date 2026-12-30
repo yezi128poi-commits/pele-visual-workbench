@@ -10,6 +10,7 @@
  * 多个顶层节点不再静默重组，而是抛 `MindmapMultiRootError`，由入口退回源码编辑。
  */
 
+import { t } from "./i18n";
 import { diagramPrologue } from "./yamlBlock";
 
 export const MINDMAP_NEWLINE = String.fromCharCode(10);
@@ -103,8 +104,9 @@ export class MindmapUnsupportedError extends Error {
 	}
 }
 
-export const UNCLOSED_MULTILINE_LABEL =
-	"这个思维导图的多行 Markdown 标签没有结束反引号或右方括号，暂不能结构化编辑，请直接编辑源码。";
+export function unclosedMultilineLabel(): string {
+	return t("这个思维导图的多行 Markdown 标签没有结束反引号或右方括号，暂不能结构化编辑，请直接编辑源码。");
+}
 
 let counter = 0;
 function nextId(): string {
@@ -142,7 +144,7 @@ function readMultilineMarkdown(
 		text += eol + lines[last];
 		close = text.indexOf(MULTILINE_CLOSE, marker + MULTILINE_MARKER.length);
 	}
-	if (close < 0) throw new MindmapUnsupportedError(UNCLOSED_MULTILINE_LABEL);
+	if (close < 0) throw new MindmapUnsupportedError(unclosedMultilineLabel());
 	// label 保留开头的双引号、反引号、Markdown 内容和结尾的反引号/双引号；
 	// close + 2 指向最后的 ]，所以切片到这里正好排除 ]。
 	return {
@@ -204,12 +206,12 @@ export function nodeShape(node: MindNode): MindShapeKey {
 export function canSetNodeShape(node: MindNode, shape: MindShape): { ok: boolean; reason?: string } {
 	if (shape === "none") {
 		if (isMarkdownLabel(node)) {
-			return { ok: false, reason: "多行 Markdown 标签固定为矩形，不能直接去掉形状。" };
+			return { ok: false, reason: t("多行 Markdown 标签固定为矩形，不能直接去掉形状。") };
 		}
 		if (node.prefix) {
 			return {
 				ok: false,
-				reason: "带 id 前缀的节点不能直接去掉形状；Mermaid 没有保留 id 的无形状写法，请先改标签或直接编辑源码。",
+				reason: t("带 id 前缀的节点不能直接去掉形状；Mermaid 没有保留 id 的无形状写法，请先改标签或直接编辑源码。"),
 			};
 		}
 		const bareIssue = bareLabelIssue(node.label);
@@ -218,13 +220,13 @@ export function canSetNodeShape(node: MindNode, shape: MindShape): { ok: boolean
 	}
 	if (isMarkdownLabel(node)) {
 		if (shape === "rect") return { ok: true };
-		return { ok: false, reason: "多行 Markdown 标签只能是矩形；先改成普通标签再换形状。" };
+		return { ok: false, reason: t("多行 Markdown 标签只能是矩形；先改成普通标签再换形状。") };
 	}
 	if (shape === nodeShape(node)) return { ok: true };
 	const text = nodeLabelText(node);
-	if (!text.trim()) return { ok: false, reason: "标签为空时不能套形状。" };
+	if (!text.trim()) return { ok: false, reason: t("标签为空时不能套形状。") };
 	if (/[)\]}"`]/.test(text)) {
-		return { ok: false, reason: "标签里含有 ) ] } 或引号，套形状后会提前结束；请先改标签。" };
+		return { ok: false, reason: t("标签里含有 ) ] } 或引号，套形状后会提前结束；请先改标签。") };
 	}
 	return { ok: true };
 }
@@ -366,7 +368,7 @@ export function parseMindmap(source: string): MindDoc {
 		if (saved !== source) {
 			const savedLines = saved.split(MINDMAP_NEWLINE);
 			const line = source.split(MINDMAP_NEWLINE).findIndex((text, i) => text !== savedLines[i]);
-			throw new MindmapUnsupportedError(`第${(line < 0 ? lines.length : line) + 1}行：这个带 frontmatter 的思维导图无法原样往返，请直接编辑源码。`);
+			throw new MindmapUnsupportedError(t("第{0}行：这个带 frontmatter 的思维导图无法原样往返，请直接编辑源码。", (line < 0 ? lines.length : line) + 1));
 		}
 	}
 	return doc;
@@ -484,11 +486,11 @@ function walkNodes(doc: MindDoc): MindNode[] {
 
 /** 裸标签里出现这些字符时，Pele 会把它们当成 id/形状/指令的边界。 */
 function bareLabelIssue(label: string): string | null {
-	if (!label.trim()) return "空标签不能写成裸标签。";
-	if (/[\[\](){}]/.test(label)) return "标签里含有括号或花括号，不能写成裸标签。";
+	if (!label.trim()) return t("空标签不能写成裸标签。");
+	if (/[\[\](){}]/.test(label)) return t("标签里含有括号或花括号，不能写成裸标签。");
 	const head = label.trimStart();
-	if (head.startsWith("::")) return "标签以 :: 开头时会被当成指令，不能写成裸标签。";
-	if (head.startsWith("%%")) return "标签以 %% 开头时会被当成注释，不能写成裸标签。";
+	if (head.startsWith("::")) return t("标签以 :: 开头时会被当成指令，不能写成裸标签。");
+	if (head.startsWith("%%")) return t("标签以 %% 开头时会被当成注释，不能写成裸标签。");
 	return null;
 }
 
@@ -503,12 +505,12 @@ function rootShapePlan(node: MindNode, isRoot: boolean): { shape: MindShape } | 
 	if (isRoot) {
 		return labelCanShape(label)
 			? { shape: "circle" }
-			: { reason: "根节点标签里含有会提前结束形状的符号，不能自动补 root 的圆形括号。" };
+			: { reason: t("根节点标签里含有会提前结束形状的符号，不能自动补 root 的圆形括号。") };
 	}
 	if (!bareLabelIssue(label)) return { shape: "none" };
 	return labelCanShape(label)
 		? { shape: "rounded" }
-		: { reason: `节点「${label.slice(0, 24)}」的标签无法安全套用 root 写法的形状，请先改标签。` };
+		: { reason: t("节点「{0}」的标签无法安全套用 root 写法的形状，请先改标签。", label.slice(0, 24)) };
 }
 
 function idShapePlan(node: MindNode): { shape: MindShape } | { reason: string } {
@@ -516,7 +518,7 @@ function idShapePlan(node: MindNode): { shape: MindShape } | { reason: string } 
 	const label = nodeLabelText(node);
 	return labelCanShape(label)
 		? { shape: "rect" }
-		: { reason: `节点「${label.slice(0, 24)}」的标签里含有会提前结束方框的符号，不能自动补 id 写法的方括号。` };
+		: { reason: t("节点「{0}」的标签里含有会提前结束方框的符号，不能自动补 id 写法的方括号。", label.slice(0, 24)) };
 }
 
 /** 根节点 root + 圆根 + 裸子级，或每个节点都有 id 且都是方框。 */
@@ -573,7 +575,7 @@ export function toRootNotation(doc: MindDoc): NotationResult {
 		const shape = plans.get(node) ?? "rect";
 		if (nodeShape(node) !== shape) {
 			if (!setNodeShape(node, shape)) {
-				return { ok: false, reason: `节点「${nodeLabelText(node).slice(0, 24)}」无法改成 root 写法的形状。` };
+				return { ok: false, reason: t("节点「{0}」无法改成 root 写法的形状。", nodeLabelText(node).slice(0, 24)) };
 			}
 			changed += 1;
 		}
@@ -604,7 +606,7 @@ export function toIdNotation(doc: MindDoc): NotationResult {
 		}
 		if (nodeShape(node) !== "rect") {
 			if (!setNodeShape(node, "rect")) {
-				return { ok: false, reason: `节点「${nodeLabelText(node).slice(0, 24)}」无法改成 id 写法的方框。` };
+				return { ok: false, reason: t("节点「{0}」无法改成 id 写法的方框。", nodeLabelText(node).slice(0, 24)) };
 			}
 			changed += 1;
 		}

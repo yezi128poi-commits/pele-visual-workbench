@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { diagramPrologue } from "./yamlBlock";
 
 export class GanttUnsupportedError extends Error {
@@ -135,15 +136,15 @@ function dateToken(value: string, format: string): boolean {
 }
 
 function dragCapability(start: GanttStart, end: GanttEnd, format: string, directives: GanttDoc["directives"]): GanttTask["drag"] {
-	if (format !== "YYYY-MM-DD") return { shift: false, resizeEnd: false, reason: "此日期格式需要在字段中编辑。" };
+	if (format !== "YYYY-MM-DD") return { shift: false, resizeEnd: false, reason: t("此日期格式需要在字段中编辑。") };
 	if (CALENDAR.some((key) => directives[key] !== undefined)) {
-		return { shift: false, resizeEnd: false, reason: "排除、包含或包含结束日的日历需要在字段中编辑。" };
+		return { shift: false, resizeEnd: false, reason: t("排除、包含或包含结束日的日历需要在字段中编辑。") };
 	}
 	if (end.kind === "duration" && !/^\d+[dw]$/.test(end.value)) {
-		return { shift: false, resizeEnd: false, reason: "非整天或整周的工期需要在字段中编辑。" };
+		return { shift: false, resizeEnd: false, reason: t("非整天或整周的工期需要在字段中编辑。") };
 	}
 	if (start.kind !== "date") {
-		return { shift: false, resizeEnd: end.kind === "duration", reason: "起点由前序任务决定。" };
+		return { shift: false, resizeEnd: end.kind === "duration", reason: t("起点由前序任务决定。") };
 	}
 	return { shift: true, resizeEnd: true, reason: null };
 }
@@ -159,10 +160,10 @@ function readTask(
 	const { raw, uid } = lines[index]!;
 	const colon = raw.indexOf(":");
 	if (colon < 0 || /[;{}]/.test(raw) || /[#]/.test(raw.slice(colon + 1))) {
-		fail(lines, index, "未知指令或不支持的任务行格式。");
+		fail(lines, index, t("未知指令或不支持的任务行格式。"));
 	}
 	const name = span(raw, 0, colon);
-	if (!name.text || /^%|^\d{4}-\d{2}-\d{2}\b/.test(name.text)) fail(lines, index, "无法安全识别任务名称。");
+	if (!name.text || /^%|^\d{4}-\d{2}-\d{2}\b/.test(name.text)) fail(lines, index, t("无法安全识别任务名称。"));
 	let fieldOffset = colon + 1;
 	const fields = raw.slice(fieldOffset).split(",").map((piece) => {
 		const start = fieldOffset;
@@ -173,14 +174,14 @@ function readTask(
 	while (fields.length && isTag(fields[0]!.text)) {
 		const field = fields.shift()!;
 		const text = field.text as GanttTag;
-		if (tags.some((tag) => tag.text === text)) fail(lines, index, "任务状态标签重复。");
+		if (tags.some((tag) => tag.text === text)) fail(lines, index, t("任务状态标签重复。"));
 		tags.push({ ...field, text });
 	}
 	if (fields.length < 1 || fields.length > 3 || fields.some((field) => !field.text)) {
-		fail(lines, index, "任务字段应为结束日期或工期、起止两项，或 ID 与起止三项。");
+		fail(lines, index, t("任务字段应为结束日期或工期、起止两项，或 ID 与起止三项。"));
 	}
 	const id = fields.length === 3 ? fields[0]! : null;
-	if (id && !ID.test(id.text)) fail(lines, index, "任务 ID 含有无法安全引用的字符。");
+	if (id && !ID.test(id.text)) fail(lines, index, t("任务 ID 含有无法安全引用的字符。"));
 	const begin = fields.length >= 2 ? fields[fields.length - 2]! : null;
 	const finish = fields[fields.length - 1]!;
 	let start: GanttStart = { kind: "implicit" };
@@ -196,12 +197,12 @@ function readTask(
 			start = { kind: "after", ids: refs.map((ref) => ref.text) };
 		} else if (dateToken(begin.text, format) && !/^after\b/i.test(begin.text)) {
 			start = { kind: "date", value: begin.text };
-		} else fail(lines, index, "起点必须是日期或 after <任务 ID>。");
+		} else fail(lines, index, t("起点必须是日期或 after <任务 ID>。"));
 	}
 	let kind: GanttEnd["kind"];
 	if (DURATION.test(finish.text)) kind = "duration";
 	else if (!/^until\b/i.test(finish.text) && dateToken(finish.text, format)) kind = "date";
-	else fail(lines, index, "终点必须是结束日期或工期，例如 3d 或 2w。");
+	else fail(lines, index, t("终点必须是结束日期或工期，例如 3d 或 2w。"));
 	const end = { kind, value: finish.text };
 	const explicitId = id?.text ?? null;
 	return {
@@ -220,14 +221,14 @@ function isTag(value: string): value is GanttTag {
 function linkTasks(lines: readonly SourceLine[], tasks: readonly GanttTask[]): GanttTask[] {
 	const byId = new Map<string, GanttTask>();
 	for (const task of tasks) {
-		if (byId.has(task.id)) fail(lines, task.line - 1, "任务 ID 重复：" + task.id);
+		if (byId.has(task.id)) fail(lines, task.line - 1, t("任务 ID 重复：{0}", task.id));
 		byId.set(task.id, task);
 	}
 	const linked = tasks.map((task, index) => {
 		const ids = task.start.kind === "after" ? task.start.ids : [];
 		const refs = ids.map((id) => {
 			const target = byId.get(id);
-			if (!target) fail(lines, task.line - 1, "任务「" + task.name + "」引用了不存在的 ID：" + id);
+			if (!target) fail(lines, task.line - 1, t("任务「{0}」引用了不存在的 ID：{1}", task.name, id));
 			return target.uid;
 		});
 		if (task.start.kind === "implicit" && index > 0) refs.push(tasks[index - 1]!.uid);
@@ -248,7 +249,7 @@ function linkTasks(lines: readonly SourceLine[], tasks: readonly GanttTask[]): G
 				active.delete(frame.task.uid);
 				done.add(frame.task.uid);
 			} else if (active.has(target)) {
-				fail(lines, frame.task.line - 1, "任务「" + frame.task.name + "」的依赖形成环。");
+				fail(lines, frame.task.line - 1, t("任务「{0}」的依赖形成环。", frame.task.name));
 			} else if (!done.has(target)) {
 				pending.push({ task: byUid.get(target)!, edge: 0 });
 				active.add(target);
@@ -267,7 +268,7 @@ function readDirective(lines: readonly SourceLine[], index: number, key: GanttDi
 	const raw = lines[index]!.raw;
 	const offset = raw.search(/\S/) + key.length;
 	if (FLAGS.has(key)) {
-		if (raw.slice(offset).trim()) fail(lines, index, key + " 指令格式不受支持。");
+		if (raw.slice(offset).trim()) fail(lines, index, t("{0} 指令格式不受支持。", key));
 		return { index, endIndex: index, value: span(raw, offset, offset), block: false };
 	}
 	const acc = key === "accTitle" || key === "accDescr";
@@ -279,23 +280,23 @@ function readDirective(lines: readonly SourceLine[], index: number, key: GanttDi
 			if (/^\s*\}\s*$/.test(line)) {
 				return { index, endIndex: at, value: { start: offset, end: raw.length, text: body.join("\n") }, block: true };
 			}
-			if (/[{}]/.test(line)) fail(lines, at, "accDescr 块中的花括号边界不明确。");
+			if (/[{}]/.test(line)) fail(lines, at, t("accDescr 块中的花括号边界不明确。"));
 			body.push(line.trim());
 		}
-		fail(lines, index, "accDescr 块缺少独立闭合行。");
+		fail(lines, index, t("accDescr 块缺少独立闭合行。"));
 	}
 	const separator = (acc ? /^\s*:\s*/ : /^\s+/).exec(suffix);
-	if (!separator) fail(lines, index, key + " 指令格式不受支持。");
+	if (!separator) fail(lines, index, t("{0} 指令格式不受支持。", key));
 	const value = span(raw, offset + separator[0].length, raw.length);
 	if ((!value.text && !acc) || (!acc && key !== "title" && /;/.test(value.text))) {
-		fail(lines, index, key + " 指令值不受支持。");
+		fail(lines, index, t("{0} 指令值不受支持。", key));
 	}
 	if (key === "weekday" && !/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.test(value.text)) {
-		fail(lines, index, "weekday 需要有效的星期名称。");
+		fail(lines, index, t("weekday 需要有效的星期名称。"));
 	}
-	if (key === "weekend" && !/^(friday|saturday)$/i.test(value.text)) fail(lines, index, "weekend 仅支持 friday 或 saturday。");
+	if (key === "weekend" && !/^(friday|saturday)$/i.test(value.text)) fail(lines, index, t("weekend 仅支持 friday 或 saturday。"));
 	if (["dateFormat", "axisFormat", "tickInterval", "includes", "excludes"].includes(key) && value.text.includes("#")) {
-		fail(lines, index, key + " 指令含有语义不明确的字符。");
+		fail(lines, index, t("{0} 指令含有语义不明确的字符。", key));
 	}
 	return { index, endIndex: index, value, block: false };
 }
@@ -309,9 +310,9 @@ function parseLines(lines: readonly SourceLine[]): GanttDoc {
 	const initLine = lines.slice(0, header).findIndex((line, index) => (
 		!(frontmatter && index >= frontmatter.start && index <= frontmatter.end) && /^\s*%%\{/.test(line.raw)
 	));
-	if (initLine >= 0) fail(lines, initLine, "暂不支持内联 Mermaid 指令。");
+	if (initLine >= 0) fail(lines, initLine, t("暂不支持内联 Mermaid 指令。"));
 	if (!/^\s*gantt\s*$/i.test(lines[header]?.raw ?? "")) {
-		fail(lines, header, lines[header]?.raw.trim() === "---" ? "frontmatter 未闭合。" : "未找到受支持的 gantt 头。");
+		fail(lines, header, lines[header]?.raw.trim() === "---" ? t("frontmatter 未闭合。") : t("未找到受支持的 gantt 头。"));
 	}
 	const directives: Partial<Record<GanttDirective, string>> = {};
 	const directiveLocations = new Map<GanttDirective, DirectiveLocation>();
@@ -323,7 +324,7 @@ function parseLines(lines: readonly SourceLine[]): GanttDoc {
 		if (!raw.trim() || isComment(raw)) continue;
 		const key = directiveKey(raw);
 		if (key) {
-			if (directiveLocations.has(key)) fail(lines, index, key + " 指令重复。");
+			if (directiveLocations.has(key)) fail(lines, index, t("{0} 指令重复。", key));
 			const location = readDirective(lines, index, key);
 			directiveLocations.set(key, location);
 			directives[key] = location.value.text;
@@ -336,7 +337,7 @@ function parseLines(lines: readonly SourceLine[]): GanttDoc {
 			sections.push({ uid, name: section[1]!.trimEnd(), line: index + 1 });
 		} else {
 			if (/^\s*(?:::|%|(?:section|gantt|click|classDef|class|style|accDescription|displayMode)\b)/i.test(raw)) {
-				fail(lines, index, "暂不支持此 Gantt 指令。");
+				fail(lines, index, t("暂不支持此 Gantt 指令。"));
 			}
 			pending.push({ index, sectionUid });
 		}
@@ -366,13 +367,13 @@ export function serializeGantt(doc: GanttDoc): string {
 
 function singleLine(value: string): string {
 	const text = value.trim();
-	if (!text || /[\r\n]/.test(text)) throw new Error("字段需要一行非空内容。");
+	if (!text || /[\r\n]/.test(text)) throw new Error(t("字段需要一行非空内容。"));
 	return text;
 }
 
 function scheduleField(value: string): string {
 	const text = singleLine(value);
-	if (text.includes(",")) throw new Error("排期字段不能包含英文逗号。");
+	if (text.includes(",")) throw new Error(t("排期字段不能包含英文逗号。"));
 	return text;
 }
 
@@ -392,20 +393,20 @@ function assertBindings(before: GanttDoc, after: GanttDoc, except?: string): voi
 	});
 	const first = changed[0];
 	if (first) {
-		const names = changed.map((task) => task.name + "（第 " + task.line + " 行）");
-		fail(layouts.get(after)!.lines, first.line - 1, "操作会改变以下任务的前序绑定：" + names.join("、"));
+		const names = changed.map((task) => t("{0}（第 {1} 行）", task.name, task.line));
+		fail(layouts.get(after)!.lines, first.line - 1, t("操作会改变以下任务的前序绑定：") + names.join(t("、")));
 	}
 }
 
 function taskLocation(doc: GanttDoc, uid: string): TaskLocation {
 	const location = layouts.get(doc)!.tasks.get(uid);
-	if (!location) throw new Error("找不到任务：" + uid);
+	if (!location) throw new Error(t("找不到任务：") + uid);
 	return location;
 }
 
 function checkEditedTask(next: GanttDoc, uid: string, previous: GanttDoc): GanttTask {
 	const task = next.tasks.find((item) => item.uid === uid);
-	if (!task) fail(layouts.get(next)!.lines, taskLocation(previous, uid).index, "编辑后任务行被识别成了其他语法。");
+	if (!task) fail(layouts.get(next)!.lines, taskLocation(previous, uid).index, t("编辑后任务行被识别成了其他语法。"));
 	return task;
 }
 
@@ -421,13 +422,13 @@ function editTask(doc: GanttDoc, uid: string, target: Span, text: string, change
 
 export function renameGanttTask(doc: GanttDoc, uid: string, name: string): GanttDoc {
 	const value = singleLine(name);
-	if (value.includes(":")) throw new Error("任务名称不能包含英文冒号。");
+	if (value.includes(":")) throw new Error(t("任务名称不能包含英文冒号。"));
 	return editTask(doc, uid, taskLocation(doc, uid).name, value);
 }
 
 export function renameGanttSection(doc: GanttDoc, uid: string, name: string): GanttDoc {
 	const section = doc.sections.find((entry) => entry.uid === uid);
-	if (!section) throw new Error("找不到分组：" + uid);
+	if (!section) throw new Error(t("找不到分组：") + uid);
 	const lines = [...layouts.get(doc)!.lines];
 	const index = section.line - 1;
 	const raw = lines[index]!.raw;
@@ -450,9 +451,9 @@ export function setGanttTaskStart(doc: GanttDoc, uid: string, value: string): Ga
 
 export function renameGanttTaskId(doc: GanttDoc, uid: string, id: string): GanttDoc {
 	const target = taskLocation(doc, uid);
-	if (!target.id) throw new Error("该任务使用 Pele 自动分配的 ID。");
+	if (!target.id) throw new Error(t("该任务使用 Pele 自动分配的 ID。"));
 	const value = singleLine(id);
-	if (!ID.test(value) || isTag(value)) throw new Error("任务 ID 仅支持字母、数字、下划线和连字符，且不能使用状态标签。");
+	if (!ID.test(value) || isTag(value)) throw new Error(t("任务 ID 仅支持字母、数字、下划线和连字符，且不能使用状态标签。"));
 	if (target.id.text === value) return doc;
 	const layout = layouts.get(doc)!;
 	const lines = [...layout.lines];
@@ -499,8 +500,8 @@ export function deleteGanttTask(doc: GanttDoc, uid: string): GanttDoc {
 	const layout = layouts.get(doc)!;
 	const direct = doc.tasks.filter((task) => task.predecessorUids.includes(uid));
 	if (direct.length) {
-		const names = direct.map((task) => task.name + "（第 " + task.line + " 行）");
-		fail(layout.lines, index, "请先修改以下任务的依赖：" + names.join("、"));
+		const names = direct.map((task) => t("{0}（第 {1} 行）", task.name, task.line));
+		fail(layout.lines, index, t("请先修改以下任务的依赖：") + names.join(t("、")));
 	}
 	const lines = [...layout.lines];
 	const start = adjacentCommentStart(lines, index);
@@ -526,7 +527,7 @@ function insertRows(doc: GanttDoc, at: number, rows: readonly string[]): GanttDo
 	const next = parseLines(lines);
 	if (added.some((row) => !next.tasks.some((task) => task.uid === row.uid)
 		&& !next.sections.some((section) => section.uid === row.uid))) {
-		fail(lines, at, "新增内容未被识别为分组或任务。");
+		fail(lines, at, t("新增内容未被识别为分组或任务。"));
 	}
 	assertBindings(doc, next);
 	return next;
@@ -551,7 +552,7 @@ export function addGanttTasks(doc: GanttDoc, sectionUid: string | null, tasks: r
 	if (!tasks.length) return doc;
 	const { lines, header, directives } = layouts.get(doc)!;
 	const section = doc.sections.find((item) => item.uid === sectionUid);
-	if (sectionUid !== null && !section) throw new Error("找不到目标分组。");
+	if (sectionUid !== null && !section) throw new Error(t("找不到目标分组。"));
 	const peer = doc.tasks.filter((task) => task.sectionUid === sectionUid).at(-1);
 	const afterHeader = Math.max(header, ...Array.from(directives.values(), (entry) => entry.endIndex)) + 1;
 	const firstSection = doc.sections[0];
@@ -563,7 +564,7 @@ export function addGanttTasks(doc: GanttDoc, sectionUid: string | null, tasks: r
 	let index = 1;
 	return insertRows(doc, at, tasks.map((task) => {
 		const name = singleLine(task.name);
-		if (name.includes(":")) throw new Error("任务名称不能包含英文冒号。");
+		if (name.includes(":")) throw new Error(t("任务名称不能包含英文冒号。"));
 		while (ids.has("pg" + index)) index += 1;
 		const id = "pg" + index++;
 		return indent + name + " :" + [id, scheduleField(task.start), scheduleField(task.end)].join(", ");
@@ -577,12 +578,12 @@ export function addGanttTask(doc: GanttDoc, sectionUid: string | null, task: New
 /** Remove the section heading and its tasks, preserving intervening directives and blank lines. */
 export function deleteGanttSection(doc: GanttDoc, uid: string): GanttDoc {
 	const section = doc.sections.find((entry) => entry.uid === uid);
-	if (!section) throw new Error("找不到分组。");
+	if (!section) throw new Error(t("找不到分组。"));
 	const layout = layouts.get(doc)!;
 	const removed = new Set(doc.tasks.filter((task) => task.sectionUid === uid).map((task) => task.uid));
 	const affected = doc.tasks.filter((task) => !removed.has(task.uid) && task.predecessorUids.some((id) => removed.has(id)));
 	if (affected.length) {
-		fail(layout.lines, section.line - 1, "请先修改以下任务的依赖：" + affected.map((task) => task.name + "（第 " + task.line + " 行）").join("、"));
+		fail(layout.lines, section.line - 1, t("请先修改以下任务的依赖：") + affected.map((task) => t("{0}（第 {1} 行）", task.name, task.line)).join(t("、")));
 	}
 	const indices = new Set<number>();
 	for (const index of [section.line - 1, ...Array.from(removed, (id) => taskLocation(doc, id).index)]) {
@@ -601,8 +602,8 @@ export function moveGanttTask(doc: GanttDoc, uid: string, sectionUid: string | n
 	const { index } = taskLocation(doc, uid);
 	const moving = doc.tasks.find((task) => task.uid === uid)!;
 	const section = doc.sections.find((entry) => entry.uid === sectionUid);
-	if (!section && sectionUid !== null) throw new Error("找不到目标分组：" + sectionUid);
-	if (!Number.isFinite(targetIndex)) throw new Error("排序位置无效。");
+	if (!section && sectionUid !== null) throw new Error(t("找不到目标分组：") + sectionUid);
+	if (!Number.isFinite(targetIndex)) throw new Error(t("排序位置无效。"));
 	const peers = doc.tasks.filter((task) => task.sectionUid === sectionUid && task.uid !== uid);
 	const slot = Math.max(0, Math.min(Math.trunc(targetIndex), peers.length));
 	const oldSlot = doc.tasks.filter((task) => task.sectionUid === sectionUid && task.line < moving.line).length;
@@ -622,22 +623,22 @@ export function moveGanttTask(doc: GanttDoc, uid: string, sectionUid: string | n
 	lines.splice(at > index ? at - block.length : at, 0, ...block);
 	restoreEndings(lines, layout.lines);
 	const next = parseLines(lines);
-	if (checkEditedTask(next, uid, doc).sectionUid !== sectionUid) fail(lines, index, "无法定位目标分组。");
+	if (checkEditedTask(next, uid, doc).sectionUid !== sectionUid) fail(lines, index, t("无法定位目标分组。"));
 	assertBindings(doc, next);
 	return next;
 }
 
 export function setGanttDirective(doc: GanttDoc, key: GanttDirective, value: string): GanttDoc {
-	if (FLAGS.has(key)) throw new Error("该指令使用独立开关行。");
+	if (FLAGS.has(key)) throw new Error(t("该指令使用独立开关行。"));
 	if (key === "accDescr" && /[{}]|\r(?!\n)/.test(value)) {
-		throw new Error("无障碍描述不能包含花括号或独立回车符。");
+		throw new Error(t("无障碍描述不能包含花括号或独立回车符。"));
 	}
 	const layout = layouts.get(doc)!;
 	const location = layout.directives.get(key);
 	const lines = [...layout.lines];
 	const text = key === "accDescr" ? value.trim() : singleLine(value);
 	if (location && (location.block || text.includes("\n"))) {
-		if (key !== "accDescr") throw new Error("该指令仅支持单行。");
+		if (key !== "accDescr") throw new Error(t("该指令仅支持单行。"));
 		const original = lines[location.index]!;
 		const indent = /^\s*/.exec(original.raw)![0];
 		const eol = original.eol || layout.lines.find((line) => line.eol)?.eol || "\n";

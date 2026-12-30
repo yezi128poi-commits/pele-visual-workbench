@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * 保存闸门的纯逻辑：只决定“这次保存该做什么”，不碰 DOM、不写盘。
  *
@@ -33,8 +34,8 @@ export function decideCommit(check: SourceCheck, renderable: boolean, payload: s
 export function saveFailureMessage(outcome: SaveOutcome): string | null {
 	if (outcome.ok) return null;
 	if (outcome.reason === "conflict") {
-		return "原 Mermaid 代码块已经变化，这次修改没有写入。请重新打开编辑器。";
+		return t("原 Mermaid 代码块已经变化，这次修改没有写入。请重新打开编辑器。");
 	}
 	const detail = outcome.message ? `：${outcome.message}` : "";
-	return `写回笔记失败，这次修改没有写入${detail}`;
+	return t("写回笔记失败，这次修改没有写入{0}", detail);
 }

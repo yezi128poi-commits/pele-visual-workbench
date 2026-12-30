@@ -90,7 +90,7 @@ export class SourceModal extends Modal {
 		runtime.onDispose(() => area.removeEventListener("input", onInput));
 
 		const right = split.createDiv({ cls: "pg-source-preview-col" });
-		const panel = createPreviewPanel(right, "预览", runtime);
+		const panel = createPreviewPanel(right, undefined, runtime);
 		this.preview = panel.panel;
 		this.previewBody = panel.body;
 
@@ -136,7 +136,7 @@ export class SourceModal extends Modal {
 		for (const action of sequenceActions()) {
 			const btn = bar.createEl("button", {
 				cls: "pg-assist-btn",
-				text: t(action.label),
+				text: action.label,
 				attr: { title: action.hint, type: "button" },
 			});
 			btn.addEventListener("click", () => this.openAssist(action.id));

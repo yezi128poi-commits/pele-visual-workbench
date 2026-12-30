@@ -9,6 +9,7 @@
  * 这样即使 Pele 能渲染，也不会因为插件重新排版而丢掉注释、无障碍描述或
  * 用户手写的格式。
  */
+import { t } from "./i18n";
 import { NEWLINE } from "./text";
 import { leadingEnd } from "./dataModel";
 
@@ -403,21 +404,21 @@ function headerLines(template: XychartTemplate, header: XychartHeader): { title:
 	let x: string | null = null;
 	if (header.xAxisMode === "band") {
 		const categories = categoriesFromText(header.xCategories);
-		if (categories === null) throw new Error("X 轴分类里有空项，请用逗号分隔非空分类");
+		if (categories === null) throw new Error(t("X 轴分类里有空项，请用逗号分隔非空分类"));
 		if (categories.length) {
 			const titlePart = header.xAxisTitle ? " " + quoted(header.xAxisTitle) : "";
 			x = indent + "x-axis" + titlePart + " [" + categories.map(quoted).join(", ") + "]";
 		} else if (header.xAxisTitle) {
-			throw new Error("填写 X 轴标题时还需要至少一个分类");
+			throw new Error(t("填写 X 轴标题时还需要至少一个分类"));
 		}
 	} else if (header.xMin || header.xMax || header.xAxisTitle) {
-		if (!validNumber(header.xMin) || !validNumber(header.xMax)) throw new Error("X 轴数值范围需要同时填写最小值和最大值");
+		if (!validNumber(header.xMin) || !validNumber(header.xMax)) throw new Error(t("X 轴数值范围需要同时填写最小值和最大值"));
 		const titlePart = header.xAxisTitle ? " " + quoted(header.xAxisTitle) : "";
 		x = indent + "x-axis" + titlePart + " " + header.xMin + " --> " + header.xMax;
 	}
 	let y: string | null = null;
 	if (header.yAxisTitle || header.yMin || header.yMax) {
-		if (!validNumber(header.yMin) || !validNumber(header.yMax)) throw new Error("Y 轴需要同时填写最小值和最大值");
+		if (!validNumber(header.yMin) || !validNumber(header.yMax)) throw new Error(t("Y 轴需要同时填写最小值和最大值"));
 		const titlePart = header.yAxisTitle ? " " + quoted(header.yAxisTitle) : "";
 		y = indent + "y-axis" + titlePart + " " + header.yMin + " --> " + header.yMax;
 	}
@@ -426,9 +427,9 @@ function headerLines(template: XychartTemplate, header: XychartHeader): { title:
 
 function seriesLine(template: XychartTemplate, row: Record<string, string>): string {
 	const type = (row.type ?? "").toLowerCase();
-	if (type !== "line" && type !== "bar") throw new Error("系列类型只能是 line 或 bar");
+	if (type !== "line" && type !== "bar") throw new Error(t("系列类型只能是 line 或 bar"));
 	const values = parseSeriesValues(row.values ?? "");
-	if (!values) throw new Error("系列数值需为逗号分隔的数字");
+	if (!values) throw new Error(t("系列数值需为逗号分隔的数字"));
 	const name = row.name ?? "";
 	const namePart = name ? " " + quoted(name) : "";
 	return template.indent + type + namePart + " [" + values.join(", ") + "]";
@@ -526,8 +527,8 @@ export function serializeXychart(
 export function xychartRowIssue(row: Record<string, string>): string | null {
 	if (!(row.values ?? "").trim()) return null;
 	const type = (row.type ?? "").trim().toLowerCase();
-	if (type !== "line" && type !== "bar") return "系列类型选 line 或 bar";
-	if (!parseSeriesValues(row.values ?? "")) return "系列数值需为逗号分隔的数字";
+	if (type !== "line" && type !== "bar") return t("系列类型选 line 或 bar");
+	if (!parseSeriesValues(row.values ?? "")) return t("系列数值需为逗号分隔的数字");
 	return null;
 }
 
@@ -537,22 +538,22 @@ export function validateXychart(values: XychartValues): string | null {
 	const rows = rowsOf(values);
 	const warnings: string[] = [];
 	const categories = header.xAxisMode === "band" ? categoriesFromText(header.xCategories) : [];
-	if (header.xAxisMode === "band" && categories === null) warnings.push("X 轴分类有空项，请用逗号分隔");
-	if (header.xAxisMode === "linear" && (header.xMin === "") !== (header.xMax === "")) warnings.push("X 轴数值范围需要同时填写最小值和最大值");
-	if (header.yAxisTitle && (!validNumber(header.yMin) || !validNumber(header.yMax))) warnings.push("Y 轴标题需要同时填写最小值和最大值");
+	if (header.xAxisMode === "band" && categories === null) warnings.push(t("X 轴分类有空项，请用逗号分隔"));
+	if (header.xAxisMode === "linear" && (header.xMin === "") !== (header.xMax === "")) warnings.push(t("X 轴数值范围需要同时填写最小值和最大值"));
+	if (header.yAxisTitle && (!validNumber(header.yMin) || !validNumber(header.yMax))) warnings.push(t("Y 轴标题需要同时填写最小值和最大值"));
 	if (header.xAxisMode === "band" && categories && categories.length > 0) {
 		for (const row of rows) {
 			if (!(row.values ?? "").trim()) {
-				if ((row.name ?? "").trim()) warnings.push("「" + row.name.trim() + "」还没有数值，保存时会跳过");
+				if ((row.name ?? "").trim()) warnings.push(t("「{0}」还没有数值，保存时会跳过", row.name.trim()));
 				continue;
 			}
 			const parsed = parseSeriesValues(row.values ?? "");
 			if (!parsed) continue;
 			if (parsed.length !== categories.length) {
-				const name = row.name || "未命名系列";
-				warnings.push("X 轴有 " + String(categories.length) + " 个分类，「" + name + "」有 " + String(parsed.length) + " 个数值；Pele 会按分类数截断或留空，笔记里的数值不会被删除");
+				const name = row.name || t("未命名系列");
+				warnings.push(t("X 轴有 {0} 个分类，「{1}」有 {2} 个数值；Pele 会按分类数截断或留空，笔记里的数值不会被删除", categories.length, name, parsed.length));
 			}
 		}
 	}
-	return warnings.length ? warnings.join("；") : null;
+	return warnings.length ? warnings.join(t("；")) : null;
 }

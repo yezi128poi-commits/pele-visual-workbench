@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 function isTimeOnlyFormat(format: string): boolean {
 	return /^H{1,2}:m{1,2}$/.test(format.trim()) || format.trim() === "HH:mm:ss";
 }
@@ -9,11 +10,11 @@ export interface GanttDateFormatOption {
 }
 
 export const GANTT_DATE_FORMAT_OPTIONS: readonly GanttDateFormatOption[] = [
-	{ value: "YYYY-MM-DD", description: "年-月-日" },
-	{ value: "YYYY-MM-DD HH:mm", description: "年-月-日 时:分" },
-	{ value: "HH:mm", description: "时:分（一天内排程）" },
-	{ value: "YYYY", description: "只写年份" },
-	{ value: "X", description: "Unix 时间戳（秒）" },
+	{ value: "YYYY-MM-DD", get description() { return t("年-月-日"); } },
+	{ value: "YYYY-MM-DD HH:mm", get description() { return t("年-月-日 时:分"); } },
+	{ value: "HH:mm", get description() { return t("时:分（一天内排程）"); } },
+	{ value: "YYYY", get description() { return t("只写年份"); } },
+	{ value: "X", get description() { return t("Unix 时间戳（秒）"); } },
 ];
 
 /**

@@ -82,7 +82,7 @@ export class DataEditorModal extends Modal {
 			onChange: (value) => { this.form.title = value; },
 		});
 		this.form.build(body, runtime);
-		const preview = createPreviewPanel(body, "预览", runtime);
+		const preview = createPreviewPanel(body, undefined, runtime);
 		this.previewEl = preview.body;
 		this.viewport = preview.viewport;
 
@@ -119,7 +119,7 @@ export class DataEditorModal extends Modal {
 		try {
 			this.opts.pele.render(source, { idPrefix: "pg-data" });
 		} catch (err) {
-			new Notice(`这一版还渲染不了，先没写回：${friendlyRendererError(err)}`);
+			new Notice(t("这一版还渲染不了，先没写回：{0}", friendlyRendererError(err)));
 			return false;
 		}
 		const runtime = this.runtime;
@@ -174,7 +174,7 @@ export class DataEditorModal extends Modal {
 			// Pele moves the slice group when small labels switch to the outer ring.
 			const center = /^translate\(\s*(-?[\d.]+)[,\s]+(-?[\d.]+)\s*\)$/.exec(transform);
 			this.viewport?.preserveScale(svg, center ? { x: Number(center[1]), y: Number(center[2]) } : undefined);
-			this.status.set("ok", `语法有效 · ${source.split(String.fromCharCode(10)).length} 行`);
+			this.status.set("ok", t("语法有效 · {0} 行", source.split(String.fromCharCode(10)).length));
 			this.setSaveEnabled(true);
 		} catch (err) {
 			const message = friendlyRendererError(err);

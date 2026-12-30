@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /** Physical-line-preserving model for Mermaid Timeline diagrams. */
 
 export type TimelineDirection = "auto" | "LR" | "TD";
@@ -122,12 +123,12 @@ function headerIndex(lines: readonly string[]): number {
 		const opening = index;
 		index += 1;
 		while (index < lines.length && lines[index]!.trim() !== "---") index += 1;
-		if (index >= lines.length) unsupported(opening + 1, lines[opening]!, "frontmatter 没有闭合。");
+		if (index >= lines.length) unsupported(opening + 1, lines[opening]!, t("frontmatter 没有闭合。"));
 		index += 1;
 		skip();
 	}
 	if (!/^\s*timeline(?:\s+(?:LR|TD))?\s*$/i.test(lines[index] ?? "")) {
-		unsupported(index + 1, lines[index] ?? "", "未找到受支持的 timeline、timeline LR 或 timeline TD 入口。");
+		unsupported(index + 1, lines[index] ?? "", t("未找到受支持的 timeline、timeline LR 或 timeline TD 入口。"));
 	}
 	return index;
 }
@@ -144,12 +145,12 @@ function eventRanges(raw: string, start: number, line: number): ParsedEvents {
 		let valueEnd = segmentEnd;
 		while (valueStart < valueEnd && /\s/.test(raw[valueStart]!)) valueStart += 1;
 		while (valueEnd > valueStart && /\s/.test(raw[valueEnd - 1]!)) valueEnd -= 1;
-		if (valueStart === valueEnd) unsupported(line, raw, "事件列表中存在空项，无法安全定位事件。");
+		if (valueStart === valueEnd) unsupported(line, raw, t("事件列表中存在空项，无法安全定位事件。"));
 		events.push({ text: raw.slice(valueStart, valueEnd), start: valueStart, end: valueEnd });
 		if (segmentEnd === end) break;
 		cursor = segmentEnd + 1;
 	}
-	if (!events.length) unsupported(line, raw, "事件行缺少事件内容。");
+	if (!events.length) unsupported(line, raw, t("事件行缺少事件内容。"));
 	return { events, start, end };
 }
 
@@ -213,7 +214,7 @@ function refresh(doc: TimelineDoc): void {
 
 		const title = /^(\s*title\s+)(\S.*?)\s*$/i.exec(row.raw);
 		if (title) {
-			if (contentStarted || titleSeen) unsupported(line, row.raw, "title 必须在时间线内容前且只能出现一次。");
+			if (contentStarted || titleSeen) unsupported(line, row.raw, t("title 必须在时间线内容前且只能出现一次。"));
 			row.kind = "title";
 			row.value = title[2]!;
 			row.valueStart = title[1]!.length;
@@ -225,7 +226,7 @@ function refresh(doc: TimelineDoc): void {
 
 		const accTitle = /^(\s*accTitle\s*:\s*)(.*?)\s*$/i.exec(row.raw);
 		if (accTitle) {
-			if (contentStarted || accTitleSeen) unsupported(line, row.raw, "accTitle 必须在时间线内容前且只能出现一次。");
+			if (contentStarted || accTitleSeen) unsupported(line, row.raw, t("accTitle 必须在时间线内容前且只能出现一次。"));
 			row.kind = "accTitle";
 			row.value = accTitle[2]!;
 			row.valueStart = accTitle[1]!.length;
@@ -236,7 +237,7 @@ function refresh(doc: TimelineDoc): void {
 		}
 
 		if (/^\s*accDescr\b/i.test(row.raw)) {
-			if (contentStarted || accDescrSeen) unsupported(line, row.raw, "accDescr 必须在时间线内容前且只能出现一次。");
+			if (contentStarted || accDescrSeen) unsupported(line, row.raw, t("accDescr 必须在时间线内容前且只能出现一次。"));
 			const single = /^(\s*accDescr\s*:\s*)(.*?)\s*$/i.exec(row.raw);
 			if (single) {
 				row.kind = "accDescr";
@@ -248,19 +249,19 @@ function refresh(doc: TimelineDoc): void {
 				accDescrSeen = true;
 				continue;
 			}
-			if (!/^\s*accDescr\s*\{\s*$/i.test(row.raw)) unsupported(line, row.raw, "不支持此 accDescr 格式；仅支持单行冒号形式或独立花括号块。");
+			if (!/^\s*accDescr\s*\{\s*$/i.test(row.raw)) unsupported(line, row.raw, t("不支持此 accDescr 格式；仅支持单行冒号形式或独立花括号块。"));
 			row.kind = "accDescr";
 			const body: string[] = [];
 			let close = index + 1;
 			while (close < doc.rows.length && !/^\s*\}\s*$/.test(doc.rows[close]!.raw)) {
-				if (doc.rows[close]!.raw.includes("}")) unsupported(doc.rows[close]!.line, doc.rows[close]!.raw, "accDescr 块中的右花括号格式不明确。");
+				if (doc.rows[close]!.raw.includes("}")) unsupported(doc.rows[close]!.line, doc.rows[close]!.raw, t("accDescr 块中的右花括号格式不明确。"));
 				body.push(doc.rows[close]!.raw.replace(/^\s+/, ""));
 				const bodyRow = doc.rows[close]!;
 				bodyRow.line = doc.keywordLine + close + 1;
 				bodyRow.kind = "accDescrBody";
 				close += 1;
 			}
-			if (close >= doc.rows.length) unsupported(line, row.raw, "accDescr 块没有闭合的右花括号。");
+			if (close >= doc.rows.length) unsupported(line, row.raw, t("accDescr 块没有闭合的右花括号。"));
 			const closeRow = doc.rows[close]!;
 			closeRow.line = doc.keywordLine + close + 1;
 			closeRow.kind = "accDescrEnd";
@@ -273,7 +274,7 @@ function refresh(doc: TimelineDoc): void {
 
 		const section = /^(\s*)section\s+(.+?)\s*$/i.exec(row.raw);
 		if (section) {
-			if (!section[2]!.trim()) unsupported(line, row.raw, "section 缺少分组名称。");
+			if (!section[2]!.trim()) unsupported(line, row.raw, t("section 缺少分组名称。"));
 			row.kind = "section";
 			row.value = section[2]!;
 			currentSection = { uid: row.uid, name: row.value, line, indent: section[1]!, periods: [] };
@@ -285,7 +286,7 @@ function refresh(doc: TimelineDoc): void {
 
 		const continuation = /^\s*:(?!:)/.exec(row.raw);
 		if (continuation) {
-			if (!currentPeriod) unsupported(line, row.raw, "续写行没有可关联的前置时间点。");
+			if (!currentPeriod) unsupported(line, row.raw, t("续写行没有可关联的前置时间点。"));
 			row.kind = "continuation";
 			row.periodUid = currentPeriod.uid;
 			row.sectionUid = currentPeriod.sectionUid;
@@ -297,7 +298,7 @@ function refresh(doc: TimelineDoc): void {
 		}
 
 		if (/^(?:::|(?:timeline|title|section|accTitle|direction|classDef|class|style|click|subgraph|end)\b)/i.test(trimmed)) {
-			unsupported(line, row.raw, "遇到未知或格式不完整的 Timeline 指令。");
+			unsupported(line, row.raw, t("遇到未知或格式不完整的 Timeline 指令。"));
 		}
 		const colon = row.raw.indexOf(":");
 		if (colon >= 0) {
@@ -305,7 +306,7 @@ function refresh(doc: TimelineDoc): void {
 			let dateEnd = colon;
 			while (dateEnd > dateStart && /\s/.test(row.raw[dateEnd - 1]!)) dateEnd -= 1;
 			const date = row.raw.slice(dateStart, dateEnd);
-			if (!date.trim()) unsupported(line, row.raw, "时间点缺少日期或时间标签。");
+			if (!date.trim()) unsupported(line, row.raw, t("时间点缺少日期或时间标签。"));
 			row.kind = "period";
 			row.value = date;
 			row.dateStart = dateStart;
@@ -412,8 +413,8 @@ function sectionBounds(doc: TimelineDoc, sectionIndex: number): { start: number;
 
 function safeValue(value: string, name: string, forbidden: RegExp): string {
 	const trimmed = value.trim();
-	if (!trimmed) throw new Error(`${name}不能为空。`);
-	if (/[\r\n]/.test(trimmed) || forbidden.test(trimmed)) throw new Error(`${name}包含无法安全写入的语法。`);
+	if (!trimmed) throw new Error(t("{0}不能为空。", name));
+	if (/[\r\n]/.test(trimmed) || forbidden.test(trimmed)) throw new Error(t("{0}包含无法安全写入的语法。", name));
 	return trimmed;
 }
 
@@ -469,7 +470,7 @@ export function setTimelineDirection(doc: TimelineDoc, direction: TimelineDirect
 	if (doc.direction === direction) return;
 	const raw = doc.keywordRaw;
 	const match = /^(\s*timeline)(\s+(?:LR|TD))?(\s*)$/i.exec(raw);
-	if (!match) unsupported(doc.keywordLine, raw, "无法安全改写 Timeline 方向头部。");
+	if (!match) unsupported(doc.keywordLine, raw, t("无法安全改写 Timeline 方向头部。"));
 	if (direction === "auto") doc.keywordRaw = match[1]! + match[3]!;
 	else doc.keywordRaw = match[1]! + (match[2]?.slice(0, -2) ?? " ") + direction + match[3]!;
 	doc.direction = direction;
@@ -482,7 +483,7 @@ export function updateTimelineTitle(doc: TimelineDoc, value: string): void {
 		refresh(doc);
 		return;
 	}
-	const title = safeValue(value, "标题", /[{}]/);
+	const title = safeValue(value, t("标题"), /[{}]/);
 	if (row) {
 		replaceSpan(row, row.valueStart!, row.valueEnd!, title);
 	} else {
@@ -505,7 +506,7 @@ export function updateTimelineAccTitle(doc: TimelineDoc, value: string): void {
 }
 
 export function updateTimelineAccDescr(doc: TimelineDoc, value: string): void {
-	if (/[\r]/.test(value) || value.includes("}")) throw new Error("accDescr 包含无法安全写入的语法。");
+	if (/[\r]/.test(value) || value.includes("}")) throw new Error(t("accDescr 包含无法安全写入的语法。"));
 	const text = value;
 	const start = doc.rows.findIndex((row) => row.kind === "accDescr");
 	if (start < 0) {
@@ -527,7 +528,7 @@ export function updateTimelineAccDescr(doc: TimelineDoc, value: string): void {
 	} else {
 		let end = start + 1;
 		while (end < doc.rows.length && doc.rows[end]!.kind !== "accDescrEnd") end += 1;
-		if (end >= doc.rows.length) unsupported(current.line, current.raw, "accDescr 块没有闭合的右花括号。");
+		if (end >= doc.rows.length) unsupported(current.line, current.raw, t("accDescr 块没有闭合的右花括号。"));
 		const indent = current.indent;
 		const oldBody = doc.rows.slice(start + 1, end);
 		const textLines = text.split("\n");
@@ -541,7 +542,7 @@ export function updateTimelineAccDescr(doc: TimelineDoc, value: string): void {
 }
 
 export function addTimelineSection(doc: TimelineDoc, name: string): string {
-	const title = safeValue(name, "分组名称", /[:{}]/);
+	const title = safeValue(name, t("分组名称"), /[:{}]/);
 	let insertion = doc.rows.length;
 	while (insertion > 0 && doc.rows[insertion - 1]?.kind === "blank") insertion -= 1;
 	const indent = doc.sections[0]?.indent ?? "    ";
@@ -553,9 +554,9 @@ export function addTimelineSection(doc: TimelineDoc, name: string): string {
 
 export function renameTimelineSection(doc: TimelineDoc, sectionUid: string, name: string): void {
 	const { row } = sectionRow(doc, sectionUid);
-	const title = safeValue(name, "分组名称", /[:{}]/);
+	const title = safeValue(name, t("分组名称"), /[:{}]/);
 	const match = /^(\s*section\s+)(.+?)\s*$/i.exec(row.raw);
-	if (!match) unsupported(row.line, row.raw, "section 行格式不正确。");
+	if (!match) unsupported(row.line, row.raw, t("section 行格式不正确。"));
 	replaceSpan(row, match[1]!.length, match[1]!.length + match[2]!.length, title);
 	refresh(doc);
 }
@@ -569,8 +570,8 @@ export function deleteTimelineSection(doc: TimelineDoc, sectionUid: string): voi
 
 export function addTimelinePeriod(doc: TimelineDoc, sectionUid: string | null, date: string, eventTexts: readonly string[] = []): string {
 	if (sectionUid !== null) sectionRow(doc, sectionUid);
-	const periodDate = safeValue(date, "时间点", /[:{}]/);
-	const events = eventTexts.map((event) => safeValue(event, "事件", /[,{}]/));
+	const periodDate = safeValue(date, t("时间点"), /[:{}]/);
+	const events = eventTexts.map((event) => safeValue(event, t("事件"), /[,{}]/));
 	const indent = insertionIndent(doc, sectionUid);
 	const raw = events.length ? `${indent}${periodDate} : ${events.join(", ")}` : `${indent}${periodDate}`;
 	const row = newRow(doc, raw);
@@ -582,7 +583,7 @@ export function addTimelinePeriod(doc: TimelineDoc, sectionUid: string | null, d
 
 export function updateTimelinePeriodDate(doc: TimelineDoc, periodUid: string, date: string): void {
 	const { row } = periodRow(doc, periodUid);
-	const value = safeValue(date, "时间点", /[:{}]/);
+	const value = safeValue(date, t("时间点"), /[:{}]/);
 	replaceSpan(row, row.dateStart!, row.dateEnd!, value);
 	refresh(doc);
 }
@@ -596,7 +597,7 @@ export function deleteTimelinePeriod(doc: TimelineDoc, periodUid: string): void 
 
 export function addTimelineEvent(doc: TimelineDoc, periodUid: string, text: string, continuation = false): string {
 	const { row, index } = periodRow(doc, periodUid);
-	const value = safeValue(text, "事件", /[,{}]/);
+	const value = safeValue(text, t("事件"), /[,{}]/);
 	if (continuation) {
 		const bounds = periodBounds(doc, index);
 		const continuationRows = doc.rows.slice(index + 1, bounds.end).filter((item) => item.kind === "continuation");
@@ -624,7 +625,7 @@ export function addTimelineEvent(doc: TimelineDoc, periodUid: string, text: stri
 
 export function updateTimelineEvent(doc: TimelineDoc, eventUid: string, text: string): void {
 	const { event, row } = eventByUid(doc, eventUid);
-	const value = safeValue(text, "事件", /[,{}]/);
+	const value = safeValue(text, t("事件"), /[,{}]/);
 	replaceSpan(row, event.start, event.end, value);
 	refresh(doc);
 }

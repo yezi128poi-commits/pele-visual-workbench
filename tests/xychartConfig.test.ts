@@ -3,7 +3,7 @@ import {
 	applyXychartConfig,
 	readXychartConfig,
 	xychartConfigIssue,
-	XYCHART_CONFIG_ISSUE,
+	inlineXychartConfigIssue,
 	XYCHART_PALETTE_CUSTOM,
 	XYCHART_PALETTE_PRESETS,
 	XYCHART_PALETTE_THEME,
@@ -95,8 +95,8 @@ describe("xychart config reading", () => {
 		const read = readXychartConfig(inline);
 		expect(read.blocked).toBe(true);
 		expect(read.palette).toBe(XYCHART_PALETTE_CUSTOM);
-		expect(read.issue).toBe(XYCHART_CONFIG_ISSUE);
-		expect(xychartConfigIssue(inline)).toBe(XYCHART_CONFIG_ISSUE);
+		expect(read.issue).toBe(inlineXychartConfigIssue());
+		expect(xychartConfigIssue(inline)).toBe(inlineXychartConfigIssue());
 	});
 
 	it("ignores a nested themeVariables with the same name", () => {

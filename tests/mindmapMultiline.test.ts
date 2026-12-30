@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	duplicateBranch,
 	MindmapUnsupportedError,
-	UNCLOSED_MULTILINE_LABEL,
+	unclosedMultilineLabel,
 	markdownLabelContent,
 	nodeLabelText,
 	parseMindmap,
@@ -123,7 +123,7 @@ describe("mindmap multiline markdown labels", () => {
 		try {
 			parseMindmap(source);
 		} catch (error) {
-			expect((error as Error).message).toBe(UNCLOSED_MULTILINE_LABEL);
+			expect((error as Error).message).toBe(unclosedMultilineLabel());
 		}
 	});
 

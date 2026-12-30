@@ -311,15 +311,15 @@ export class FlowEditorModal extends Modal {
 		text.createEl("strong", { text: t("部分支持") });
 		const count = unknown.length;
 		const lineMapped = unknown.filter((item) => item.line !== null).length;
-		const detail = count > 0 ? (lineMapped === count ? `${count} 行` : `${count} 处`) : t("部分语法");
+		const detail = count > 0 ? (lineMapped === count ? t("{0} 行", count) : t("{0} 处", count)) : t("部分语法");
 		text.createSpan({
-			text: ` · ${detail}${t("解析器未识别，已原样保留；结构编辑可能影响这些语句。")}`,
+			text: ` · ${t("{0}解析器未识别，已原样保留；结构编辑可能影响这些语句。", detail)}`,
 		});
 		if (this.opts.reason) text.createEl("p", { cls: "pg-safety-reason", text: this.opts.reason });
 		if (unknown.length) {
 			const sample = unknown
 				.slice(0, 3)
-				.map((item) => (item.line !== null ? `第 ${item.line} 行：${item.text}` : item.text))
+				.map((item) => (item.line !== null ? t("第 {0} 行：{1}", item.line, item.text) : item.text))
 				.join(" · ");
 			text.createEl("p", { cls: "pg-safety-sample", text: sample });
 		}

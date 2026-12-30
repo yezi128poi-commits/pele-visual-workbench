@@ -57,12 +57,12 @@ export function targetNodes(ctx: EditorContext, fallback?: string): string[] {
 }
 
 export const PALETTES = [
-	{ name: t("蓝"), fill: "#e7f5ff", stroke: "#1971c2", color: "#0b3d66" },
-	{ name: t("绿"), fill: "#ebfbee", stroke: "#2f9e44", color: "#1b5e20" },
-	{ name: t("橙"), fill: "#fff4e6", stroke: "#e67700", color: "#7a3d00" },
-	{ name: t("红"), fill: "#ffe3e3", stroke: "#e03131", color: "#5c0011" },
-	{ name: t("紫"), fill: "#f3f0ff", stroke: "#7048e8", color: "#3b1e8f" },
-	{ name: t("青"), fill: "#e3fafc", stroke: "#0c8599", color: "#0b4f5c" },
-	{ name: t("黄"), fill: "#fff9db", stroke: "#f08c00", color: "#664d00" },
-	{ name: t("灰"), fill: "#f8f9fa", stroke: "#868e96", color: "#495057" },
+	{ get name() { return t("蓝"); }, fill: "#e7f5ff", stroke: "#1971c2", color: "#0b3d66" },
+	{ get name() { return t("绿"); }, fill: "#ebfbee", stroke: "#2f9e44", color: "#1b5e20" },
+	{ get name() { return t("橙"); }, fill: "#fff4e6", stroke: "#e67700", color: "#7a3d00" },
+	{ get name() { return t("红"); }, fill: "#ffe3e3", stroke: "#e03131", color: "#5c0011" },
+	{ get name() { return t("紫"); }, fill: "#f3f0ff", stroke: "#7048e8", color: "#3b1e8f" },
+	{ get name() { return t("青"); }, fill: "#e3fafc", stroke: "#0c8599", color: "#0b4f5c" },
+	{ get name() { return t("黄"); }, fill: "#fff9db", stroke: "#f08c00", color: "#664d00" },
+	{ get name() { return t("灰"); }, fill: "#f8f9fa", stroke: "#868e96", color: "#495057" },
 ];

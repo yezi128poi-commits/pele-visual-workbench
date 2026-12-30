@@ -1,6 +1,6 @@
 import { mountSvg } from "./mountSvg";
 import { PluginSettingTab, Setting, type App, type Plugin } from "obsidian";
-import { setLang, t, type Lang } from "./i18n";
+import { t, type Lang } from "./i18n";
 import { applyAppearance, decorateEditorSkin, SKIN_IDS, type AppearanceSettings, type SkinId } from "./appearance";
 import type { ExportBackground } from "./exportTypes";
 import { normalizeHex, type ColorPreset, type ColorSeriesPreset } from "./colorSeries";
@@ -31,7 +31,7 @@ export interface PeleEditorSettings {
 
 export const DEFAULT_SETTINGS: PeleEditorSettings = {
 	lang: "zh",
-	exportFolder: t("Pele 导出"),
+	exportFolder: "",
 	appearance: { skin: "obsidian", scope: "app", syncEditor: false },
 	exportScale: 3,
 	exportBackground: "skin",
@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS: PeleEditorSettings = {
 interface SettingsPlugin extends Plugin {
 	settings: PeleEditorSettings;
 	saveSettings(): Promise<void>;
+	changeLanguage(lang: Lang): Promise<void>;
 }
 
 export class PeleSettingTab extends PluginSettingTab {
@@ -58,18 +59,13 @@ export class PeleSettingTab extends PluginSettingTab {
 
 		new Setting(this.containerEl)
 			.setName(t("语言"))
-			.setDesc("中文界面；切到 English 会把主要界面文案换成英文（未收录的条目回退中文）。")
+			.setDesc(t("切换插件界面语言。"))
 			.addDropdown((drop) =>
 				drop
 					.addOption("zh", t("中文"))
 					.addOption("en", "English")
 					.setValue(this.plugin.settings.lang)
-					.onChange(async (value) => {
-						this.plugin.settings.lang = value === "en" ? "en" : "zh";
-						setLang(this.plugin.settings.lang);
-						await this.plugin.saveSettings();
-						this.display();
-					}),
+					.onChange((value) => this.plugin.changeLanguage(value === "en" ? "en" : "zh")),
 			);
 
 		new Setting(this.containerEl)
@@ -80,7 +76,7 @@ export class PeleSettingTab extends PluginSettingTab {
 					.setPlaceholder(t("Pele 导出"))
 					.setValue(this.plugin.settings.exportFolder)
 					.onChange(async (value) => {
-						this.plugin.settings.exportFolder = value.trim() || t("Pele 导出");
+						this.plugin.settings.exportFolder = value.trim();
 						await this.plugin.saveSettings();
 					}),
 			);
@@ -146,7 +142,7 @@ export class PeleSettingTab extends PluginSettingTab {
 			.addDropdown((drop) => {
 				drop.addOption("1", "1×");
 				drop.addOption("2", "2×");
-				drop.addOption("3", "3×（默认）");
+				drop.addOption("3", t("3×（默认）"));
 				drop.addOption("4", "4×");
 				drop.setValue(String(this.plugin.settings.exportScale));
 				drop.onChange(async (value) => {
@@ -203,7 +199,7 @@ export class PeleSettingTab extends PluginSettingTab {
 			return;
 		}
 		try {
-			mountSvg(chart, pele.render("flowchart LR\n  A[冰川薄雾] --> B[珊瑚晨曦]").svg);
+			mountSvg(chart, pele.render(`flowchart LR\n  A[${t("冰川薄雾")}] --> B[${t("珊瑚晨曦")}]`).svg);
 		} catch {
 			chart.setText(t("预览渲染失败"));
 		}

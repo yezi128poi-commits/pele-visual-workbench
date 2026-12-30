@@ -6,6 +6,7 @@
  * 预设保持原值，已有图表和用户选择仍能回显。
  */
 
+import { t } from "./i18n";
 import { COLOR_ROUTE_PRESETS, seriesColorsFromStops } from "./colorSeries";
 
 export interface ChartPalettePreset {
@@ -17,22 +18,22 @@ export interface ChartPalettePreset {
 export const CHART_PALETTE_PRESETS: readonly ChartPalettePreset[] = [
 	{
 		id: "classic",
-		name: "经典",
+		get name() { return t("经典"); },
 		colors: ["#4c78a8", "#f58518", "#54a24b", "#e45756", "#72b7b2", "#eeca3b", "#b279a2", "#9d755d"],
 	},
 	{
 		id: "cool",
-		name: "冷色",
+		get name() { return t("冷色"); },
 		colors: ["#2f6f8f", "#3b6ea5", "#5b6fa8", "#4f7f7f", "#3f8a6e", "#6b8eb0", "#416b8a", "#7f8fa8"],
 	},
 	{
 		id: "warm",
-		name: "暖色",
+		get name() { return t("暖色"); },
 		colors: ["#b35c2e", "#c2703d", "#b7791f", "#a34d6b", "#8f4f5f", "#d08a4a", "#8a5a9e", "#7a5a3f"],
 	},
 	{
 		id: "soft",
-		name: "柔和",
+		get name() { return t("柔和"); },
 		colors: ["#8f8a80", "#a79a88", "#7f8c8d", "#9c8aa5", "#8a9a7b", "#b0a08f", "#7d8fa1", "#a58c8c"],
 	},
 	...COLOR_ROUTE_PRESETS.map((preset) => ({

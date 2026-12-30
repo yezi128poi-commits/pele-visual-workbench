@@ -1,3 +1,4 @@
+import { getLang } from "./i18n";
 /**
  * 用 Pele 自己的解析器做校验。
  *
@@ -57,7 +58,9 @@ const TOKEN_CN: Array<[RegExp, string]> = [
 /** 把 Pele 的英文报错换成能看懂的中文；没匹配上的部分原样保留。 */
 export function friendlyError(message: string): string {
 	let out = message;
-	for (const [re, zh] of TOKEN_CN) out = out.replace(re, zh);
+	if (getLang() === "zh") {
+		for (const [re, zh] of TOKEN_CN) out = out.replace(re, zh);
+	}
 	return out
 		.split(String.fromCharCode(10))
 		.filter((line) => !/^-+\^\s*$/.test(line.trim()))

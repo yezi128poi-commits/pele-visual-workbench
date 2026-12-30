@@ -132,7 +132,7 @@ export async function exportSvg(ctx: ExportContext, options: ExportOptions = {})
 	const snapshot = snapshotFor(ctx, background);
 	const path = await uniquePath(ctx.app, ctx.folder, ctx.name, "svg");
 	await ctx.app.vault.create(path, snapshot.svg);
-	new Notice(`已导出 SVG：${path}`);
+	new Notice(t("已导出 {0}：{1}", "SVG", path));
 }
 
 export async function exportPng(ctx: ExportContext, options: ExportOptions = {}): Promise<void> {
@@ -143,7 +143,7 @@ export async function exportPng(ctx: ExportContext, options: ExportOptions = {})
 	const data = await canvasToPng(canvas);
 	const path = await uniquePath(ctx.app, ctx.folder, ctx.name, "png");
 	await ctx.app.vault.createBinary(path, data);
-	new Notice(`已导出 PNG：${path}`);
+	new Notice(t("已导出 {0}：{1}", "PNG", path));
 }
 
 export async function copyPng(ctx: ExportContext, options: ExportOptions = {}): Promise<void> {
@@ -157,7 +157,7 @@ export async function copyPng(ctx: ExportContext, options: ExportOptions = {}): 
 }
 
 async function flate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
-	if (typeof CompressionStream === "undefined") throw new Error("CompressionStream 不可用");
+	if (typeof CompressionStream === "undefined") throw new Error(t("CompressionStream 不可用"));
 	const stream = new CompressionStream("deflate");
 	const writer = stream.writable.getWriter();
 	const write = async () => {
@@ -256,47 +256,47 @@ export async function exportPdf(ctx: ExportContext, options: PdfExportOptions = 
 	const pdf = buildPdf(packed, canvas.width, canvas.height, "FlateDecode", "DeviceRGB");
 	const path = await uniquePath(ctx.app, ctx.folder, ctx.name, "pdf");
 	await ctx.app.vault.createBinary(path, pdf.buffer as ArrayBuffer);
-	new Notice(`已导出 PDF：${path}`);
+	new Notice(t("已导出 {0}：{1}", "PDF", path));
 }
 
 export function showExportMenu(event: MouseEvent, ctx: ExportContext, defaults: ExportDefaults = { scale: 3, background: "skin" }): void {
-	const fail = (what: string) => (e: unknown) => new Notice(`${what}失败：${String((e as Error)?.message ?? e)}`);
+	const fail = (what: string) => (e: unknown) => new Notice(t("{0}失败：{1}", what, String((e as Error)?.message ?? e)));
 	const bgLabel = defaults.background === "white" ? t("白底") : defaults.background === "transparent" ? t("透明背景") : t("跟随外观");
 	const menu = new Menu();
-	menu.addItem((item) => item.setTitle("导出当前预览（包含尚未保存的修改）").setDisabled(true));
+	menu.addItem((item) => item.setTitle(t("导出当前预览，包含尚未保存的修改")).setDisabled(true));
 	menu.addSeparator();
 	menu.addItem((item) =>
 		item
-			.setTitle("导出 PNG（" + defaults.scale + "×，" + bgLabel + "）…")
+			.setTitle(t("导出 PNG（{0}×，{1}）…", defaults.scale, bgLabel))
 			.setIcon("image")
-			.onClick(() => void exportPng(ctx, { scale: defaults.scale, background: defaults.background }).catch(fail("导出"))),
+			.onClick(() => void exportPng(ctx, { scale: defaults.scale, background: defaults.background }).catch(fail(t("导出")))),
 	);
 	if (defaults.background !== "transparent") {
 		menu.addItem((item) =>
 			item
-				.setTitle("导出 PNG（" + defaults.scale + "×，透明背景）…")
+				.setTitle(t("导出 PNG（{0}×，{1}）…", defaults.scale, t("透明背景")))
 				.setIcon("image")
-				.onClick(() => void exportPng(ctx, { scale: defaults.scale, background: "transparent" }).catch(fail("导出"))),
+				.onClick(() => void exportPng(ctx, { scale: defaults.scale, background: "transparent" }).catch(fail(t("导出")))),
 		);
 	}
 	menu.addItem((item) =>
 		item
-			.setTitle("导出 SVG（" + bgLabel + "）…")
+			.setTitle(t("导出 SVG（{0}）…", bgLabel))
 			.setIcon("file-code")
-			.onClick(() => void exportSvg(ctx, { background: defaults.background }).catch(fail("导出"))),
+			.onClick(() => void exportSvg(ctx, { background: defaults.background }).catch(fail(t("导出")))),
 	);
 	menu.addItem((item) =>
 		item
-			.setTitle("导出 PDF（2×）…")
+			.setTitle(t("导出 PDF（2×）…"))
 			.setIcon("printer")
-			.onClick(() => void exportPdf(ctx, { background: defaults.background }).catch(fail("导出"))),
+			.onClick(() => void exportPdf(ctx, { background: defaults.background }).catch(fail(t("导出")))),
 	);
 	menu.addSeparator();
 	menu.addItem((item) =>
 		item
-			.setTitle("复制 PNG（" + defaults.scale + "×）")
+			.setTitle(t("复制 PNG（{0}×）", defaults.scale))
 			.setIcon("clipboard-copy")
-			.onClick(() => void copyPng(ctx, { scale: defaults.scale, background: defaults.background }).catch(fail("复制"))),
+			.onClick(() => void copyPng(ctx, { scale: defaults.scale, background: defaults.background }).catch(fail(t("复制")))),
 	);
 	menu.addItem((item) =>
 		item.setTitle(t("复制源码")).setIcon("copy").onClick(() => {

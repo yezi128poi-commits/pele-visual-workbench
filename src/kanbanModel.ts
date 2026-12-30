@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * Row-preserving Kanban model. Parsed rows keep their physical source line so
  * moves and metadata edits can retain unrelated syntax byte-for-byte.
@@ -148,7 +149,7 @@ function splitMetadataProperties(body: string, line: number, raw: string): Prope
 			start = index + 1;
 		}
 	}
-	if (quote) unsupported(line, raw, "卡片元数据中的引号没有闭合。");
+	if (quote) unsupported(line, raw, t("卡片元数据中的引号没有闭合。"));
 	if (body.slice(start).trim()) properties.push({ start, end: body.length });
 	return properties;
 }
@@ -157,7 +158,7 @@ function decodeValue(token: string, line: number, raw: string): { value: string;
 	const trimmed = token.trim();
 	const quote = trimmed[0] === "'" || trimmed[0] === '"' ? trimmed[0] : null;
 	if (quote) {
-		if (trimmed.length < 2 || trimmed.at(-1) !== quote) unsupported(line, raw, "卡片元数据值的引号格式不完整。");
+		if (trimmed.length < 2 || trimmed.at(-1) !== quote) unsupported(line, raw, t("卡片元数据值的引号格式不完整。"));
 		if (quote === '"') {
 			try {
 				const value: unknown = JSON.parse(trimmed);
@@ -179,17 +180,17 @@ function parseMetadata(raw: string, line: number): {
 	const start = raw.indexOf("@{");
 	if (start < 0) return { start: null, entries: [], values: {} };
 	const close = raw.lastIndexOf("}");
-	if (close < start + 2 || raw.slice(close + 1).trim()) unsupported(line, raw, "卡片元数据必须是完整的 @{...} 片段。");
+	if (close < start + 2 || raw.slice(close + 1).trim()) unsupported(line, raw, t("卡片元数据必须是完整的 @{...} 片段。"));
 	const body = raw.slice(start + 2, close);
 	const entries: MetadataEntry[] = [];
 	const values: Record<string, string> = {};
 	for (const segment of splitMetadataProperties(body, line, raw)) {
 		const part = body.slice(segment.start, segment.end);
 		const match = /^(\s*)([A-Za-z_][\w-]*)(\s*:\s*)(.*?)(\s*)$/.exec(part);
-		if (!match) unsupported(line, raw, "卡片元数据必须使用 key: value 项，并以逗号分隔。");
+		if (!match) unsupported(line, raw, t("卡片元数据必须使用 key: value 项，并以逗号分隔。"));
 		const key = match[2]!;
 		const token = match[4]!;
-		if (!token) unsupported(line, raw, `元数据 ${key} 缺少值。`);
+		if (!token) unsupported(line, raw, t("元数据 {0} 缺少值。", key));
 		const decoded = decodeValue(token, line, raw);
 		const tokenOffset = segment.start + match[1]!.length + key.length + match[3]!.length;
 		const trailingSpaces = match[5]!.length;
@@ -197,7 +198,7 @@ function parseMetadata(raw: string, line: number): {
 		const valueEnd = start + 2 + segment.start + part.length - trailingSpaces;
 		entries.push({ key, value: decoded.value, valueStart, valueEnd, quote: decoded.quote });
 		if ((key === "ticket" || key === "assigned" || key === "priority") && Object.prototype.hasOwnProperty.call(values, key)) {
-			unsupported(line, raw, `元数据 ${key} 重复，无法安全确定编辑目标。`);
+			unsupported(line, raw, t("元数据 {0} 重复，无法安全确定编辑目标。", key));
 		}
 		values[key] = decoded.value;
 	}
@@ -208,13 +209,13 @@ function parseColumn(raw: string, line: number, uid: string): ColumnRow {
 	const indent = indentation(raw);
 	const text = raw.slice(indent.length).trimEnd();
 	if (UNSUPPORTED_DIRECTIVE.test(text) || UNKNOWN_DIRECTIVE_PROPERTY.test(text)) {
-		unsupported(line, raw, "遇到当前看板画布尚不支持的指令。");
+		unsupported(line, raw, t("遇到当前看板画布尚不支持的指令。"));
 	}
 	const bracket = /^(?:([^\s\[\]]+)\s*)?\[(.*)\]$/.exec(text);
 	if (bracket) {
 		return { kind: "column", raw, line, uid, sourceId: bracket[1], title: bracket[2]!, indent };
 	}
-	if (!text || text.includes("@{")) unsupported(line, raw, "无法安全识别看板列标题。");
+	if (!text || text.includes("@{")) unsupported(line, raw, t("无法安全识别看板列标题。"));
 	return { kind: "column", raw, line, uid, title: text, indent };
 }
 
@@ -225,11 +226,11 @@ function parseCard(raw: string, line: number, uid: string): CardRow {
 	const indent = indentation(raw);
 	const text = raw.slice(indent.length).trimEnd();
 	if (UNSUPPORTED_DIRECTIVE.test(text) || UNKNOWN_DIRECTIVE_PROPERTY.test(text)) {
-		unsupported(line, raw, "遇到当前看板画布尚不支持的指令。");
+		unsupported(line, raw, t("遇到当前看板画布尚不支持的指令。"));
 	}
 	const metadata = parseMetadata(raw, line);
 	const content = metadata.start === null ? text : raw.slice(indent.length, metadata.start).trimEnd();
-	if (!content) unsupported(line, raw, "卡片内容为空，无法安全识别。");
+	if (!content) unsupported(line, raw, t("卡片内容为空，无法安全识别。"));
 	const bracket = /^(?:([^\s\[\]]+)\s*)?\[(.*)\]$/.exec(content);
 	if (bracket) {
 		return {
@@ -273,7 +274,7 @@ function refresh(doc: KanbanDoc): void {
 		row.line = keywordIndex + index + 2;
 		if (row.kind === "column") currentColumn = row;
 		else if (row.kind === "card" && currentColumn && row.indent.length <= currentColumn.indent.length) {
-			unsupported(row.line, row.raw, "卡片缩进必须深于所属列。");
+			unsupported(row.line, row.raw, t("卡片缩进必须深于所属列。"));
 		}
 	}
 	doc.columns = buildColumns(doc);
@@ -284,7 +285,7 @@ export function parseKanban(source: string): KanbanDoc {
 	const header = findHeader(sourceLines);
 	const headerText = sourceLines[header]?.trim() ?? "";
 	if (!/^kanban(?:-beta)?$/i.test(headerText)) {
-		unsupported(Math.max(1, header + 1), sourceLines[header] ?? "", "未找到受支持的 kanban 图表入口。");
+		unsupported(Math.max(1, header + 1), sourceLines[header] ?? "", t("未找到受支持的 kanban 图表入口。"));
 	}
 	const rows: KanbanRow[] = [];
 	let columnNumber = 0;
@@ -309,7 +310,7 @@ export function parseKanban(source: string): KanbanDoc {
 			continue;
 		}
 		if (UNSUPPORTED_DIRECTIVE.test(raw.slice(indentLength)) || UNKNOWN_DIRECTIVE_PROPERTY.test(raw.slice(indentLength))) {
-			unsupported(line, raw, "遇到当前看板画布尚不支持的指令。");
+			unsupported(line, raw, t("遇到当前看板画布尚不支持的指令。"));
 		}
 		rows.push(parseCard(raw, line, `kanban-card-${cardNumber++}`));
 	}
@@ -372,7 +373,7 @@ export function setKanbanCardMetadata(doc: KanbanDoc, cardUid: string, key: Kanb
 	}
 	const refreshed = parseCard(raw, row.line, row.uid);
 	if (refreshed.metadata[key] !== value || refreshed.title !== row.title || refreshed.sourceId !== row.sourceId) {
-		unsupported(row.line, raw, "这项元数据无法安全写入卡片。");
+		unsupported(row.line, raw, t("这项元数据无法安全写入卡片。"));
 	}
 	Object.assign(row, refreshed);
 	refresh(doc);

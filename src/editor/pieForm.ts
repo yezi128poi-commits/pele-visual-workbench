@@ -52,7 +52,7 @@ export class PieForm {
 		this.runtime = runtime;
 		const head = body.createDiv({ cls: "pg-data-head" });
 		const wrap = head.createDiv({ cls: "pg-data-field" });
-		const label = wrap.createEl("label", { cls: "pg-data-label", text: "显示数值" });
+		const label = wrap.createEl("label", { cls: "pg-data-label", text: t("显示数值") });
 		const box = wrap.createEl("input", { type: "checkbox" });
 		box.checked = this.pie.showData;
 		box.addEventListener("change", () => {
@@ -112,7 +112,7 @@ export class PieForm {
 	private renderTable(): void {
 		this.tableEl.empty();
 		const header = this.tableEl.createDiv({ cls: "pg-data-row is-head is-pie" });
-		for (const col of ["", "名称", "数值 / 滑块", "占比", "颜色", ""]) {
+		for (const col of ["", t("名称"), t("数值 / 滑块"), t("占比"), t("颜色"), ""]) {
 			header.createEl("span", { cls: "pg-data-col", text: col });
 		}
 		header.createEl("span", { cls: "pg-data-col is-actions", text: "" });
@@ -507,7 +507,7 @@ export class PieForm {
 		const current = piePaletteId(this.pie.leading ?? []);
 		const options = [
 			{ id: PIE_PALETTE_THEME, name: t("跟随主题（默认）") },
-			...PIE_PALETTE_PRESETS.map((preset) => ({ id: preset.id, name: t(preset.name) })),
+			...PIE_PALETTE_PRESETS.map((preset) => ({ id: preset.id, name: preset.name })),
 		];
 		if (current === PIE_PALETTE_CUSTOM) options.push({ id: PIE_PALETTE_CUSTOM, name: t("自定义（保留现有）") });
 		for (const option of options) select.createEl("option", { attr: { value: option.id }, text: option.name });

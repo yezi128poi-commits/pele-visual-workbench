@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * 源码辅助操作（tier 1）：不改模型，只往源码里插入标准片段。
  *
@@ -42,30 +43,30 @@ export function sequenceActions(): AssistAction[] {
 	return [
 		{
 			id: "participant",
-			label: "参与者",
-			hint: "插入一行 participant；别名可选（显示名与 id 不同时用）",
+			label: t("参与者"),
+			hint: t("插入一行 participant；别名可选（显示名与 id 不同时用）"),
 			fields: [
-				{ key: "name", label: "名称 / id", kind: "text", placeholder: "如 主人" },
-				{ key: "alias", label: "显示名（可选）", kind: "text", placeholder: "如 宠物主人" },
+				{ key: "name", label: t("名称 / id"), kind: "text", placeholder: t("如 主人") },
+				{ key: "alias", label: t("显示名（可选）"), kind: "text", placeholder: t("如 宠物主人") },
 			],
 		},
 		{
 			id: "message",
-			label: "消息",
-			hint: "插入一条消息；实线=->>，虚线=-->>，单向=-> / -->",
+			label: t("消息"),
+			hint: t("插入一条消息；实线=->>，虚线=-->>，单向=-> / -->"),
 			fields: [
-				{ key: "from", label: "发送方", kind: "text", placeholder: "参与者 id" },
-				{ key: "to", label: "接收方", kind: "text", placeholder: "参与者 id" },
-				{ key: "text", label: "内容", kind: "text", placeholder: "如 挂号" },
+				{ key: "from", label: t("发送方"), kind: "text", placeholder: t("参与者 id") },
+				{ key: "to", label: t("接收方"), kind: "text", placeholder: t("参与者 id") },
+				{ key: "text", label: t("内容"), kind: "text", placeholder: t("如 挂号") },
 				{
 					key: "style",
-					label: "线型",
+					label: t("线型"),
 					kind: "select",
 					options: [
-						{ value: "solid", label: "实线箭头 ->>" },
-						{ value: "dashed", label: "虚线箭头 -->>" },
-						{ value: "open", label: "实线单向 ->" },
-						{ value: "openDashed", label: "虚线单向 -->" },
+						{ value: "solid", label: t("实线箭头 ->>") },
+						{ value: "dashed", label: t("虚线箭头 -->>") },
+						{ value: "open", label: t("实线单向 ->") },
+						{ value: "openDashed", label: t("虚线单向 -->") },
 					],
 				},
 			],
@@ -73,20 +74,20 @@ export function sequenceActions(): AssistAction[] {
 		{
 			id: "note",
 			label: "Note",
-			hint: "插入一条单行 Note；位置 over / left of / right of",
+			hint: t("插入一条单行 Note；位置 over / left of / right of"),
 			fields: [
 				{
 					key: "position",
-					label: "位置",
+					label: t("位置"),
 					kind: "select",
 					options: [
-						{ value: "over", label: "over（跨参与者）" },
+						{ value: "over", label: t("over（跨参与者）") },
 						{ value: "left", label: "left of" },
 						{ value: "right", label: "right of" },
 					],
 				},
-				{ key: "targets", label: "目标", kind: "text", placeholder: "多个用逗号分隔，如 医生,检验科" },
-				{ key: "text", label: "内容", kind: "text", placeholder: "如 报告异常时电话通知" },
+				{ key: "targets", label: t("目标"), kind: "text", placeholder: t("多个用逗号分隔，如 医生,检验科") },
+				{ key: "text", label: t("内容"), kind: "text", placeholder: t("如 报告异常时电话通知") },
 			],
 		},
 	];
@@ -136,7 +137,7 @@ export function applySequenceAction(
 
 	if (actionId === "participant") {
 		const name = clean(values.name);
-		if (!name) return { ok: false, error: "名称不能为空" };
+		if (!name) return { ok: false, error: t("名称不能为空") };
 		const alias = clean(values.alias);
 		const line = alias
 			? `${indent}participant ${quoteName(name)} as ${quoteName(alias)}`
@@ -148,9 +149,9 @@ export function applySequenceAction(
 		const from = clean(values.from);
 		const to = clean(values.to);
 		const text = clean(values.text);
-		if (!from || !to) return { ok: false, error: "发送方与接收方都不能为空" };
-		if (!text) return { ok: false, error: "消息内容不能为空" };
-		if (/[\r\n]/.test(text)) return { ok: false, error: "消息内容不能包含换行" };
+		if (!from || !to) return { ok: false, error: t("发送方与接收方都不能为空") };
+		if (!text) return { ok: false, error: t("消息内容不能为空") };
+		if (/[\r\n]/.test(text)) return { ok: false, error: t("消息内容不能包含换行") };
 		const arrow = ARROWS[values.style] ?? ARROWS.solid;
 		return { ok: true, source: appendLines(source, [`${indent}${from}${arrow}${to}: ${text}`]) };
 	}
@@ -161,8 +162,8 @@ export function applySequenceAction(
 			.map((s) => s.trim())
 			.filter(Boolean);
 		const text = clean(values.text);
-		if (!targets.length) return { ok: false, error: "至少填一个目标参与者" };
-		if (!text) return { ok: false, error: "Note 内容不能为空" };
+		if (!targets.length) return { ok: false, error: t("至少填一个目标参与者") };
+		if (!text) return { ok: false, error: t("Note 内容不能为空") };
 		const pos = values.position ?? "over";
 		const head =
 			pos === "left" ? "Note left of" : pos === "right" ? "Note right of" : "Note over";
@@ -172,5 +173,5 @@ export function applySequenceAction(
 		};
 	}
 
-	return { ok: false, error: "未知的插入类型" };
+	return { ok: false, error: t("未知的插入类型") };
 }

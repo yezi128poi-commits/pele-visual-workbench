@@ -5,6 +5,7 @@
  * 只处理块状 YAML；遇到内联 config 时整块配置不动，并给表单一个可读提示。
  * 不改图表正文（系列/轴），也不改同一 config 下的 width/height 或其它键。
  */
+import { t } from "./i18n";
 import { CHART_PALETTE_PRESETS } from "./palettePresets";
 import {
 	blank,
@@ -26,8 +27,9 @@ export const XYCHART_PALETTE_THEME = "theme";
 export const XYCHART_PALETTE_CUSTOM = "custom";
 export const XYCHART_PALETTE_PRESETS = CHART_PALETTE_PRESETS;
 
-export const XYCHART_CONFIG_ISSUE =
-	"已有 config 使用内联写法，配色与显示设置暂不能在表单中修改；保存会原样保留。请用源码编辑。";
+export function inlineXychartConfigIssue(): string {
+	return t("已有 config 使用内联写法，配色与显示设置暂不能在表单中修改；保存会原样保留。请用源码编辑。");
+}
 
 export type XychartDisplayMode = "default" | "on" | "off";
 
@@ -185,7 +187,7 @@ export function readXychartConfig(lines: readonly string[]): XychartConfigRead {
 		showLegend,
 		showDataLabel,
 		blocked,
-		issue: blocked ? XYCHART_CONFIG_ISSUE : null,
+		issue: blocked ? inlineXychartConfigIssue() : null,
 	};
 }
 

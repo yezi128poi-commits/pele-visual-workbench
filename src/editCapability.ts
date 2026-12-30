@@ -15,6 +15,7 @@
  * 保留 `line: null`，调用方只能展示数量和示例，不能称为“N 行”。
  */
 
+import { t } from "./i18n";
 import { detectKind, parsePie, type PieDoc } from "./dataModel";
 import { specForKind, type FormSpec, type FormValues } from "./formSpec";
 import { prepareFlowchart, type PreparedFlowchart } from "./flow/appearance";
@@ -113,8 +114,8 @@ function mindmapCapability(source: string): Capability {
 			error instanceof MindmapUnsupportedError
 				? error.reason
 				: error instanceof MindmapMultiRootError
-					? "这个思维导图有多个顶层节点，暂不支持结构化编辑，请直接编辑源码。"
-					: `思维导图解析失败：${(error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0]}`;
+					? t("这个思维导图有多个顶层节点，暂不支持结构化编辑，请直接编辑源码。")
+					: t("思维导图解析失败：{0}", (error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0]);
 		return { editor: "none", initial: null, mode: "source", kind: null, safety: "partial", unknown: [], reason };
 	}
 }
@@ -128,8 +129,8 @@ export function capabilityFor(source: string): Capability {
 			return { editor: "journey", initial: parseJourney(source), mode: "form", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const reason = error instanceof JourneyUnsupportedError
-				? `第${error.line}行：${error.reason}`
-				: "用户旅程解析失败：" + (error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0];
+				? t("第{0}行：{1}", error.line, error.reason)
+				: t("用户旅程解析失败：") + (error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0];
 			const unknown = error instanceof JourneyUnsupportedError
 				? [{ text: error.text, line: error.line }]
 				: [];
@@ -141,8 +142,8 @@ export function capabilityFor(source: string): Capability {
 			return { editor: "wardley", initial: parseWardley(source), mode: "form", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const reason = error instanceof WardleyUnsupportedError
-				? `第${error.line}行：${error.reason}`
-				: "Wardley 图解析失败：" + (error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0];
+				? t("第{0}行：{1}", error.line, error.reason)
+				: t("Wardley 图解析失败：") + (error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0];
 			const unknown = error instanceof WardleyUnsupportedError
 				? [{ text: error.text, line: error.line }]
 				: [];
@@ -154,7 +155,7 @@ export function capabilityFor(source: string): Capability {
 			return { editor: "gantt", initial: parseGantt(source), mode: "structure", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const issue = error instanceof GanttUnsupportedError ? error : null;
-			const reason = issue ? `第 ${issue.line} 行：${issue.reason}` : "甘特图解析失败：" + String(error);
+			const reason = issue ? t("第 {0} 行：{1}", issue.line, issue.reason) : t("甘特图解析失败：") + String(error);
 			const unknown = issue ? [{ text: issue.text, line: issue.line }] : [];
 			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown, reason };
 		}
@@ -164,7 +165,7 @@ export function capabilityFor(source: string): Capability {
 			return { editor: "timeline", initial: parseTimeline(source), mode: "structure", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const issue = error instanceof TimelineUnsupportedError ? error : null;
-			const reason = issue ? `第 ${issue.line} 行：${issue.reason}` : "时间线解析失败：" + String(error);
+			const reason = issue ? t("第 {0} 行：{1}", issue.line, issue.reason) : t("时间线解析失败：") + String(error);
 			const unknown = issue ? [{ text: issue.text, line: issue.line }] : [];
 			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown, reason };
 		}
@@ -174,8 +175,8 @@ export function capabilityFor(source: string): Capability {
 			return { editor: "kanban", initial: parseKanban(source), mode: "structure", kind, safety: "full", unknown: [], reason: "" };
 		} catch (error) {
 			const reason = error instanceof KanbanUnsupportedError
-				? `第${error.line}行：${error.reason}`
-				: "看板解析失败：" + (error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0];
+				? t("第{0}行：{1}", error.line, error.reason)
+				: t("看板解析失败：") + (error instanceof Error ? error.message : String(error)).split(String.fromCharCode(10))[0];
 			const unknown = error instanceof KanbanUnsupportedError ? [{ text: error.text, line: error.line }] : [];
 			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown, reason };
 		}
@@ -192,7 +193,7 @@ export function capabilityFor(source: string): Capability {
 					kind,
 					safety: "partial",
 					unknown,
-					reason: "这个图包含表单暂未覆盖的语法，已改用源码编辑，避免保存时丢失。",
+					reason: t("这个图包含表单暂未覆盖的语法，已改用源码编辑，避免保存时丢失。"),
 				};
 			}
 			return { editor: "builder", initial: { spec, values }, mode: "form", kind, safety: "full", unknown: [], reason: "" };

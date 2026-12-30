@@ -263,7 +263,7 @@ export class MindmapModal extends Modal {
 		const split = body.createDiv({ cls: "pg-mm-split" });
 		this.treeEl = split.createDiv({ cls: "pg-mm-tree" });
 		const aside = split.createDiv({ cls: "pg-mm-preview" });
-		this.previewEl = createPreviewPanel(aside, "预览", this.runtime ?? undefined).body;
+		this.previewEl = createPreviewPanel(aside, undefined, this.runtime ?? undefined).body;
 
 		const foot = createFooter(body, [
 			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },
@@ -453,7 +453,7 @@ export class MindmapModal extends Modal {
 			if (!current) return;
 			const check = canSetNodeShape(current, next);
 			if (!check.ok) {
-				new Notice(t(check.reason ?? "这个标签不能套形状。"));
+				new Notice(check.reason ?? t("这个标签不能套形状。"));
 				this.refreshShapeSelect(select, current);
 				return;
 			}
@@ -881,7 +881,7 @@ export class MindmapModal extends Modal {
 		this.previewEl.empty();
 		try {
 			mountSvg(this.previewEl, this.opts.pele.render(source, { idPrefix: "pg-mm" }).svg);
-			this.status.set("ok", `结构有效 · ${countNodes(this.tree)} 个节点`);
+			this.status.set("ok", t("结构有效 · {0} 个节点", countNodes(this.tree)));
 			this.setSaveEnabled(true);
 			this.syncPreviewSelection();
 		} catch (error) {
@@ -923,7 +923,7 @@ export class MindmapModal extends Modal {
 			this.opts.pele.render(source, { idPrefix: "pg-mm" });
 		} catch (error) {
 			const message = friendlyRendererError(error);
-			new Notice(`这一版还渲染不了，先没写回：${message.split(NEWLINE)[0]}`);
+			new Notice(t("这一版还渲染不了，先没写回：{0}", message.split(NEWLINE)[0]));
 			return false;
 		}
 		const outcome = await withSaving(this.saveBtn, () => this.opts.onSave(source));

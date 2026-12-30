@@ -5,7 +5,7 @@
  * 每条模板均提供中文与英文两套源码（按插件当前语言切换），并经 Pele 渲染与编辑能力校验。
  */
 
-import { getLang, type Lang } from "./i18n";
+import { getLang, t, type Lang } from "./i18n";
 
 export type GalleryCat = "work" | "review" | "eng" | "strategy";
 
@@ -31,10 +31,10 @@ export interface GalleryItem {
 }
 
 export const GALLERY_CATS: Array<{ id: GalleryCat; title: string; hint: string }> = [
-	{ id: "work", title: "高频工作方式", hint: "每天都会用到的 6 类" },
-	{ id: "review", title: "决策和复盘", hint: "取舍、归因、复盘时用" },
-	{ id: "eng", title: "工程、产品、数据", hint: "协作与建模时用" },
-	{ id: "strategy", title: "策略与专门图", hint: "判断与专门领域" },
+	{ id: "work", get title() { return t("高频工作方式"); }, get hint() { return t("每天都会用到的 6 类"); } },
+	{ id: "review", get title() { return t("决策和复盘"); }, get hint() { return t("取舍、归因、复盘时用"); } },
+	{ id: "eng", get title() { return t("工程、产品、数据"); }, get hint() { return t("协作与建模时用"); } },
+	{ id: "strategy", get title() { return t("策略与专门图"); }, get hint() { return t("判断与专门领域"); } },
 ];
 
 export function resolveTemplateSource(item: { source: string; sourceEn: string }, lang: Lang = getLang()): string {
@@ -775,21 +775,28 @@ function item(
 	id: string,
 	cat: GalleryCat,
 	type: string,
-	name: string,
-	desc: string,
-	tag: string,
+	name: () => string,
+	desc: () => string,
+	tag: () => string,
 	source: string,
 	sourceEn: string,
 	variants?: TemplateVariant[],
 ): GalleryItem {
-	const primary: TemplateVariant = { id: `${id}-basic`, name, desc, tag, source, sourceEn };
+	const primary: TemplateVariant = {
+		id: `${id}-basic`,
+		get name() { return name(); },
+		get desc() { return desc(); },
+		get tag() { return tag(); },
+		source,
+		sourceEn,
+	};
 	return {
 		id,
 		cat,
 		type,
-		name,
-		desc,
-		tag,
+		get name() { return name(); },
+		get desc() { return desc(); },
+		get tag() { return tag(); },
 		source,
 		sourceEn,
 		variants: variants && variants.length > 0 ? [primary, ...variants] : [primary],
@@ -797,67 +804,67 @@ function item(
 }
 
 export const GALLERY2: GalleryItem[] = [
-	item("flow-branch", "work", "flowchart", "报名、审核、发布的分支", "带驳回回流的审批流，最适合画“谁在哪一步卡住”。", "决策分支", FLOW, FLOW_EN, [
-		{ id: "flow-pipeline", name: "分阶段流水线（子图）", desc: "按收集与交付拆分子图，适合展示跨阶段流转。", tag: "子图阶段", source: FLOW_PIPELINE, sourceEn: FLOW_PIPELINE_EN },
-		{ id: "flow-decision", name: "排查决策与降级分支", desc: "包含圆角起止、数据库与虚线兜底路径。", tag: "异常兜底", source: FLOW_DECISION, sourceEn: FLOW_DECISION_EN },
+	item("flow-branch", "work", "flowchart", () => t("报名、审核、发布的分支"), () => t("带驳回回流的审批流，最适合画“谁在哪一步卡住”。"), () => t("决策分支"), FLOW, FLOW_EN, [
+		{ id: "flow-pipeline", get name() { return t("分阶段流水线（子图）"); }, get desc() { return t("按收集与交付拆分子图，适合展示跨阶段流转。"); }, get tag() { return t("子图阶段"); }, source: FLOW_PIPELINE, sourceEn: FLOW_PIPELINE_EN },
+		{ id: "flow-decision", get name() { return t("排查决策与降级分支"); }, get desc() { return t("包含圆角起止、数据库与虚线兜底路径。"); }, get tag() { return t("异常兜底"); }, source: FLOW_DECISION, sourceEn: FLOW_DECISION_EN },
 	]),
-	item("mind-book", "work", "mindmap", "拆书、梳理复杂任务", "把一本书或一个任务摊成树，先看结构再看细节。", "发散联想", MINDMAP, MINDMAP_EN, [
-		{ id: "mind-shapes", name: "多形状区分节点", desc: "用方框、圆角、云朵、六边形区分不同信息层级。", tag: "多形状", source: MINDMAP_SHAPES, sourceEn: MINDMAP_SHAPES_EN },
-		{ id: "mind-simple", name: "简洁大纲树（裸标签）", desc: "纯缩进层级，无需记忆括号符号，适合快速记录。", tag: "极简大纲", source: MINDMAP_SIMPLE, sourceEn: MINDMAP_SIMPLE_EN },
+	item("mind-book", "work", "mindmap", () => t("拆书、梳理复杂任务"), () => t("把一本书或一个任务摊成树，先看结构再看细节。"), () => t("发散联想"), MINDMAP, MINDMAP_EN, [
+		{ id: "mind-shapes", get name() { return t("多形状区分节点"); }, get desc() { return t("用方框、圆角、云朵、六边形区分不同信息层级。"); }, get tag() { return t("多形状"); }, source: MINDMAP_SHAPES, sourceEn: MINDMAP_SHAPES_EN },
+		{ id: "mind-simple", get name() { return t("简洁大纲树（裸标签）"); }, get desc() { return t("纯缩进层级，无需记忆括号符号，适合快速记录。"); }, get tag() { return t("极简大纲"); }, source: MINDMAP_SIMPLE, sourceEn: MINDMAP_SIMPLE_EN },
 	]),
-	item("seq-api", "work", "sequenceDiagram", "API 调用、故障响应", "按时序排消息，排查“谁先谁后”的问题。", "消息时序", SEQUENCE, SEQUENCE_EN, [
-		{ id: "seq-order", name: "订单支付时序（自动编号）", desc: "含角色、激活条与跨参与者备注，适合接口全链路。", tag: "完整链路", source: SEQUENCE_ORDER, sourceEn: SEQUENCE_ORDER_EN },
+	item("seq-api", "work", "sequenceDiagram", () => t("API 调用、故障响应"), () => t("按时序排消息，排查“谁先谁后”的问题。"), () => t("消息时序"), SEQUENCE, SEQUENCE_EN, [
+		{ id: "seq-order", get name() { return t("订单支付时序（自动编号）"); }, get desc() { return t("含角色、激活条与跨参与者备注，适合接口全链路。"); }, get tag() { return t("完整链路"); }, source: SEQUENCE_ORDER, sourceEn: SEQUENCE_ORDER_EN },
 	]),
-	item("state-doc", "work", "stateDiagram-v2", "草稿、审核、上线、归档", "文档或需求的生命周期，一眼看出退回路径。", "状态机", STATE, STATE_EN, [
-		{ id: "state-composite", name: "复合嵌套状态机", desc: "在父状态内部嵌套子状态流转，适合复杂交互。", tag: "复合状态", source: STATE_COMPOSITE, sourceEn: STATE_COMPOSITE_EN },
+	item("state-doc", "work", "stateDiagram-v2", () => t("草稿、审核、上线、归档"), () => t("文档或需求的生命周期，一眼看出退回路径。"), () => t("状态机"), STATE, STATE_EN, [
+		{ id: "state-composite", get name() { return t("复合嵌套状态机"); }, get desc() { return t("在父状态内部嵌套子状态流转，适合复杂交互。"); }, get tag() { return t("复合状态"); }, source: STATE_COMPOSITE, sourceEn: STATE_COMPOSITE_EN },
 	]),
-	item("gantt-release", "work", "gantt", "发布排期、间隔复习", "有依赖关系的任务排期，自动算起始日。", "任务依赖", GANTT, GANTT_EN, [
-		{ id: "gantt-crit", name: "关键路径与里程碑", desc: "标记 crit/active/done、里程碑与排除周末。", tag: "关键路径", source: GANTT_CRIT, sourceEn: GANTT_CRIT_EN },
-		{ id: "gantt-hourly", name: "分钟/小时级演练排期", desc: "使用 HH:mm 时间刻度，适合应急演练或日程安排。", tag: "小时刻度", source: GANTT_HOURLY, sourceEn: GANTT_HOURLY_EN },
+	item("gantt-release", "work", "gantt", () => t("发布排期、间隔复习"), () => t("有依赖关系的任务排期，自动算起始日。"), () => t("任务依赖"), GANTT, GANTT_EN, [
+		{ id: "gantt-crit", get name() { return t("关键路径与里程碑"); }, get desc() { return t("标记 crit/active/done、里程碑与排除周末。"); }, get tag() { return t("关键路径"); }, source: GANTT_CRIT, sourceEn: GANTT_CRIT_EN },
+		{ id: "gantt-hourly", get name() { return t("分钟/小时级演练排期"); }, get desc() { return t("使用 HH:mm 时间刻度，适合应急演练或日程安排。"); }, get tag() { return t("小时刻度"); }, source: GANTT_HOURLY, sourceEn: GANTT_HOURLY_EN },
 	]),
-	item("kanban-content", "work", "kanban", "内容排期、交付流向", "列即状态，卡片即任务，适合看板式推进。", "任务执行", KANBAN, KANBAN_EN, [
-		{ id: "kanban-meta", name: "带工单与负责人元数据", desc: "卡片附带 ticket、assigned、priority，支持面板编辑。", tag: "元数据卡片", source: KANBAN_META, sourceEn: KANBAN_META_EN },
-	]),
-
-	item("timeline-review", "review", "timeline", "产品复盘、成长轨迹", "把关键节点按时间铺开，复盘时对齐上下文。", "里程碑", TIMELINE, TIMELINE_EN, [
-		{ id: "timeline-multi", name: "单时期多事件并行", desc: "同一时间点挂接多个事件，适合版本大事记。", tag: "多事件", source: TIMELINE_MULTI, sourceEn: TIMELINE_MULTI_EN },
-		{ id: "timeline-td", name: "纵向时间线（TD）", desc: "自上而下排布，适合窄屏阅读或长文本事件。", tag: "纵向布局", source: TIMELINE_TD, sourceEn: TIMELINE_TD_EN },
-	]),
-	item("pie-hours", "review", "pie", "工时构成、故障占比", "看比例关系，不适合看趋势。", "相对权重", PIE, PIE_EN, [
-		{ id: "pie-showdata", name: "带具体数值的饼图", desc: "启用 showData，在扇区上直接显示原始数值。", tag: "数值展示", source: PIE_SHOWDATA, sourceEn: PIE_SHOWDATA_EN },
-	]),
-	item("quadrant-need", "review", "quadrantChart", "需求价值 vs 成本", "二维取舍，把“做不做”变成位置问题。", "二维取舍", QUADRANT, QUADRANT_EN, [
-		{ id: "quadrant-eisenhower", name: "重要-紧急四象限", desc: "经典 Eisenhower 时间管理矩阵，聚焦优先级。", tag: "优先级", source: QUADRANT_EISENHOWER, sourceEn: QUADRANT_EISENHOWER_EN },
-	]),
-	item("venn-team", "review", "venn-beta", "团队能力重叠", "看交集与空白，判断谁该补位。", "交集", VENN, VENN_EN),
-	item("radar-candidate", "review", "radar-beta", "能力差距、候选人评估", "多维打分，形状比数字更直观。", "多维画像", RADAR, RADAR_EN),
-	item("treemap-budget", "review", "treemap-beta", "时间分配、预算占比", "面积即占比，适合层级化的构成。", "面积占比", TREEMAP, TREEMAP_EN),
-	item("sankey-flow", "review", "sankey", "预算、能耗、流量去向", "看流向与流失，节点名用英文（Pele 限制）。", "流向分配", SANKEY, SANKEY),
-	item("journey-buy", "review", "journey", "从看到到复购", "用户旅程的情绪曲线，找体验低谷。", "用户旅程", JOURNEY, JOURNEY_EN, [
-		{ id: "journey-work", name: "工作日角色体验", desc: "含多参与者协作步骤，对比不同环节满意度。", tag: "多角色", source: JOURNEY_WORK, sourceEn: JOURNEY_WORK_EN },
-	]),
-	item("ishikawa-root", "review", "ishikawa-beta", "上线失败、质量根因", "鱼骨图归因，先列大类再往下钻。", "根因分析", ISHIKAWA, ISHIKAWA_EN),
-	item("xy-output", "review", "xychart", "指标走势、产出量", "柱线组合，看总量也看趋势。", "趋势对比", XY, XY_EN, [
-		{ id: "xy-lines", name: "多折线指标对比", desc: "双折线对照均值与分位耗时趋势。", tag: "多折线", source: XY_LINES, sourceEn: XY_LINES_EN },
+	item("kanban-content", "work", "kanban", () => t("内容排期、交付流向"), () => t("列即状态，卡片即任务，适合看板式推进。"), () => t("任务执行"), KANBAN, KANBAN_EN, [
+		{ id: "kanban-meta", get name() { return t("带工单与负责人元数据"); }, get desc() { return t("卡片附带 ticket、assigned、priority，支持面板编辑。"); }, get tag() { return t("元数据卡片"); }, source: KANBAN_META, sourceEn: KANBAN_META_EN },
 	]),
 
-	item("block-layers", "eng", "block-beta", "系统分层、模块关系", "块状布局，适合画分层与边界。", "分层拆解", BLOCK, BLOCK_EN),
-	item("c4-context", "eng", "C4Context", "架构评审、API 文档", "系统上下文，先讲清“谁和谁说话”。", "抽象层级", C4, C4_EN),
-	item("class-domain", "eng", "classDiagram", "领域模型、对象关系", "类与关系，适合先建模再写代码。", "对象建模", CLASS, CLASS),
-	item("er-schema", "eng", "erDiagram", "数据表、字段关系", "实体关系，建表前先画一遍。", "实体关系", ER, ER),
-	item("req-trace", "eng", "requirementDiagram", "需求追踪、合规审计", "需求与实现的满足关系，可追溯。", "可追溯性", REQUIREMENT, REQUIREMENT),
-	item("git-branch", "eng", "gitGraph", "发布流、热修复分支", "分支与合并的可视化，讲清发布策略。", "分支管理", GIT, GIT),
-	item("swimlane-approve", "eng", "swimlane-beta", "跨部门审批、交接", "按角色分道，找交接处的等待。", "职责边界", SWIMLANE, SWIMLANE_EN),
-	item("usecase-scope", "eng", "usecase-beta", "功能范围、权限边界", "参与者与用例，界定系统边界。", "用户目标", USECASE, USECASE),
-	item("arch-topology", "eng", "architecture-beta", "云拓扑、消息队列", "服务与依赖，适合画部署拓扑。", "依赖拓扑", ARCHITECTURE, ARCHITECTURE),
-	item("event-model", "eng", "eventmodeling", "事件驱动、业务埋点", "命令与事件的时序，定位业务真相。", "事件流", EVENTMODELING, EVENTMODELING),
-	item("agent-flow", "eng", "agentflow-beta", "AI 助手、工具调用", "智能体编排，看每一步交给谁。", "智能体编排", AGENTFLOW, AGENTFLOW_EN),
-
-	item("cynefin-judge", "strategy", "cynefin-beta", "危机应对、复杂项目", "先判断问题属于哪类情境，再选打法。", "情境判断", CYNEFIN, CYNEFIN_EN),
-	item("wardley-build", "strategy", "wardley-beta", "自研、采购与战略", "价值与演化，决定自建还是买。", "战略演化", WARDLEY, WARDLEY_EN, [
-		{ id: "wardley-evolve", name: "含演化箭头与战略注解", desc: "使用 evolve 标示组件演化方向并添加画布注释。", tag: "演化标注", source: WARDLEY_EVOLVE, sourceEn: WARDLEY_EVOLVE_EN },
+	item("timeline-review", "review", "timeline", () => t("产品复盘、成长轨迹"), () => t("把关键节点按时间铺开，复盘时对齐上下文。"), () => t("里程碑"), TIMELINE, TIMELINE_EN, [
+		{ id: "timeline-multi", get name() { return t("单时期多事件并行"); }, get desc() { return t("同一时间点挂接多个事件，适合版本大事记。"); }, get tag() { return t("多事件"); }, source: TIMELINE_MULTI, sourceEn: TIMELINE_MULTI_EN },
+		{ id: "timeline-td", get name() { return t("纵向时间线（TD）"); }, get desc() { return t("自上而下排布，适合窄屏阅读或长文本事件。"); }, get tag() { return t("纵向布局"); }, source: TIMELINE_TD, sourceEn: TIMELINE_TD_EN },
 	]),
-	item("tree-kb", "strategy", "treeView-beta", "知识库目录", "目录树，适合贴项目结构。", "树状分解", TREE, TREE),
-	item("packet-tcp", "strategy", "packet", "协议字段、二进制格式", "按位看字段，写解析器前用。", "字段布局", PACKET, PACKET_EN),
-	item("railroad-grammar", "strategy", "railroad-ebnf-beta", "语法规则、查询解析", "文法可视化，讲清表达式结构。", "文法结构", RAILROAD, RAILROAD_EN),
+	item("pie-hours", "review", "pie", () => t("工时构成、故障占比"), () => t("看比例关系，不适合看趋势。"), () => t("相对权重"), PIE, PIE_EN, [
+		{ id: "pie-showdata", get name() { return t("带具体数值的饼图"); }, get desc() { return t("启用 showData，在扇区上直接显示原始数值。"); }, get tag() { return t("数值展示"); }, source: PIE_SHOWDATA, sourceEn: PIE_SHOWDATA_EN },
+	]),
+	item("quadrant-need", "review", "quadrantChart", () => t("需求价值 vs 成本"), () => t("二维取舍，把“做不做”变成位置问题。"), () => t("二维取舍"), QUADRANT, QUADRANT_EN, [
+		{ id: "quadrant-eisenhower", get name() { return t("重要-紧急四象限"); }, get desc() { return t("经典 Eisenhower 时间管理矩阵，聚焦优先级。"); }, get tag() { return t("优先级"); }, source: QUADRANT_EISENHOWER, sourceEn: QUADRANT_EISENHOWER_EN },
+	]),
+	item("venn-team", "review", "venn-beta", () => t("团队能力重叠"), () => t("看交集与空白，判断谁该补位。"), () => t("交集"), VENN, VENN_EN),
+	item("radar-candidate", "review", "radar-beta", () => t("能力差距、候选人评估"), () => t("多维打分，形状比数字更直观。"), () => t("多维画像"), RADAR, RADAR_EN),
+	item("treemap-budget", "review", "treemap-beta", () => t("时间分配、预算占比"), () => t("面积即占比，适合层级化的构成。"), () => t("面积占比"), TREEMAP, TREEMAP_EN),
+	item("sankey-flow", "review", "sankey", () => t("预算、能耗、流量去向"), () => t("看流向与流失，节点名用英文（Pele 限制）。"), () => t("流向分配"), SANKEY, SANKEY),
+	item("journey-buy", "review", "journey", () => t("从看到到复购"), () => t("用户旅程的情绪曲线，找体验低谷。"), () => t("用户旅程"), JOURNEY, JOURNEY_EN, [
+		{ id: "journey-work", get name() { return t("工作日角色体验"); }, get desc() { return t("含多参与者协作步骤，对比不同环节满意度。"); }, get tag() { return t("多角色"); }, source: JOURNEY_WORK, sourceEn: JOURNEY_WORK_EN },
+	]),
+	item("ishikawa-root", "review", "ishikawa-beta", () => t("上线失败、质量根因"), () => t("鱼骨图归因，先列大类再往下钻。"), () => t("根因分析"), ISHIKAWA, ISHIKAWA_EN),
+	item("xy-output", "review", "xychart", () => t("指标走势、产出量"), () => t("柱线组合，看总量也看趋势。"), () => t("趋势对比"), XY, XY_EN, [
+		{ id: "xy-lines", get name() { return t("多折线指标对比"); }, get desc() { return t("双折线对照均值与分位耗时趋势。"); }, get tag() { return t("多折线"); }, source: XY_LINES, sourceEn: XY_LINES_EN },
+	]),
+
+	item("block-layers", "eng", "block-beta", () => t("系统分层、模块关系"), () => t("块状布局，适合画分层与边界。"), () => t("分层拆解"), BLOCK, BLOCK_EN),
+	item("c4-context", "eng", "C4Context", () => t("架构评审、API 文档"), () => t("系统上下文，先讲清“谁和谁说话”。"), () => t("抽象层级"), C4, C4_EN),
+	item("class-domain", "eng", "classDiagram", () => t("领域模型、对象关系"), () => t("类与关系，适合先建模再写代码。"), () => t("对象建模"), CLASS, CLASS),
+	item("er-schema", "eng", "erDiagram", () => t("数据表、字段关系"), () => t("实体关系，建表前先画一遍。"), () => t("实体关系"), ER, ER),
+	item("req-trace", "eng", "requirementDiagram", () => t("需求追踪、合规审计"), () => t("需求与实现的满足关系，可追溯。"), () => t("可追溯性"), REQUIREMENT, REQUIREMENT),
+	item("git-branch", "eng", "gitGraph", () => t("发布流、热修复分支"), () => t("分支与合并的可视化，讲清发布策略。"), () => t("分支管理"), GIT, GIT),
+	item("swimlane-approve", "eng", "swimlane-beta", () => t("跨部门审批、交接"), () => t("按角色分道，找交接处的等待。"), () => t("职责边界"), SWIMLANE, SWIMLANE_EN),
+	item("usecase-scope", "eng", "usecase-beta", () => t("功能范围、权限边界"), () => t("参与者与用例，界定系统边界。"), () => t("用户目标"), USECASE, USECASE),
+	item("arch-topology", "eng", "architecture-beta", () => t("云拓扑、消息队列"), () => t("服务与依赖，适合画部署拓扑。"), () => t("依赖拓扑"), ARCHITECTURE, ARCHITECTURE),
+	item("event-model", "eng", "eventmodeling", () => t("事件驱动、业务埋点"), () => t("命令与事件的时序，定位业务真相。"), () => t("事件流"), EVENTMODELING, EVENTMODELING),
+	item("agent-flow", "eng", "agentflow-beta", () => t("AI 助手、工具调用"), () => t("智能体编排，看每一步交给谁。"), () => t("智能体编排"), AGENTFLOW, AGENTFLOW_EN),
+
+	item("cynefin-judge", "strategy", "cynefin-beta", () => t("危机应对、复杂项目"), () => t("先判断问题属于哪类情境，再选打法。"), () => t("情境判断"), CYNEFIN, CYNEFIN_EN),
+	item("wardley-build", "strategy", "wardley-beta", () => t("自研、采购与战略"), () => t("价值与演化，决定自建还是买。"), () => t("战略演化"), WARDLEY, WARDLEY_EN, [
+		{ id: "wardley-evolve", get name() { return t("含演化箭头与战略注解"); }, get desc() { return t("使用 evolve 标示组件演化方向并添加画布注释。"); }, get tag() { return t("演化标注"); }, source: WARDLEY_EVOLVE, sourceEn: WARDLEY_EVOLVE_EN },
+	]),
+	item("tree-kb", "strategy", "treeView-beta", () => t("知识库目录"), () => t("目录树，适合贴项目结构。"), () => t("树状分解"), TREE, TREE),
+	item("packet-tcp", "strategy", "packet", () => t("协议字段、二进制格式"), () => t("按位看字段，写解析器前用。"), () => t("字段布局"), PACKET, PACKET_EN),
+	item("railroad-grammar", "strategy", "railroad-ebnf-beta", () => t("语法规则、查询解析"), () => t("文法可视化，讲清表达式结构。"), () => t("文法结构"), RAILROAD, RAILROAD_EN),
 ];

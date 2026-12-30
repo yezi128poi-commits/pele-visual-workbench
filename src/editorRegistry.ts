@@ -7,7 +7,6 @@ import type { SaveOutcome } from "./editSession";
 import { FlowEditorModal, type FlowEditorOptions } from "./editor/modal";
 import type { EditorModalOptions } from "./editor/modalHost";
 import { GanttModal } from "./ganttModal";
-import { t } from "./i18n";
 import { JourneyModal } from "./journeyModal";
 import { KanbanModal } from "./kanbanModal";
 import { MindmapModal } from "./mindmapModal";
@@ -62,7 +61,7 @@ export function openBlockEditor(options: BlockEditorOptions, flowSettings: FlowS
 			createEditor(cap, options, openSource, flowSettings).open();
 			return;
 		}
-		if (cap.reason) new Notice(t(cap.reason));
+		if (cap.reason) new Notice(cap.reason);
 	} catch (error) {
 		new Notice(error instanceof Error ? error.message : String(error));
 	}

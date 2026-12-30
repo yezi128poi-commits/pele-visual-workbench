@@ -10,6 +10,7 @@
  *  - 解析时把整个区块剥离后再交给流程图模型；序列化时再合成回去。
  */
 
+import { t } from "../i18n";
 import type { GraphDoc, NodeStyle, SerializeResult } from "../model";
 import { parseFlowchart, styleToMermaid } from "../model";
 import { normalizeHex, normalizeStops, seriesColors, seriesColorsFromStops } from "../colorSeries";
@@ -174,7 +175,7 @@ export function parseAppearance(source: string): AppearanceParse {
 		return {
 			graphSource: source,
 			state: null,
-			issue: "受管理外观块缺少结束标记，未改动源码；请修复或重置外观。",
+			issue: t("受管理外观块缺少结束标记，未改动源码；请修复或重置外观。"),
 			present: true,
 			lineCount: 0,
 		};
@@ -188,7 +189,7 @@ export function parseAppearance(source: string): AppearanceParse {
 		return {
 			graphSource,
 			state: null,
-			issue: "受管理外观块缺少元数据，已忽略这个块；保存已锁定，请修复或重置外观。",
+			issue: t("受管理外观块缺少元数据，已忽略这个块；保存已锁定，请修复或重置外观。"),
 			present: true,
 			lineCount: block.length,
 			removedAt: begin,
@@ -204,7 +205,7 @@ export function parseAppearance(source: string): AppearanceParse {
 		return {
 			graphSource,
 			state: null,
-			issue: "受管理外观块的元数据无法解析，已忽略这个块；保存已锁定，请修复或重置外观。",
+			issue: t("受管理外观块的元数据无法解析，已忽略这个块；保存已锁定，请修复或重置外观。"),
 			present: true,
 			lineCount: block.length,
 			removedAt: begin,
@@ -216,7 +217,7 @@ export function parseAppearance(source: string): AppearanceParse {
 	const issue =
 		actual.length === expected.length && actual.every((line, index) => line === expected[index])
 			? null
-			: "受管理外观块被手动修改，样式行与元数据不一致；保存已锁定，请修复或重置外观。";
+			: t("受管理外观块被手动修改，样式行与元数据不一致；保存已锁定，请修复或重置外观。");
 	return { graphSource, state: parsed, issue, present: true, lineCount: block.length, removedAt: begin };
 }
 

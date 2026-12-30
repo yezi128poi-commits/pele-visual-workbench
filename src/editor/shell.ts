@@ -28,7 +28,7 @@ export interface FooterAction {
 /** 标题统一为「Pele 可视化工作台」，右挂一个类型标签；dirty 时标题加一个圆点。 */
 export function updateEditorTitle(modal: Modal, chip: string, dirty = false): void {
 	modal.titleEl.empty();
-	modal.titleEl.setText(dirty ? "Pele 可视化工作台 ●" : "Pele 可视化工作台");
+	modal.titleEl.setText(t("Pele 可视化工作台") + (dirty ? " ●" : ""));
 	const tag = modal.titleEl.createSpan({ cls: "pg-chip", text: chip });
 	tag.setAttribute("aria-label", chip);
 }
@@ -107,7 +107,7 @@ function svgFrame(svg: SVGSVGElement, anchor?: { x: number; y: number }) {
 
 export function createPreviewPanel(
 	host: HTMLElement,
-	label = "预览",
+	label = t("预览"),
 	runtime?: EditorRuntime,
 ): PreviewPanel {
 	const panel = host.createDiv({ cls: "pg-preview" });

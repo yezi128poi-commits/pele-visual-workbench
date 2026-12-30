@@ -58,8 +58,8 @@ interface DragState {
  * starting coordinates without adding a step.
  */
 export const QUADRANT_CANVAS: FormCanvasSpec = {
-	label: "象限画布",
-	help: "拖动点位调整坐标；方向键 0.01，Shift 0.1；Delete 删除；Esc 取消本次拖动。",
+	get label() { return t("象限画布"); },
+	get help() { return t("拖动点位调整坐标；方向键 0.01，Shift 0.1；Delete 删除；Esc 取消本次拖动。"); },
 	formDrawer: true,
 	mount(container, host): FormCanvasController {
 		const doc = container.ownerDocument;
@@ -97,7 +97,7 @@ export const QUADRANT_CANVAS: FormCanvasSpec = {
 		emptyAdd.type = "button";
 		emptyAdd.textContent = t("添加点");
 		emptyAdd.addEventListener("click", () => {
-			host.addRow({ label: t("新点"), x: "0.5", y: "0.5" });
+			host.addRow({ get label() { return t("新点"); }, x: "0.5", y: "0.5" });
 			announce(t("已添加一个点。"));
 		});
 		empty.append(emptyText, emptyAdd);

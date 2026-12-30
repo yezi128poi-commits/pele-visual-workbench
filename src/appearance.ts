@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * 外观层：只改 Pele 的 CSS 变量，不碰 Mermaid 源码。
  *
@@ -42,7 +43,7 @@ interface SkinDefinition {
 
 const SKINS: Record<Exclude<SkinId, "obsidian">, SkinDefinition> = {
 	mist: {
-		label: "冰川薄雾",
+		get label() { return t("冰川薄雾"); },
 		light: {
 			bg: "#FFFFFF",
 			fg: "#1B2838",
@@ -71,7 +72,7 @@ const SKINS: Record<Exclude<SkinId, "obsidian">, SkinDefinition> = {
 		},
 	},
 	wisteria: {
-		label: "紫藤空气",
+		get label() { return t("紫藤空气"); },
 		light: {
 			bg: "#FFFFFF",
 			fg: "#241E38",
@@ -100,7 +101,7 @@ const SKINS: Record<Exclude<SkinId, "obsidian">, SkinDefinition> = {
 		},
 	},
 	matcha: {
-		label: "抹茶晨露",
+		get label() { return t("抹茶晨露"); },
 		light: {
 			bg: "#FFFFFF",
 			fg: "#1B2E26",
@@ -129,7 +130,7 @@ const SKINS: Record<Exclude<SkinId, "obsidian">, SkinDefinition> = {
 		},
 	},
 	coral: {
-		label: "珊瑚晨曦",
+		get label() { return t("珊瑚晨曦"); },
 		light: {
 			bg: "#FFFFFF",
 			fg: "#212836",

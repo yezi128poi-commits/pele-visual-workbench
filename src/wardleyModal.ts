@@ -185,7 +185,7 @@ export class WardleyModal extends Modal {
 		const form = formHost.createDiv({ cls: "pg-builder-form pg-wardley-form" });
 		this.formEl = form;
 		const aside = body.createDiv({ cls: "pg-builder-preview" });
-		this.previewEl = createPreviewPanel(aside, "预览", this.runtime ?? undefined).body;
+		this.previewEl = createPreviewPanel(aside, undefined, this.runtime ?? undefined).body;
 
 		this.renderFields(form);
 

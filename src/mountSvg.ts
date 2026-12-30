@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Mount SVG output from Pele in the container's own document. */
@@ -14,7 +15,7 @@ export function mountSvg(container: Element, svg: string): SVGSVGElement {
 		root = parser.parseFromString(withNamespace, "image/svg+xml").documentElement;
 	}
 	if (root.localName !== "svg" || root.namespaceURI !== SVG_NS || root.querySelector("parsererror")) {
-		throw new Error("SVG 渲染失败");
+		throw new Error(t("SVG 渲染失败"));
 	}
 	// Keep renderer output declarative when moving it into the live DOM.
 	for (const element of [root, ...Array.from(root.querySelectorAll("*"))]) {

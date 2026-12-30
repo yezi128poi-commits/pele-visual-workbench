@@ -71,6 +71,9 @@ describe("TemplatesModal two-level board & i18n", () => {
 		search.dispatchEvent(new Event("input"));
 		const matched = cards().filter((el) => !el.classList.contains("is-hidden"));
 		expect(matched.map((el) => el.textContent)).toEqual([expect.stringContaining("gantt")]);
+		search.value = "Critical Path & Milestones";
+		search.dispatchEvent(new Event("input"));
+		expect(cards().filter((el) => !el.classList.contains("is-hidden"))).toEqual(matched);
 
 		modal.onClose();
 	});
@@ -112,21 +115,17 @@ describe("TemplatesModal two-level board & i18n", () => {
 	});
 
 	it("provides English translations for all gallery categories, items, variants, and ribbon label", () => {
+		const labels = () => [
+			...GALLERY_CATS.flatMap(({ title, hint }) => [title, hint]),
+			...GALLERY2.flatMap(({ name, desc, tag, variants }) => [
+				name, desc, tag,
+				...variants.flatMap((variant) => [variant.name, variant.desc, variant.tag]),
+			]),
+		];
+		const original = labels();
 		setLang("en");
 		expect(t("插入 Mermaid 模板")).toBe("Insert Mermaid template");
-		for (const cat of GALLERY_CATS) {
-			expect(t(cat.title), cat.title).not.toBe(cat.title);
-			expect(t(cat.hint), cat.hint).not.toBe(cat.hint);
-		}
-		for (const item of GALLERY2) {
-			expect(t(item.name), `${item.id}.name`).not.toBe(item.name);
-			expect(t(item.desc), `${item.id}.desc`).not.toBe(item.desc);
-			expect(t(item.tag), `${item.id}.tag`).not.toBe(item.tag);
-			for (const variant of item.variants) {
-				expect(t(variant.name), `${item.id}/${variant.id}.name`).not.toBe(variant.name);
-				expect(t(variant.desc), `${item.id}/${variant.id}.desc`).not.toBe(variant.desc);
-				expect(t(variant.tag), `${item.id}/${variant.id}.tag`).not.toBe(variant.tag);
-			}
-		}
+		expect(labels()).toEqual(original.map((label) => t(label)));
+		labels().forEach((label, index) => expect(label, original[index]).not.toBe(original[index]));
 	});
 });
