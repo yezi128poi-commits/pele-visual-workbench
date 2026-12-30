@@ -298,9 +298,6 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 		return null;
 	};
 
-	const cardFor = (taskId: string): HTMLButtonElement | null =>
-		allCards().find((item) => item.dataset.taskId === taskId) ?? null;
-
 	const allCards = (): HTMLButtonElement[] => Array.from(board.querySelectorAll<HTMLButtonElement>("button.pg-journey-card"));
 
 	const globalTasks = (): Array<{ task: JourneyDraftTask; sectionId: string | null; index: number }> => {
@@ -328,7 +325,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 		host.markChanged({ history: true, rebuild: true, focusTask: taskId });
 	};
 
-	const sectionAt = (clientX: number, clientY: number): { sectionId: string | null; plane: HTMLElement } | null => {
+	const sectionAt = (clientX: number): { sectionId: string | null; plane: HTMLElement } | null => {
 		const lanes = Array.from(board.querySelectorAll<HTMLElement>(".pg-journey-lane"));
 		let best: { sectionId: string | null; plane: HTMLElement; distance: number } | null = null;
 		for (const lane of lanes) {
@@ -459,7 +456,7 @@ export function mountJourneyCanvas(container: HTMLElement, host: JourneyCanvasHo
 		}
 		state.pointerX = event.clientX;
 		state.pointerY = event.clientY;
-		const target = sectionAt(event.clientX, event.clientY);
+		const target = sectionAt(event.clientX);
 		if (!target) return;
 		const score = scoreAt(target.plane, event.clientY);
 		const insertion = insertionAt(target.plane, event.clientX, state.taskId);

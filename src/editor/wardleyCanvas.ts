@@ -339,11 +339,6 @@ export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHo
 		focusNode(focusId ?? selected);
 	};
 
-	const selectedNode = (): WardleyDraftNode | null => {
-		if (!selected) return null;
-		return host.draft().nodes.find((node) => node.id === selected) ?? null;
-	};
-
 	const onNodeKey = (event: KeyboardEvent, nodeId: string): void => {
 		if (event.defaultPrevented || event.isComposing) return;
 		const node = host.draft().nodes.find((item) => item.id === nodeId);

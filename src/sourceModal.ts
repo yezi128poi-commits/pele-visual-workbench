@@ -34,10 +34,8 @@ export class SourceModal extends Modal {
 	private readonly session: SourceSession;
 	private area!: HTMLTextAreaElement;
 	private status!: StatusBar;
-	private preview: HTMLElement | null = null;
 	private previewBody!: HTMLElement;
 	private saveBtn: HTMLButtonElement | null = null;
-	private previewError = "";
 	private host: EditorModalHost | null = null;
 
 	private get runtime() { return this.host?.runtime ?? null; }
@@ -90,9 +88,7 @@ export class SourceModal extends Modal {
 		runtime.onDispose(() => area.removeEventListener("input", onInput));
 
 		const right = split.createDiv({ cls: "pg-source-preview-col" });
-		const panel = createPreviewPanel(right, undefined, runtime);
-		this.preview = panel.panel;
-		this.previewBody = panel.body;
+		this.previewBody = createPreviewPanel(right, undefined, runtime).body;
 
 		createFooter(contentEl, [
 			host.exportAction(),
@@ -108,7 +104,6 @@ export class SourceModal extends Modal {
 		this.runtime?.dispose();
 		this.host = null;
 		this.contentEl.empty();
-		this.preview = null;
 		this.saveBtn = null;
 	}
 
@@ -211,7 +206,6 @@ export class SourceModal extends Modal {
 	}
 
 	private showPreviewError(message: string): void {
-		this.previewError = message;
 		this.previewBody.empty();
 		const box = this.previewBody.createDiv({ cls: "pg-preview-error" });
 		const icon = box.createSpan({ cls: "pg-preview-error-icon" });

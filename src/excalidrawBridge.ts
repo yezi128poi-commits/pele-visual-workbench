@@ -107,7 +107,7 @@ export function mermaidBridgeReady(app: App): boolean {
 	return Boolean(getAutomateRoot() && api?.versions?.mermaid && api.features?.isActive?.("mermaid"));
 }
 
-export function svgBridgeReady(app: App): boolean {
+export function svgBridgeReady(_app: App): boolean {
 	return typeof getAutomateRoot()?.importSVG === "function";
 }
 

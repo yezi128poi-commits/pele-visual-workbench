@@ -8,7 +8,6 @@
  */
 import { t } from "./i18n";
 import { NEWLINE } from "./text";
-import { leadingEnd } from "./dataModel";
 import type { FormCanvasSpec } from "./editor/formCanvas";
 import { QUADRANT_CANVAS } from "./editor/quadrantCanvas";
 import type { FormValues, Row } from "./formValues";
@@ -41,27 +40,6 @@ import {
 
 export type { FieldValue, FormValues, Row } from "./formValues";
 
-
-/**
- * 图表关键字之前的空行、`%%` 注释和 frontmatter：真实笔记常在这里写来源/配置。
- * 这些内容原样保留，不能算进字段。
- */
-function splitLeading(source: string): { leading: string[]; rest: string } {
-	const lines = source.split(/\r?\n/);
-	const end = leadingEnd(lines);
-	return { leading: lines.slice(0, end), rest: lines.slice(end).join(NEWLINE) };
-}
-
-function withLeading(values: FormValues, leading: string[]): void {
-	if (leading.length) values.leading = leading.join(NEWLINE);
-}
-
-/** 写回时把图表关键字之前的注释/配置放回最前面。 */
-function startWith(values: FormValues, keyword: string): string[] {
-	const raw = values.leading;
-	if (typeof raw !== "string" || raw === "") return [keyword];
-	return [...raw.split(NEWLINE), keyword];
-}
 
 export interface SelectOption {
 	value: string;

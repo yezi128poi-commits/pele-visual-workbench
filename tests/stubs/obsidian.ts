@@ -29,7 +29,7 @@ export class Modal {
 	close(): void {}
 }
 
-export class FuzzySuggestModal<T> {
+export class FuzzySuggestModal<_T> {
 	constructor(public app?: unknown) {}
 	setPlaceholder(_text: string): void {}
 	open(): void {}

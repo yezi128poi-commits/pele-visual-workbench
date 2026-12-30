@@ -1,5 +1,4 @@
 import { NEWLINE } from "./text";
-import type { Pele } from "./pele";
 import { mountSvg } from "./mountSvg";
 import { Modal, Notice, setIcon } from "obsidian";
 import {

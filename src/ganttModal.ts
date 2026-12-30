@@ -104,7 +104,7 @@ export class GanttModal extends Modal {
 		this.drawerButton = tools.createEl("button", { attr: { type: "button", "aria-controls": "pg-gantt-details" } });
 		this.drawerButton.addEventListener("click", () => this.setDrawer(this.drawer.hidden));
 		this.feedback = tools.createSpan({ cls: "pg-gantt-feedback", attr: { role: "alert" } });
-		const hint = tools.createSpan({ cls: "pg-gantt-toolbar-hint", text: t("双击任务条编辑；拖动日期条调整排期。") });
+		tools.createSpan({ cls: "pg-gantt-toolbar-hint", text: t("双击任务条编辑；拖动日期条调整排期。") });
 		addTask.addEventListener("click", () => this.openNewTask(this.selectedTask()?.sectionUid ?? null, false, addTask));
 		addMilestone.addEventListener("click", () => this.openNewTask(this.selectedTask()?.sectionUid ?? null, true, addMilestone));
 		const layout = this.contentEl.createDiv({ cls: "pg-gantt-layout" });

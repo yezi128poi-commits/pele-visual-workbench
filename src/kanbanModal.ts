@@ -1,5 +1,4 @@
 import { NEWLINE } from "./text";
-import type { Pele } from "./pele";
 import { Modal, Notice, setIcon } from "obsidian";
 import { mountSvg } from "./mountSvg";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";

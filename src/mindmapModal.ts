@@ -1,25 +1,22 @@
 import { NEWLINE } from "./text";
 import { mountSvg } from "./mountSvg";
-import { Modal, Notice, setIcon, type App } from "obsidian";
+import { Modal, Notice, setIcon } from "obsidian";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { AutoExpander } from "./mindmapAutoExpand";
-import type { Pele } from "./pele";
 import { consumeEditorEscape } from "./editor/escape";
 import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import type { EditorRuntime } from "./editor/runtime";
 import { multilineLabelAction } from "./editor/mindmapLabelShortcuts";
 import { historyShortcut, siblingMoveDirection, verticalNavigationDirection } from "./editor/mindmapShortcuts";
-import { createFooter, createPreviewPanel, createStatusBar, setEditorTitle, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
+import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { t } from "./i18n";
 import { showToast } from "./toast";
-import type { ExportBackground } from "./exportTypes";
 import { friendlyRendererError } from "./validate";
 import {
 	MIND_SHAPES,
 	addChild,
 	addSibling,
 	branchIds,
-	canConvertToRoot,
 	canDuplicateBranch,
 	canMoveNode,
 	canSetNodeShape,

@@ -79,19 +79,6 @@ export interface XychartParse {
 	issues: XychartIssue[];
 }
 
-function emptyTemplate(leading: string[] = []): XychartTemplate {
-	return {
-		source: "",
-		newline: "\n",
-		indent: "    ",
-		leading,
-		keywordRaw: "xychart",
-		titleValue: "",
-		series: [],
-		entries: [],
-	};
-}
-
 function unquote(text: string): string {
 	const trimmed = text.trim();
 	if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {

@@ -6,12 +6,10 @@ import {
 	appearanceKey,
 	clearManagedStyles,
 	composeAppearance,
-	expectedStyleLines,
 	explicitOverrideIds,
 	parseAppearance,
 	pruneAppearance,
 	setManagedStyle,
-	setSeries,
 	sourceOverrides,
 	type AppearanceState,
 } from "../src/flow/appearance";

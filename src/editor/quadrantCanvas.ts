@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import { formatQuadrant, nudgeQuadrant, quadrantKeyboardDelta, quantizeQuadrant } from "../quadrantModel";
 import type { Row } from "../formValues";
-import type { FormCanvasController, FormCanvasHost, FormCanvasSpec } from "./formCanvas";
+import type { FormCanvasController, FormCanvasSpec } from "./formCanvas";
 import { openAnchoredEditor, type AnchoredEditor } from "./floating";
 
 const DRAG_START = 3;

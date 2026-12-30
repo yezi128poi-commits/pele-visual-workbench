@@ -129,17 +129,6 @@ function metaLine(state: AppearanceState): string {
 	return APPEARANCE_META + jsonOf(state);
 }
 
-function styleLine(id: string, style: ManagedStyle): string {
-	const node: NodeStyle = {
-		fill: style.fill,
-		stroke: style.stroke,
-		color: style.color,
-		strokeWidth: style.strokeWidth,
-		dashed: style.dashed,
-	};
-	return `style ${id} ${styleToMermaid(node)}`;
-}
-
 /** The style lines a valid block must contain, in document order. */
 export function expectedStyleLines(state: AppearanceState, doc?: GraphDoc): string[] {
 	const order = doc ? doc.nodes.map((n) => n.id) : Object.keys(state.entries).sort();

@@ -228,7 +228,7 @@ describe("KanbanModal", () => {
 	});
 
 	it("deletes the selected card with Delete while leaving the column intact", () => {
-		const { modal, content, register } = mount();
+		const { content, register } = mount();
 		content.querySelector<HTMLElement>(".pg-kanban-card")!.click();
 		const deleteBinding = register.mock.calls.find((call) => call[1] === "Delete");
 		expect(deleteBinding).toBeDefined();
@@ -276,7 +276,7 @@ describe("KanbanModal", () => {
 	it("moves cards between columns with pointer gestures and moves whole columns", () => {
 		const { content } = mount();
 		const card = content.querySelector<HTMLElement>(".pg-kanban-card")!;
-		let target = content.querySelectorAll<HTMLElement>(".pg-kanban-cards")[1]!;
+		const target = content.querySelectorAll<HTMLElement>(".pg-kanban-cards")[1]!;
 		card.dispatchEvent(pointerEvent("pointerdown", 10, 10));
 		target.dispatchEvent(pointerEvent("pointermove", 30, 10));
 		target.dispatchEvent(pointerEvent("pointerup", 30, 10));

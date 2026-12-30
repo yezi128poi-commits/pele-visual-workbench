@@ -9,17 +9,9 @@ import {
 	wardleyDraft,
 	wardleyDraftEqual,
 	serializeWardley,
-	type WardleyDraft,
 } from "../src/wardleyModel";
 
 const corpus: string[] = JSON.parse(readFileSync(new URL("./fixtures/wardley-corpus.json", import.meta.url), "utf8"));
-
-function edit(source: string, change: (draft: WardleyDraft) => void): string {
-	const doc = parseWardley(source);
-	const draft = wardleyDraft(doc);
-	change(draft);
-	return serializeWardley(doc, draft);
-}
 
 function errorOf(source: string): unknown {
 	try { parseWardley(source); } catch (error) { return error; }

@@ -18,7 +18,6 @@ import {
 	setSeries,
 	type AppearanceState,
 	type ManagedStyle,
-	type PreparedFlowchart,
 } from "../flow/appearance";
 
 export type Selection =

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	canMoveNodeRelative,
-	findNode,
 	findParent,
 	lastVisibleInSubtree,
 	moveNodeRelative,

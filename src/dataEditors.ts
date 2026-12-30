@@ -1,6 +1,5 @@
 import { Modal, Notice } from "obsidian";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import type { Pele } from "./pele";
 import { consumeEditorEscape } from "./editor/escape";
 import { PieForm } from "./editor/pieForm";
 import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";

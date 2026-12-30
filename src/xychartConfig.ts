@@ -8,7 +8,6 @@
 import { t } from "./i18n";
 import { CHART_PALETTE_PRESETS } from "./palettePresets";
 import {
-	blank,
 	blockEnd,
 	contentEnd,
 	directChildIndent,
@@ -20,7 +19,6 @@ import {
 	restOf,
 	supportedRest,
 	whitespace,
-	type FrontmatterRange,
 } from "./yamlBlock";
 
 export const XYCHART_PALETTE_THEME = "theme";

@@ -235,7 +235,7 @@ function renderHeader(doc: PieDoc, layout: PieLayout): string {
 	return out;
 }
 
-function renderTitleLine(doc: PieDoc, layout: PieLayout, line: string): string | null {
+function renderTitleLine(doc: PieDoc, line: string): string | null {
 	const title = doc.title.trim();
 	if (!title) return null;
 	const match = line.match(/^(\s*title\b\s*)(.*?)(\s*)$/i);
@@ -244,7 +244,7 @@ function renderTitleLine(doc: PieDoc, layout: PieLayout, line: string): string |
 	return match[1] + title + match[3];
 }
 
-function rowData(doc: PieDoc, row: PieRow, slot: PieSlot | undefined): string | null {
+function rowData(row: PieRow, slot: PieSlot | undefined): string | null {
 	const label = row.label.trim();
 	if (!label) return null;
 	return slot ? patchSlotRow(row, slot) : canonicalRow(row);
@@ -270,7 +270,7 @@ export function serializePie(doc: PieDoc): string {
 
 	const emitRows = (): void => {
 		for (const row of doc.rows) {
-			const data = rowData(doc, row, slotsByRow.get(row));
+			const data = rowData(row, slotsByRow.get(row));
 			if (data) out.push(data);
 		}
 	};
@@ -282,7 +282,7 @@ export function serializePie(doc: PieDoc): string {
 		}
 		for (let i = 1; i < body.length; i += 1) {
 			if (i === layout.titleLine) {
-				const line = renderTitleLine(doc, layout, body[i]);
+				const line = renderTitleLine(doc, body[i]);
 				if (line) out.push(line);
 				emitRows();
 				continue;
@@ -306,7 +306,7 @@ export function serializePie(doc: PieDoc): string {
 	}
 	const units = doc.rows.map((row) => {
 		const slot = slotsByRow.get(row);
-		const data = rowData(doc, row, slot);
+		const data = rowData(row, slot);
 		if (!data) return null;
 		const comments = slot ? slot.attached.map((line) => body[line]).filter((line) => line !== undefined) : [];
 		return [...comments, data];
@@ -328,7 +328,7 @@ export function serializePie(doc: PieDoc): string {
 		}
 		if (slotLines.has(i)) continue;
 		if (i === layout.titleLine) {
-			const line = renderTitleLine(doc, layout, body[i]);
+			const line = renderTitleLine(doc, body[i]);
 			if (line) out.push(line);
 			continue;
 		}

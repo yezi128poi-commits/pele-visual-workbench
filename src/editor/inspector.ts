@@ -4,7 +4,7 @@ import { FuzzySuggestModal, Notice, type App, type TFile } from "obsidian";
 import { t } from "../i18n";
 import { SHAPES, effectiveEdgeColor, type EdgeStyle, type GraphEdge, type GraphNode, type Shape } from "../model";
 import * as ops from "../flow/ops";
-import { BUILTIN_SERIES_PRESETS, normalizeHex, reverseSeries, reverseSeriesStops, seriesColors, seriesColorsFromStops, seriesPresetStops, type ColorPreset, type ColorSeriesPreset } from "../colorSeries";
+import { BUILTIN_SERIES_PRESETS, reverseSeries, reverseSeriesStops, seriesColors, seriesColorsFromStops, seriesPresetStops, type ColorPreset, type ColorSeriesPreset } from "../colorSeries";
 import { sourceOverrides, type SourceOverride } from "../flow/appearance";
 import { PALETTES, edit, editSubgraph, packSelection, type EditorContext } from "./context";
 import { cssColorToHex } from "./color";
@@ -531,7 +531,7 @@ export class Inspector {
 		}
 
 		const presets = wrapper.createDiv({ cls: "pg-color-presets" });
-		const makePreset = (label: string, colour: string | undefined, title: string): void => {
+		const makePreset = (colour: string | undefined, title: string): void => {
 			const active = colour ? cssColorToHex(effective) === colour : !effective;
 			const button = presets.createEl("button", {
 				cls: `pg-color-preset${active ? " is-active" : ""}`,
@@ -541,7 +541,7 @@ export class Inspector {
 			if (!colour) button.addClass("is-default");
 			button.addEventListener("click", () => edit(this.ctx, (d) => ops.setEdgeColor(d, key, colour)));
 		};
-		makePreset(t("默认"), undefined, t("默认颜色"));
+		makePreset(undefined, t("默认颜色"));
 		for (const [label, colour] of [
 			[t("红"), "#e03131"],
 			[t("蓝"), "#1971c2"],
@@ -550,7 +550,7 @@ export class Inspector {
 			[t("紫"), "#7048e8"],
 			[t("灰"), "#868e96"],
 		] as Array<[string, string]>) {
-			makePreset(label, colour, label);
+			makePreset(colour, label);
 		}
 
 		const custom = wrapper.createEl("label", { cls: "pg-color-pick" });

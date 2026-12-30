@@ -1026,13 +1026,6 @@ function stageText(stage: WardleyDraftStage): string {
 	return text;
 }
 
-function headerValue(slot: HeaderSlot, doc: WardleyDoc, draft: WardleyDraft): string | null {
-	if (slot.kind === "title") return draft.title || null;
-	if (slot.kind === "accTitle") return draft.accTitle || null;
-	if (slot.kind === "accDescrLine" || slot.kind === "accDescrBlock") return draft.accDescr || null;
-	return null;
-}
-
 function accDescrLines(indent: string, value: string): string[] {
 	const out = [indent + "accDescr {"];
 	for (const line of value.split(/\r?\n/)) out.push(indent + "  " + line.replace(/^\s+/, ""));

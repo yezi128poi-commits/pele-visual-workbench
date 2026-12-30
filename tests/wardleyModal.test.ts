@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { WardleyModal, type WardleyOptions } from "../src/wardleyModal";
+import { WardleyModal } from "../src/wardleyModal";
 import { installDomHelpers } from "./domHelpers";
 
 beforeAll(() => installDomHelpers());

@@ -1,5 +1,4 @@
 import { NEWLINE } from "./text";
-import type { Pele } from "./pele";
 import { mountSvg } from "./mountSvg";
 import { Modal, Notice, setIcon } from "obsidian";
 import {
@@ -11,7 +10,6 @@ import {
 	type StatusBar,
 } from "./editor/shell";
 import { consumeEditorEscape } from "./editor/escape";
-import { bindModalResizer } from "./editor/modalResize";
 import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import type { EditorRuntime } from "./editor/runtime";
 import { SnapshotHistory } from "./editor/snapshotHistory";
@@ -366,7 +364,7 @@ export class WardleyModal extends Modal {
 
 	private renderStages(host: HTMLElement): void {
 		host.createEl("h3", { cls: "pg-wardley-section-title", text: t("演化阶段") });
-		const hint = host.createEl("p", { cls: "pg-hint", text: t("阶段边界要么全部填写（0–1，严格递增，最后一项 1.0），要么全部留空。") });
+		host.createEl("p", { cls: "pg-hint", text: t("阶段边界要么全部填写（0–1，严格递增，最后一项 1.0），要么全部留空。") });
 		if (this.draft.stages.length === 0) {
 			host.createEl("p", { cls: "pg-hint", text: t("源码没有 evolution，画布按默认四阶段显示。") });
 		}

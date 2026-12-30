@@ -1,5 +1,5 @@
 import { mountSvg } from "./mountSvg";
-import { App, Modal, Notice, setIcon, TextComponent } from "obsidian";
+import { Modal, Notice, setIcon, TextComponent } from "obsidian";
 import {
 	createFooter,
 	createPreviewPanel,
@@ -9,7 +9,7 @@ import {
 	type StatusBar,
 } from "./editor/shell";
 import { friendlyRendererError } from "./validate";
-import { editableRows, fieldOptions, FormSpec, FormValues, Row, rowsValue, specForKind } from "./formSpec";
+import { editableRows, fieldOptions, FormSpec, FormValues, Row, specForKind } from "./formSpec";
 import { t } from "./i18n";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { consumeEditorEscape } from "./editor/escape";

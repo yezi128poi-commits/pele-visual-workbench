@@ -595,7 +595,6 @@ export function serializeJourney(doc: JourneyDoc, draft: JourneyDraft): string {
 	const draftSections = new Map(draft.sections.map((section) => [section.id, section]));
 	const originalSections = new Map(doc.sections.map((section) => [section.id, section]));
 	const originalTasks = new Map(doc.tasks.map((task) => [task.id, task]));
-	const draftTasks = new Map(draft.tasks.map((task) => [task.id, task]));
 
 	// 删除分段后，残留的草稿任务按源码顺序并入前一个仍存在的分段；
 	// 首个分段被删时并入未分段。这样草稿语义和源码语义不会分叉。
@@ -790,7 +789,6 @@ export function serializeJourney(doc: JourneyDoc, draft: JourneyDraft): string {
 		}
 	}
 
-	const nodeAt = layout.nodes;
 	const taskBlockAt = new Map<number, JourneyTask>();
 	for (const task of doc.tasks) taskBlockAt.set(task.blockStart, task);
 
