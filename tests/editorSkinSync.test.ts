@@ -10,7 +10,9 @@ import {
 	SKIN_SYNC_ATTR,
 } from "../src/appearance";
 
-const css = readFileSync("styles.css", "utf8");
+const css = ["editor-shell.css", "flowchart.css", "chart-appearance.css", "editor-skin.css"]
+	.map((file) => readFileSync(`src/styles/${file}`, "utf8"))
+	.join("\n");
 
 function block(selector: string): Record<string, string> {
 	const start = css.indexOf(selector + " {");
@@ -139,9 +141,13 @@ describe("editor skin token blocks", () => {
 		expect(block(":root")["--pg-focus-ring"]).toBe("#2196f3");
 		expect(block("body.theme-dark")["--pg-focus-ring"]).toBe("#64b5f6");
 		expect(css).toContain("outline: 2px solid var(--pg-focus-ring)");
-		expect(css).toContain(".pg-chip {\n\tborder-radius: 9999px !important;");
-		expect(css).toContain(".pg-color-preset,\n.pg-color-swatch {\n\tborder-radius: 50% !important;");
-		expect(css).toContain(".pg-zoombar,\n.pg-zoom {\n\tborder-radius: 6px !important;");
+		expect(css).toMatch(/\.pg-chip\s*\{[^}]*border-radius:\s*9999px\s*!important;/);
+		for (const control of ["pg-color-preset", "pg-color-swatch"]) {
+			expect(css, control).toMatch(new RegExp(`\\.${control}\\s*\\{[^}]*border-radius:\\s*50%\\s*!important;`));
+		}
+		for (const control of ["pg-zoombar", "pg-zoom"]) {
+			expect(css, control).toMatch(new RegExp(`\\.${control}\\s*\\{[^}]*border-radius:\\s*6px\\s*!important;`));
+		}
 		expect(css).not.toMatch(/:is\([^)]*pg-skin-preview[^)]*\)[^{]*\{[^}]*--pg-selection-ring:/);
 	});
 

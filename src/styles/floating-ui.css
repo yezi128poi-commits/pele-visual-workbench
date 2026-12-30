@@ -43,6 +43,11 @@
 	display: none;
 }
 
+@keyframes pg-menu-in {
+	from { opacity: 0; transform: translateY(-6px); }
+	to { opacity: 1; transform: none; }
+}
+
 .pg-edge-menu {
 	position: fixed;
 	z-index: var(--layer-menu, 65);
@@ -54,6 +59,14 @@
 	border-radius: var(--pg-radius);
 	background: var(--background-primary);
 	box-shadow: var(--shadow-l);
+	transform-origin: top center;
+	animation: pg-menu-in 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.theme-dark .pg-edge-menu {
+	box-shadow:
+		0 4px 16px rgb(0 0 0 / 40%),
+		0 2px 6px rgb(0 0 0 / 32%);
 }
 
 .pg-edge-menu-head {
@@ -77,6 +90,7 @@
 	height: 30px;
 	min-width: 168px;
 	padding: 0 12px;
+	border-radius: var(--pg-radius);
 	background: transparent;
 	box-shadow: none;
 	font-size: var(--font-ui-small);

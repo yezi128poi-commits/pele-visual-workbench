@@ -1,13 +1,13 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-/**
- * These tests pin the UI token layer in styles.css. Obsidian loads only that
- * file for the plugin, so the tokens cannot live in a separate stylesheet
- * without adding a build/copy step. They are UI chrome tokens (--pg-*), not the
- * five diagram skins (--pele-*), which stay independent.
- */
-const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+// Inspect authored declarations. check:styles verifies that the installed
+// stylesheet is generated from these files by the production pipeline.
+const stylesDir = new URL("../src/styles/", import.meta.url);
+const css = readdirSync(stylesDir)
+	.filter((file) => file.endsWith(".css"))
+	.map((file) => readFileSync(new URL(file, stylesDir), "utf8"))
+	.join("\n");
 
 function tokenBlock(selector: string): Record<string, string> {
 	const start = css.indexOf(selector + " {");
@@ -85,9 +85,15 @@ describe("UI design tokens", () => {
 			.map((m) => m[1])
 			.filter((value) => !["4px", "6px", "8px", "999px"].includes(value));
 		expect(rawPx).toEqual([]);
-		// Four pill controls, Journey and Kanban count badges, and the Wardley anchor node.
-		expect(css.match(/border-radius: 999px;/g)).toHaveLength(7);
-		expect(css).toContain(".pg-chip {\n\tborder-radius: 9999px !important;");
+		expect(css.match(/border-radius: 999px;/g)).toHaveLength(6);
+		expect(css).toMatch(/\.pg-chip\s*\{[^}]*border-radius:\s*9999px\s*!important;/);
+	});
+
+	it("keeps the 96vh modal height caps in the generated stylesheet", () => {
+		const generated = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+		for (const modal of ["pg-modal", "pg-data-modal", "pg-tpl-modal", "pg-gantt-modal"]) {
+			expect(generated, modal).toMatch(new RegExp(`\\.${modal}(?=\\s*[{,])[^{}]*\\{[^}]*max-height:\\s*96vh\\b`));
+		}
 	});
 
 	it("defines hover, active and disabled states for buttons without tinting colour chips", () => {

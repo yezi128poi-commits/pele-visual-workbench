@@ -1,4 +1,25 @@
 
+.pg-data-label,
+.pg-label {
+	margin: 0 0 6px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.pg-label { font-weight: 600; }
+
+.pg-data-input,
+.pg-data-cell,
+.pg-input {
+	box-sizing: border-box;
+	width: 100%;
+}
+
+.pg-data-input {
+	min-width: 220px;
+	height: 30px;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.pg-quad-dot {
 		transition: none;
@@ -101,8 +122,3 @@
 @media (min-width: 861px) {
   .pg-builder-body { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; }
 }
-
-/* 饼图/甘特表单窗现在有固定高度，让表格与预览分摊剩余空间而不是溢出。 */
-.pg-data-modal .modal-content { overflow: hidden; }
-.pg-data-table { flex: 1 1 auto; min-height: 120px; max-height: none; }
-.pg-data-preview { flex: 0 1 auto; max-height: 40%; }

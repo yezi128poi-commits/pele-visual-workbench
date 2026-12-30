@@ -13,6 +13,8 @@
 	min-height: 0;
 }
 
+.pg-data-modal .modal-content { overflow: hidden; }
+
 .pg-data-head {
 	display: flex;
 	flex-wrap: wrap;
@@ -27,53 +29,18 @@
 	gap: 6px;
 }
 
-.pg-data-label,
-.pg-label {
-	margin: 0 0 6px;
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-}
-
-.pg-data-input {
-	min-width: 220px;
-	height: 30px;
-}
-
-.pg-data-input,
-.pg-data-cell,
-.pg-input {
-	box-sizing: border-box;
-	width: 100%;
-}
-
-
-/* Native <select> popups are OS-rendered and cannot be animated. The two
-   custom menus fade/slide in instead of appearing instantly. */
-@keyframes pg-menu-in {
-	from { opacity: 0; transform: translateY(-6px); }
-	to { opacity: 1; transform: none; }
-}
-
-.pg-edge-menu {
-	transform-origin: top center;
-	animation: pg-menu-in 120ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-body.theme-dark .pg-edge-menu {
-	box-shadow:
-		0 4px 16px rgb(0 0 0 / 40%),
-		0 2px 6px rgb(0 0 0 / 32%);
-}
-
-
 .pg-data-table {
+	flex: 1 1 auto;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
 	margin: 0 16px;
-	max-height: 46vh;
+	min-height: 120px;
+	max-height: none;
 	overflow: auto;
 }
+
+.pg-data-preview { flex: 0 1 auto; max-height: 40%; }
 
 .pg-data-row {
 	display: grid;

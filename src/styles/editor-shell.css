@@ -12,6 +12,8 @@
 
 .pg-modal .modal-title {
 	padding: 12px 16px 0;
+	display: flex;
+	align-items: center;
 }
 
 .pg-modal .modal-content {
@@ -134,15 +136,10 @@ body.theme-dark {
 /* --------------------------- shared shell --------------------------------- */
 /* 流程图 / 表单 / 通用表单共用：标题标签、状态条、预览框、底部操作区。 */
 
-.pg-modal .modal-title {
-	display: flex;
-	align-items: center;
-}
-
 .pg-chip {
 	margin-left: 8px;
 	padding: 1px 8px;
-	border-radius: 999px;
+	border-radius: 9999px !important;
 	font-size: var(--font-ui-smaller);
 	font-weight: var(--font-normal);
 	letter-spacing: 0;

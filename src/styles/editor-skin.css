@@ -1,19 +1,4 @@
 
-/* Fixed shapes stay fixed even when the skin changes the global radius. */
-.pg-chip {
-	border-radius: 9999px !important;
-}
-
-.pg-color-preset,
-.pg-color-swatch {
-	border-radius: 50% !important;
-}
-
-.pg-zoombar,
-.pg-zoom {
-	border-radius: 6px !important;
-}
-
 /* Editor-shell sync: only Pele containers opt in; body and note content never do. */
 :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync] {
 	--background-primary: var(--pg-surface);

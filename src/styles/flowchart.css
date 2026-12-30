@@ -275,7 +275,7 @@
 	gap: 2px;
 	padding: 3px;
 	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--pg-radius);
+	border-radius: 6px !important;
 	background: var(--background-primary);
 	box-shadow: var(--shadow-s);
 	z-index: 5;
@@ -285,6 +285,7 @@
 	min-width: 30px;
 	height: 26px;
 	padding: 0 8px;
+	border-radius: 6px !important;
 	font-size: var(--font-ui-smaller);
 	background: transparent;
 	box-shadow: none;
@@ -463,16 +464,6 @@
 }
 
 /* Entry buttons and floating menus live outside the modal roots. */
-.pg-embed-edit,
-.mermaid .pg-edit-badge,
-.pg-block-edit,
-.pg-edge-choice,
-.pg-edge-menu,
-.pg-inline-edit,
-.pg-gantt-format-menu {
-	border-radius: var(--pg-radius);
-}
-
 .pg-id {
 	color: var(--text-faint);
 	font-family: var(--font-monospace);
@@ -486,19 +477,8 @@
 	margin: 10px 0;
 }
 
-.pg-label {
-	margin: 10px 0 4px;
-	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
-	font-weight: 600;
-}
-
 .pg-field > .pg-label {
 	margin-top: 0;
-}
-
-.pg-input {
-	width: 100%;
 }
 
 .pg-hint {

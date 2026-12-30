@@ -88,7 +88,7 @@
 @media (prefers-reduced-motion: reduce) {
 	.pg-inspector { scroll-behavior: auto; }
 	.pg-code-focus-line.is-visible { animation: none; }
-	.pg-gantt-format-menu, .pg-edge-menu { animation: none; }
+	.pg-edge-menu { animation: none; }
 	.pg-modal button.mod-cta.is-saving::after {
 		animation: pg-spin-slow 2s steps(8) infinite !important;
 	}

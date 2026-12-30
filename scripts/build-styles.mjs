@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { readFile } from "node:fs/promises";
+import { transform } from "esbuild";
 
 // Keep the original cascade order, including the late layout and skin overrides.
 const styleFiles = [
@@ -34,5 +35,11 @@ export async function buildStyles() {
   const parts = await Promise.all(
     styleFiles.map((file) => readFile(new URL(`../src/styles/${file}`, import.meta.url))),
   );
-  return Buffer.concat(parts);
+  const { code } = await transform(Buffer.concat(parts), {
+    loader: "css",
+    minify: true,
+    sourcefile: "styles.css",
+    logLevel: "warning",
+  });
+  return Buffer.from(code);
 }

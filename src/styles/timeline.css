@@ -7,6 +7,7 @@
 .pg-timeline-tools { margin: 0 16px 8px; }
 
 .pg-timeline-layout {
+	position: relative;
 	flex: 1 1 auto;
 	min-height: 0;
 	display: grid;
@@ -33,7 +34,6 @@
 
 .pg-timeline-canvas { grid-area: 1 / 1; }
 .pg-timeline-drawer { grid-area: 2 / 1; }
-.pg-timeline-layout { position: relative; }
 .pg-timeline-splitter {
 	display: none;
 	grid-column: 1;
