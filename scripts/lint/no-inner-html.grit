@@ -10,7 +10,23 @@ or {
 	`$node.innerHTML &&= $value`,
 	`$node["innerHTML"] &&= $value`,
 	`$node.innerHTML ??= $value`,
-	`$node["innerHTML"] ??= $value`
-} as $assignment where {
-	register_diagnostic(span = $assignment, message = "Use mountSvg or DOM methods instead of innerHTML.")
+	`$node["innerHTML"] ??= $value`,
+	`$node.outerHTML = $value`,
+	`$node["outerHTML"] = $value`,
+	`$node.outerHTML += $value`,
+	`$node["outerHTML"] += $value`,
+	`$node.outerHTML ||= $value`,
+	`$node["outerHTML"] ||= $value`,
+	`$node.outerHTML &&= $value`,
+	`$node["outerHTML"] &&= $value`,
+	`$node.outerHTML ??= $value`,
+	`$node["outerHTML"] ??= $value`,
+	`$node.insertAdjacentHTML($...)`,
+	`$node["insertAdjacentHTML"]($...)`,
+	`$node?.insertAdjacentHTML($...)`,
+	`$node?.["insertAdjacentHTML"]($...)`,
+	`$node.insertAdjacentHTML?.($...)`,
+	`$node["insertAdjacentHTML"]?.($...)`
+} as $htmlMutation where {
+	register_diagnostic(span = $htmlMutation, message = "Use mountSvg or DOM methods instead of innerHTML, outerHTML, or insertAdjacentHTML.")
 }

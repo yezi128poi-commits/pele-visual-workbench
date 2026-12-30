@@ -27,4 +27,30 @@ describe("mountSvg", () => {
 		expect(() => mountSvg(host, "<div/>")).toThrow("SVG 渲染失败");
 		expect(host.firstChild).toBe(svg);
 	});
+
+	it("removes scripts, inline events and JavaScript links before mounting", () => {
+		const host = document.createElement("div");
+		const linkNs = "http://www.w3.org/1999/xlink";
+		const svg = mountSvg(host, `
+			<svg xmlns="http://www.w3.org/2000/svg" xmlns:link="${linkNs}" onload="void(0)">
+				<script>void(0)</script>
+				<g ONCLICK="void(0)">
+					<image id="image" onerror="void(0)"/>
+					<a id="unsafe" href=" JaVaScRiPt:void(0)" link:href="java&#x9;script:void(0)"/>
+					<a id="safe" href="https://example.test/" link:href="#marker" class="internal-link"/>
+				</g>
+				<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" onfocus="void(0)"><script>void(0)</script></div></foreignObject>
+			</svg>
+		`);
+		expect(svg.querySelector("script")).toBeNull();
+		expect(svg.hasAttribute("onload")).toBe(false);
+		expect(svg.querySelector("g")?.hasAttribute("ONCLICK")).toBe(false);
+		expect(svg.querySelector("#image")?.hasAttribute("onerror")).toBe(false);
+		expect(svg.querySelector("foreignObject > div")?.hasAttribute("onfocus")).toBe(false);
+		expect(svg.querySelector("#unsafe")?.getAttribute("href")).toBeNull();
+		expect(svg.querySelector("#unsafe")?.getAttributeNS(linkNs, "href")).toBeNull();
+		expect(svg.querySelector("#safe")?.getAttribute("href")).toBe("https://example.test/");
+		expect(svg.querySelector("#safe")?.getAttributeNS(linkNs, "href")).toBe("#marker");
+		expect(svg.querySelector("#safe")?.classList.contains("internal-link")).toBe(true);
+	});
 });
