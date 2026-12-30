@@ -270,7 +270,7 @@ export default class PeleEditorPlugin extends Plugin {
 
 	private loadPele(): Promise<Pele | null> {
 		if (!this.pelePromise) {
-			this.pelePromise = this.bootPele().then((value) => {
+			this.pelePromise = this.bootPele().catch(() => null).then((value) => {
 				if (!value) {
 					this.pelePromise = null;
 					return null;
