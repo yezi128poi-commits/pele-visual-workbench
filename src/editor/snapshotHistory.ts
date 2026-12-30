@@ -1,11 +1,8 @@
 /**
- * Small snapshot undo stack used by form editors.
+ * Snapshot undo stack for editor drafts.
  *
- * The editor snapshots the whole form value map instead of recording commands:
- * FormSpec already has a lossless parser/serializer, so restoring a snapshot is
- * the same path as opening the editor again. Identical consecutive snapshots are
- * ignored, which lets callers record after a drag or a text field change without
- * worrying about duplicate steps.
+ * The caller serializes and restores its own draft. Identical consecutive
+ * snapshots are ignored, so a drag or text field change can commit once.
  */
 export class SnapshotHistory {
 	private entries: string[] = [];

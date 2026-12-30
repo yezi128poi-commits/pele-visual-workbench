@@ -8,6 +8,7 @@ import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import type { EditorRuntime } from "./editor/runtime";
 import { multilineLabelAction } from "./editor/mindmapLabelShortcuts";
 import { historyShortcut, siblingMoveDirection, verticalNavigationDirection } from "./editor/mindmapShortcuts";
+import { SnapshotHistory } from "./editor/snapshotHistory";
 import { createFooter, createPreviewPanel, createStatusBar, updateEditorTitle, withSaving, type StatusBar } from "./editor/shell";
 import { t } from "./i18n";
 import { showToast } from "./toast";
@@ -105,8 +106,7 @@ export class MindmapModal extends Modal {
 	private dirty = false;
 	private selected = "";
 	private readonly collapsed = new Set<string>();
-	private history: string[] = [];
-	private index = -1;
+	private readonly history = new SnapshotHistory();
 	private editSnapshot: string | null = null;
 	private runtime: EditorRuntime | null = null;
 
@@ -116,7 +116,7 @@ export class MindmapModal extends Modal {
 		this.original = opts.source;
 		this.tree = opts.initial ?? parseMindmap(opts.source);
 		this.selected = this.tree.root.id;
-		this.pushHistory();
+		this.history.reset(JSON.stringify(this.tree));
 		this.autoExpand = new AutoExpander({
 			setTimeoutFn: (callback, ms) => (this.runtime?.win ?? window).setTimeout(callback, ms),
 			clearTimeoutFn: (handle) => (this.runtime?.win ?? window).clearTimeout(handle),
@@ -762,8 +762,7 @@ export class MindmapModal extends Modal {
 	}
 
 	private updateMoveButtons(): void {
-		if (this.undoBtn) this.undoBtn.disabled = this.index <= 0;
-		if (this.redoBtn) this.redoBtn.disabled = this.index >= this.history.length - 1;
+		this.updateHistoryButtons();
 		if (this.copyBtn) this.copyBtn.disabled = !canDuplicateBranch(this.tree, this.selected);
 		if (this.moveUpBtn) this.moveUpBtn.disabled = !canMoveSibling(this.tree, this.selected, -1);
 		if (this.moveDownBtn) this.moveDownBtn.disabled = !canMoveSibling(this.tree, this.selected, 1);
@@ -779,6 +778,11 @@ export class MindmapModal extends Modal {
 			this.idNotationBtn.toggleClass("is-active", notation === "id");
 			this.idNotationBtn.setAttribute("aria-pressed", notation === "id" ? "true" : "false");
 		}
+	}
+
+	private updateHistoryButtons(): void {
+		if (this.undoBtn) this.undoBtn.disabled = !this.history.canUndo;
+		if (this.redoBtn) this.redoBtn.disabled = !this.history.canRedo;
 	}
 
 	private afterEdit(selectId: string | null): void {
@@ -818,9 +822,7 @@ export class MindmapModal extends Modal {
 		this.tree = parseMindmap(this.original);
 		this.selected = this.tree.root.id;
 		this.collapsed.clear();
-		this.history = [];
-		this.index = -1;
-		this.pushHistory();
+		this.history.reset(JSON.stringify(this.tree));
 		this.dirty = false;
 		updateEditorTitle(this, this.chip, false);
 		this.buildBody();
@@ -829,31 +831,20 @@ export class MindmapModal extends Modal {
 	/* ------------------------------ 历史 ------------------------------- */
 
 	private pushHistory(): void {
-		const snapshot = JSON.stringify(this.tree);
-		if (this.index >= 0 && this.history[this.index] === snapshot) return;
-		this.history = this.history.slice(0, this.index + 1);
-		this.history.push(snapshot);
-		if (this.history.length > 60) this.history.shift();
-		this.index = this.history.length - 1;
-		if (this.undoBtn) this.undoBtn.disabled = this.index <= 0;
-		if (this.redoBtn) this.redoBtn.disabled = this.index >= this.history.length - 1;
+		if (this.history.push(JSON.stringify(this.tree))) this.updateHistoryButtons();
 	}
 
 	private undo(): void {
-		if (this.index <= 0) return;
-		this.index -= 1;
-		this.tree = JSON.parse(this.history[this.index]) as MindDoc;
-		this.afterHistory();
+		this.restoreHistory(this.history.undo());
 	}
 
 	private redo(): void {
-		if (this.index >= this.history.length - 1) return;
-		this.index += 1;
-		this.tree = JSON.parse(this.history[this.index]) as MindDoc;
-		this.afterHistory();
+		this.restoreHistory(this.history.redo());
 	}
 
-	private afterHistory(): void {
+	private restoreHistory(snapshot: string | null): void {
+		if (snapshot === null) return;
+		this.tree = JSON.parse(snapshot) as MindDoc;
 		this.selected = this.tree.root.id;
 		this.markDirty();
 		this.renderTree();
