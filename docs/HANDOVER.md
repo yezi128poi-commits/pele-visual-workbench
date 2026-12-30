@@ -7,15 +7,10 @@
 ## 1. 当前仓库状态基线
 
 - **插件 ID**：`pele-visual-workbench`（显示名：**Pele 可视化工作台**）
-- **基线版本**：`0.33.0`（含后续工单 `8A/8B/8C` 交互/布局优化与 **模板画廊 2.0** 双语两级看板）
+- **基线版本**：`0.33.0`，含模板画廊 2.0、十类可视化编辑器和 Air Bloom 皮肤。宿主验收见 [STABILITY.md](STABILITY.md)。
 - **宿主要求**：Obsidian Desktop **>= 1.15.0**（内置 Pele 渲染器，仅桌面端）
-- **构建产物**：`main.js`（已加入 `.gitignore`，需本地构建生成）、`styles.css`（由 `src/styles/*.css` 合并生成，仓库保留追踪）、`manifest.json`
-- **质量门禁基线**：
-  - `npx tsc --noEmit -skipLibCheck`：0 错误
-  - `npm run lint`：Biome 静态检查通过
-  - `npm run check:cycles`：0 循环依赖
-  - `npm test`：Vitest **82 个测试文件 / 911 项测试通过**
-  - `npm run build`：生产构建通过
+- **构建产物**：`main.js`（本地生成）、`styles.css`（按顺序合并并压缩，仓库追踪）、`manifest.json`。
+- **写回行为**：预览随草稿更新，通过保存按钮、Ctrl/Cmd+S 或关闭确认中的「保存」写回当前代码块。旧的实时写回设置已移除。
 
 ---
 
@@ -55,12 +50,13 @@ npm ci
 
 > 若网络/peer 依赖提示兼容警告，可改用 `npm ci --legacy-peer-deps`。
 
-依次执行 5 道质量门禁与生产构建：
+运行与 CI 一致的六道门禁：
 
 ```powershell
 npx tsc --noEmit -skipLibCheck
 npm run lint
 npm run check:cycles
+npm run check:styles
 npm test
 npm run build
 ```
@@ -96,8 +92,8 @@ npm run build
    - 交接完成后，固定由**第二台电脑**向 `origin/main` 推送；
    - 第一台电脑仅在需要同步查看时执行 `git pull`，避免双机同时改动产生分叉冲突。
 3. **开发调试命令**：
-   - `npm run dev`：监听模式，改动 `src/` 后自动输出 `main.js` 与 `styles.css`。
-   - 修改样式时请编辑 `src/styles/*.css`，不要直接手改根目录的 `styles.css`（构建时会按 `esbuild.config.mjs` 的顺序重新合并覆盖）。
+   - `npm run dev` 运行一次开发构建，输出带 sourcemap 的 `main.js` 和压缩后的 `styles.css`。
+   - 在 `src/styles/*.css` 修改样式。`scripts/build-styles.mjs` 按固定顺序合并和压缩，由 `npm run check:styles` 逐字节校验根目录产物。
 
 ---
 
@@ -106,13 +102,16 @@ npm run build
 ### 核心源码分层
 
 - `src/main.ts` / `src/entry.ts` / `src/blocks.ts`：插件入口、CM6 与阅读视图按钮挂载、代码块定位
-- `src/editCapability.ts` / `src/writeback.ts` / `src/editSession.ts`：编辑能力分发、保存闸门与安全写回
-- `src/model.ts` / `src/flow/` / `src/editor/`：Flowchart 结构画布、通用编辑器外壳、运行时与抽屉
-- `src/mindmapModel.ts` / `src/mindmapModal.ts`：Mindmap 大纲编辑器
-- `src/dataEditors.ts` / `src/editor/pieForm.ts` / `src/editor/ganttForm.ts`：Pie 与 Gantt 表单编辑器
+- `src/editCapability.ts` / `src/editorRegistry.ts` / `src/editSession.ts` / `src/writeback.ts`：编辑能力判定、预解析结果分发、保存闸门与安全写回
+- `src/editor/modalHost.ts` / `runtime.ts` / `modalResize.ts` / `shell.ts`：通用弹窗宿主、生命周期、尺寸记忆、预览、顶部标题和底栏动作
+- `src/model.ts` / `src/mindmapModel.ts` / `src/wardleyModel.ts`：模型兼容入口，类型、解析、序列化与操作分别位于 `src/flow/`、`src/mindmap/`、`src/wardley/`
+- `src/editor/modal.ts` / `src/editor/canvas.ts` / `src/mindmapModal.ts`：Flowchart 结构画布和 Mindmap 大纲编辑器
+- `src/dataEditors.ts` / `src/editor/pieForm.ts`：Pie 数据和配色编辑器
+- `src/ganttModal.ts` / `src/timelineModal.ts` / `src/kanbanModal.ts`：Gantt、Timeline、Kanban 语义编辑器，各有专属模型与画布
 - `src/journeyModel.ts` / `src/journeyModal.ts` / `src/editor/journeyCanvas.ts`：User Journey 语义画布
 - `src/wardleyModel.ts` / `src/wardleyModal.ts` / `src/editor/wardleyCanvas.ts`：Wardley Map 语义画布
-- `src/formSpec.ts` / `src/builderModal.ts` / `src/quadrantModel.ts` / `src/xychartModel.ts`：Timeline、Kanban、Quadrant、XYChart 表单
+- `src/formSpec.ts` / `src/builderModal.ts` / `src/quadrantModel.ts` / `src/xychartModel.ts`：Quadrant 点位画布和表单、XYChart 表单
+- `src/sourceModal.ts` / `src/sourceSession.ts`：源码草稿、校验与实时预览
 - `src/gallery2.ts` / `src/templatesModal.ts` / `src/i18n.ts`：模板画廊 2.0（两级双语模板看板）与中英词典
 - `src/appearance.ts` / `src/snapshot.ts` / `src/export.ts` / `src/excalidrawBridge.ts`：皮肤、导出与 Excalidraw 桥接
 - `src/styles/`：按功能拆分的样式源文件

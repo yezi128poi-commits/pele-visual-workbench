@@ -138,11 +138,18 @@ it("opens help and preview with the current language without a module reload", (
 	setLang("en");
 	modal.onOpen();
 	expect(modal.contentEl.textContent).toContain("Select all nodes");
+	expect(modal.contentEl.textContent).toContain("Ctrl/Cmd + S");
+	expect(modal.contentEl.textContent).toContain("Drag a point to change its coordinates or double-click it to edit in place.");
+	expect(Array.from(modal.contentEl.querySelectorAll(".pg-help-line strong"), (el) => el.textContent)).toEqual([
+		"flowchart", "mindmap", "pie", "xychart", "quadrantChart", "journey", "wardley-beta", "kanban", "timeline", "gantt",
+	]);
 	expect(createPreviewPanel(host).panel.textContent).toBe("Preview");
 	modal.onClose();
 	setLang("zh");
 	modal.onOpen();
 	expect(modal.contentEl.textContent).toContain("全选节点");
+	expect(modal.contentEl.textContent).toContain("点击工具栏的加号新增节点。");
+	expect(modal.contentEl.textContent).not.toContain("双击空白处新建节点");
 	expect(createPreviewPanel(host).panel.textContent).toBe("预览");
 	modal.onClose();
 });

@@ -9,11 +9,11 @@
 
 - **多层级可视化编辑**
   - **结构画布 / 大纲**：`flowchart`（节点/连线拖拽、子图打包、连线配色、节点外观批量配色）、`mindmap`（大纲编辑、形状下拉、多行标签、复制分支、设为根、root ⇄ id 转换）。
-  - **语义画布 + 表单抽屉**：`journey`（分段评分泳道拖拽）、`wardley-beta`（阶段带、组件演进与连线工作区）、`quadrantChart`（点位画布拖拽 + 表单）。
-  - **数据 / 通用表单**：`pie`（滑块联动、占比计算与排序、配色方案）、`gantt`（前置依赖可视化选择、多标签复选）、`timeline`、`kanban`、`xychart`。
+  - **语义画布 + 详情抽屉**：`journey`（任务评分和分段）、`wardley-beta`（组件演进与连线）、`quadrantChart`（点位拖拽与就地编辑）、`gantt`（排期与前置任务）、`timeline`（分组、时间点和事件）、`kanban`（多列看板与卡片元数据）。
+  - **数据表单**：`pie`（滑块、占比、排序和配色）、`xychart`（坐标轴、系列数据和配色）。
   - **源码 + 实时预览兜底**：其余 Mermaid 语法或遇到未覆盖的高级指令时，安全退回源码面板（保留原文、保存前做语法与渲染双重校验）。
 - **模板画廊 2.0**：两级双语模板看板，一级按工作场景分组并带 `✦ 可视化` 能力星标与筛选，二级提供精选经典模板并按插件语言（中文 / English）插入对应源码。
-- **外观皮肤与高清导出**：内置 5 套 CSS 变量皮肤（支持整窗或仅弹窗）、`1×–4×` PNG / 自包含 SVG / 复制 PNG / `2×` PDF 导出。
+- **外观皮肤与高清导出**：跟随 Obsidian 或选择四套 Air Bloom 皮肤，支持整窗或仅弹窗。可导出 `1×–4×` PNG、自包含 SVG、`2×` PDF，或复制 PNG。
 - **Excalidraw 桥接**：一键将当前草稿以 Mermaid 原生元素或 SVG 插入已打开的 Excalidraw 画布。
 
 ---
@@ -34,7 +34,9 @@
 | 命令面板 → `Pele 可视化工作台: 编辑 Mermaid 结构` | 光标停在 Mermaid 代码块内即可打开 |
 | 左侧功能区 → 模板图标 | 打开「模板画廊 2.0」，在光标处插入 Mermaid 模板 |
 | 编辑器右键菜单 → `在 Pele 可视化工作台中打开` | 从光标所在代码块直接进入 |
-| 阅读视图 → 图表右上角按钮 | 悬停渲染后的图表即可打开编辑器 |
+| Live Preview / 阅读视图 → 图表左上角铅笔 | 悬停渲染后的图表即可打开编辑器 |
+
+修改先留在草稿。点击「保存」或按 `Ctrl/Cmd+S` 写回当前 Mermaid 块。预览区支持滚轮缩放、拖拽平移、适配和重置。
 
 ---
 
@@ -52,8 +54,7 @@ npm run build
 
 构建后将 `main.js`、`styles.css`、`manifest.json` 复制到测试库的 `.obsidian/plugins/pele-visual-workbench/` 目录即可启用。
 
-> 详细的**第二台电脑接手流程、5 道门禁命令、双机 Git 防纠缠工作流及模块结构**，请参阅：  
-> 👉 [工程交接与第二台电脑构建指南](docs/HANDOVER.md)
+第二台电脑的接手流程、六道门禁和双机 Git 工作流见 [工程交接与第二台电脑构建指南](docs/HANDOVER.md)。
 
 ---
 
@@ -64,6 +65,8 @@ npm run build
 - [docs/DESIGN.md](docs/DESIGN.md) — 编辑器 UI Token 与设计规范
 - [docs/CAPABILITY-MATRIX.md](docs/CAPABILITY-MATRIX.md) — 各图表编辑能力边界矩阵
 - [docs/SYNTAX-MATRIX.md](docs/SYNTAX-MATRIX.md) — 宿主语法支持矩阵
+- [docs/STABILITY.md](docs/STABILITY.md) — 宿主验收清单
+- [Pele 官方语法示例](docs/samples/官方示例.md) — 仓库内的 Mermaid 示例
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — 历史版本与宿主验收归档
 
 ---
