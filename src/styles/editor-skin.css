@@ -22,6 +22,17 @@
 	border-color: var(--pg-border);
 }
 
+/* Keep the primary button contrast independent of chart colors and selection rings. */
+:is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync] button.mod-cta {
+	--interactive-accent: var(--pg-cta-fill, var(--pg-color-info));
+	--interactive-accent-hover: var(--interactive-accent);
+	--text-on-accent: #FFFFFF;
+}
+
+body.theme-dark :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync] button.mod-cta {
+	--text-on-accent: #121620;
+}
+
 body.theme-light :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)[data-skin-sync="mist"] {
 	--pg-surface: #FFFFFF;
 	--pg-panel: #F0FAFE;
@@ -29,6 +40,7 @@ body.theme-light :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal,
 	--pg-text-muted: #64788E;
 	--pg-border: #9CD8F7;
 	--pg-color-info: #4E8BFF;
+	--pg-cta-fill: #2862C7;
 	--pg-gray-50: #FFFFFF;
 	--pg-gray-100: #F0FAFE;
 	--pg-gray-200: #EBF9F7;
@@ -63,6 +75,7 @@ body.theme-light :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal,
 	--pg-text-muted: #746C8E;
 	--pg-border: #D5C2FA;
 	--pg-color-info: #87A8FF;
+	--pg-cta-fill: #4565C0;
 	--pg-gray-50: #FFFFFF;
 	--pg-gray-100: #F7F4FE;
 	--pg-gray-200: #FDF2F9;
@@ -97,6 +110,7 @@ body.theme-light :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal,
 	--pg-text-muted: #5F7A6D;
 	--pg-border: #96E0AA;
 	--pg-color-info: #4FC098;
+	--pg-cta-fill: #217A5A;
 	--pg-gray-50: #FFFFFF;
 	--pg-gray-100: #EFFAF4;
 	--pg-gray-200: #F7FBEB;

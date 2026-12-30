@@ -16,7 +16,7 @@ function tokenBlock(selector: string): Record<string, string> {
 	const close = css.indexOf("}", open);
 	const body = css.slice(open + 1, close);
 	const tokens: Record<string, string> = {};
-	for (const match of body.matchAll(/--pg-([\w-]+):\s*([^;]+);/g)) tokens["--pg-" + match[1]] = match[2].trim();
+	for (const match of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) tokens[match[1]] = match[2].trim();
 	return tokens;
 }
 
@@ -74,6 +74,24 @@ describe("UI design tokens", () => {
 		expect(light["--pg-connect-ring"]).toBe(light["--pg-color-info"]);
 		expect(dark["--pg-selection-ring"]).toBe(dark["--pg-color-info"]);
 		expect(dark["--pg-connect-ring"]).toBe(dark["--pg-color-info"]);
+	});
+
+	it("keeps primary button text at AA contrast across the synced editor skins", () => {
+		const shell = ":is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, .pg-help-modal, .pg-skin-preview)";
+		const button = `${shell}[data-skin-sync] button.mod-cta`;
+		const lightButton = tokenBlock(button);
+		const darkButton = tokenBlock(`body.theme-dark ${button}`);
+		expect(lightButton["--interactive-accent"]).toBe("var(--pg-cta-fill, var(--pg-color-info))");
+		expect(lightButton["--interactive-accent-hover"]).toBe("var(--interactive-accent)");
+		expect(darkButton["--text-on-accent"]).toBe("#121620");
+		for (const theme of ["light", "dark"]) {
+			const ink = (theme === "dark" ? darkButton : lightButton)["--text-on-accent"];
+			for (const skin of ["mist", "wisteria", "matcha", "coral"]) {
+				const tokens = tokenBlock(`body.theme-${theme} ${shell}[data-skin-sync="${skin}"]`);
+				const fill = tokens["--pg-cta-fill"] ?? tokens["--pg-color-info"];
+				expect(contrast(ink, fill), `${skin} ${theme} CTA`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
 	});
 
 	it("uses one 6px radius for modal controls while keeping cells and circles special", () => {
