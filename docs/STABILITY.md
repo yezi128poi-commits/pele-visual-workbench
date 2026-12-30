@@ -1,12 +1,12 @@
 # 宿主稳定性验收基线
 
-- 插件为 Pele 可视化工作台 `0.33.0`，ID 为 `pele-visual-workbench`。
-- 最低宿主版本为 Obsidian Desktop 1.15.0。近期真机复测使用 Obsidian 1.16.2 和独立测试库 `E:\test`，WO-10 与 WO-11 在提交 `ef6c632` 收口。
+- 插件为 Pele 可视化工作台 `0.34.0`，ID 为 `pele-visual-workbench`。
+- 最低宿主版本为 Obsidian Desktop 1.15.0。近期真机复测使用 Obsidian 1.16.2 和独立测试库 `<test-vault>`，WO-10 与 WO-11 在提交 `ef6c632` 收口。
 - 下表是当前回归清单。交付记录应注明实际测试的提交、宿主版本、视窗和产物 SHA-256，逐项填报结果。
 
 ## 部署与清理
 
-先按 [ARCHITECTURE.md](ARCHITECTURE.md#本地验证) 跑六道门禁。部署 `main.js`、`styles.css` 与 `manifest.json` 到 `E:\test\.obsidian\plugins\pele-visual-workbench\`，核对部署前后哈希，再用宿主重载。
+先按 [ARCHITECTURE.md](ARCHITECTURE.md#本地验证) 跑六道门禁。部署 `main.js`、`styles.css` 与 `manifest.json` 到 `<test-vault>\.obsidian\plugins\pele-visual-workbench\`，核对部署前后哈希，再用宿主重载。
 
 ```powershell
 Obsidian.com vault=test plugin:reload id=pele-visual-workbench
