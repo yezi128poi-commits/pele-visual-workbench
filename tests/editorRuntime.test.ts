@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import type { App } from "obsidian";
+import { Modal, type App } from "obsidian";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { applyAppearance, getAppearance } from "../src/appearance";
 import { consumeEditorEscape } from "../src/editor/escape";
+import { DirtyCloseGuard } from "../src/editor/dirtyClose";
 import { EditorRuntime } from "../src/editor/runtime";
 import { installDomHelpers } from "./domHelpers";
 
@@ -110,6 +111,51 @@ describe("EditorRuntime close guard", () => {
 		expect(closeNative).toHaveBeenCalledTimes(1);
 		expect(save).not.toHaveBeenCalled();
 		expect(document.querySelector("button")).toBeNull();
+	});
+});
+
+describe("DirtyCloseGuard prompt lifecycle", () => {
+	it("treats dismissing the prompt as cancel and allows asking again", async () => {
+		let prompt: Modal | undefined;
+		const openNative = Modal.prototype.open;
+		const open = vi.spyOn(Modal.prototype, "open").mockImplementation(function (this: Modal) {
+			prompt = this;
+			openNative.call(this);
+		});
+		const closeNow = vi.fn();
+		const save = vi.fn(async () => true);
+		const guard = new DirtyCloseGuard({} as App, () => true, save, closeNow);
+
+		guard.close();
+		prompt?.close();
+		await vi.waitFor(() => {
+			guard.close();
+			expect(open).toHaveBeenCalledTimes(2);
+		});
+		expect(save).not.toHaveBeenCalled();
+		expect(closeNow).not.toHaveBeenCalled();
+	});
+
+	it("coalesces close requests during a failed save and allows a retry", async () => {
+		let finishSave: ((ok: boolean) => void) | undefined;
+		const save = vi.fn(() => new Promise<boolean>((resolve) => { finishSave = resolve; }));
+		const closeNow = vi.fn();
+		const guard = new DirtyCloseGuard({} as App, () => true, save, closeNow);
+
+		guard.close();
+		choose("保存");
+		await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+		guard.close();
+		expect(document.querySelector("button")).toBeNull();
+		finishSave?.(false);
+		await vi.waitFor(() => {
+			guard.close();
+			expect(document.querySelectorAll("h2")).toHaveLength(1);
+		});
+		expect(closeNow).not.toHaveBeenCalled();
+		choose("放弃");
+		await vi.waitFor(() => expect(closeNow).toHaveBeenCalledTimes(1));
+		expect(save).toHaveBeenCalledTimes(1);
 	});
 });
 

@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { Modal, type App } from "obsidian";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { SaveOutcome } from "../src/editSession";
+import { SourceModal } from "../src/sourceModal";
+import { clearToasts } from "../src/toast";
+import { installDomHelpers } from "./domHelpers";
+
+beforeAll(installDomHelpers);
+afterEach(() => {
+	clearToasts();
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+	vi.useRealTimers();
+	document.body.replaceChildren();
+});
+
+const source = "flowchart LR\n A --> B\n";
+const latest = "flowchart LR\n A --> C\n";
+
+function setup({ onSave = vi.fn(async (_text: string): Promise<SaveOutcome> => ({ ok: true })), brokenRender = false } = {}) {
+	const close = vi.spyOn(Modal.prototype, "close");
+	const parse = vi.fn((text: string) => {
+		if (text.endsWith("[[[")) throw new Error("Parse error on line 2: invalid node");
+		return { type: "flowchart" };
+	});
+	const render = vi.fn(() => {
+		if (brokenRender) throw new Error("Cannot render diagram");
+		return { svg: '<svg xmlns="http://www.w3.org/2000/svg" class="pele"/>' };
+	});
+	const pele = { parse, render };
+	vi.stubGlobal("pele", pele);
+	const modal = new SourceModal({ app: {} as App, source, pele, onSave });
+	const host = document.body.createDiv();
+	const title = host.createDiv();
+	const content = host.createDiv();
+	Object.assign(modal, { modalEl: host, titleEl: title, contentEl: content });
+	modal.onOpen();
+	const area = content.querySelector<HTMLTextAreaElement>(".pg-source-input")!;
+	const save = content.querySelector<HTMLButtonElement>(".pg-save")!;
+	const type = (value: string) => {
+		area.value = value;
+		area.dispatchEvent(new Event("input", { bubbles: true }));
+	};
+	const shortcut = async () => {
+		area.focus();
+		const event = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true });
+		area.dispatchEvent(event);
+		expect(event.defaultPrevented).toBe(true);
+		await vi.advanceTimersByTimeAsync(0);
+	};
+	return { modal, content, title, area, save, close, render, onSave, type, shortcut };
+}
+
+describe("SourceModal save gate", () => {
+	it("saves the current input before the preview debounce and clears the dirty baseline", async () => {
+		vi.useFakeTimers();
+		const { modal, render, onSave, close, title, type, shortcut } = setup();
+		try {
+			type(latest);
+			expect(render).toHaveBeenCalledTimes(1);
+			await shortcut();
+			expect(onSave).toHaveBeenCalledTimes(1);
+			expect(onSave).toHaveBeenCalledWith(latest);
+			expect(title.textContent).not.toContain("●");
+			expect(close).not.toHaveBeenCalled();
+			await shortcut();
+			expect(onSave).toHaveBeenCalledTimes(1);
+			modal.close();
+			expect(close).toHaveBeenCalledTimes(1);
+		} finally {
+			modal.onClose();
+		}
+	});
+
+	it("blocks invalid syntax even when save is clicked before the debounce", async () => {
+		const { modal, content, render, onSave, close, save, type } = setup();
+		try {
+			type("flowchart LR\n A[[[");
+			save.click();
+			await Promise.resolve();
+			expect(save.disabled).toBe(true);
+			expect(content.querySelector(".pg-status-action")?.textContent).toBe("定位第 2 行");
+			expect(render).toHaveBeenCalledTimes(1);
+			expect(onSave).not.toHaveBeenCalled();
+			expect(close).not.toHaveBeenCalled();
+		} finally {
+			modal.onClose();
+		}
+	});
+
+	it("blocks a changed draft when parsing succeeds but rendering fails", async () => {
+		vi.useFakeTimers();
+		const { modal, content, onSave, close, save, type, shortcut } = setup({ brokenRender: true });
+		try {
+			type(latest);
+			await shortcut();
+			expect(save.disabled).toBe(true);
+			expect(content.querySelector(".pg-preview-error")?.textContent).toContain("Cannot render diagram");
+			expect(onSave).not.toHaveBeenCalled();
+			expect(close).not.toHaveBeenCalled();
+		} finally {
+			modal.onClose();
+		}
+	});
+
+	it("keeps the draft dirty on write conflict and closes the footer save after a successful retry", async () => {
+		const onSave = vi.fn(async (_text: string): Promise<SaveOutcome> => ({ ok: true }))
+			.mockResolvedValueOnce({ ok: false, reason: "conflict" });
+		const { modal, area, title, close, save, type } = setup({ onSave });
+		try {
+			type(latest);
+			save.click();
+			await vi.waitFor(() => expect(save.getAttribute("aria-busy")).toBeNull());
+			expect(onSave).toHaveBeenCalledTimes(1);
+			expect(title.textContent).toContain("●");
+			expect(area.value).toBe(latest);
+			expect(close).not.toHaveBeenCalled();
+			save.click();
+			await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+			expect(onSave.mock.calls).toEqual([[latest], [latest]]);
+			expect(title.textContent).not.toContain("●");
+		} finally {
+			modal.onClose();
+		}
+	});
+});
