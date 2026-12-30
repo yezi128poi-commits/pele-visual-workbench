@@ -1,4 +1,4 @@
-import { MarkdownRenderer, MarkdownView, Notice, Plugin, TFile, type Editor, type MarkdownPostProcessorContext } from "obsidian";
+import { Component, MarkdownRenderer, MarkdownView, Notice, Plugin, TFile, type Editor, type MarkdownPostProcessorContext } from "obsidian";
 import type { EditorView } from "@codemirror/view";
 import type { Pele } from "./pele";
 import { TemplatesModal } from "./templatesModal";
@@ -301,13 +301,19 @@ export default class PeleEditorPlugin extends Plugin {
 		if (window.pele) return window.pele;
 		const host = document.body.createDiv();
 		host.setCssStyles({ position: "fixed", left: "-9999px", top: "0", width: "8px", height: "8px", opacity: "0", pointerEvents: "none" });
+		const tempComponent = new Component();
 		try {
-			await MarkdownRenderer.render(this.app, ["```mermaid", "flowchart TB", "  A --> B", "```"].join(NEWLINE), host, "", this);
+			tempComponent.load();
+			await MarkdownRenderer.render(this.app, ["```mermaid", "flowchart TB", "  A --> B", "```"].join(NEWLINE), host, "", tempComponent);
 			for (let i = 0; i < 20 && !window.pele; i++) await new Promise((resolve) => window.setTimeout(resolve, 80));
 		} catch {
 			/* ignore */
 		} finally {
-			host.remove();
+			try {
+				tempComponent.unload();
+			} finally {
+				host.remove();
+			}
 		}
 		return window.pele ?? null;
 	}

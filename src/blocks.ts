@@ -11,15 +11,18 @@ import { NEWLINE } from "./text";
 
 export { NEWLINE } from "./text";
 
-export interface BlockBounds {
+export interface BlockRange {
 	/** 0-based line of the opening fence. */
 	openLine: number;
 	/** 0-based line of the closing fence. */
 	closeLine: number;
-	/** Body with any quote prefix removed. */
-	source: string;
 	/** Quote prefix shared by every line (`""`, `"> "`, `"> > "` …). */
 	prefix: string;
+}
+
+export interface BlockBounds extends BlockRange {
+	/** Body with any quote prefix removed. */
+	source: string;
 }
 
 const OPEN_RE = /^((?:[ \t]*>[ \t]?)*)[ \t]*(`{3,}|~{3,})[ \t]*(mermaid|mmd)\b[^`]*$/i;
@@ -37,26 +40,36 @@ export function isMermaidOpen(line: string): boolean {
 	return OPEN_RE.test(withoutCr(line));
 }
 
-function closerFor(open: string): RegExp {
-	const m = OPEN_RE.exec(withoutCr(open))!;
-	const fence = m[2];
+function closerFor(fence: string): RegExp {
 	const ch = fence[0] === "`" ? "`" : "~";
 	return new RegExp(`^(?:[ \\t]*>[ \\t]?)*[ \\t]*${ch === "`" ? "`" : "~"}{${fence.length},}[ \\t]*$`);
 }
 
-function boundsFrom(lines: string[], open: number): BlockBounds | null {
-	const close = closerFor(lines[open]);
-	const prefix = OPEN_RE.exec(withoutCr(lines[open]))![1];
-	for (let i = open + 1; i < lines.length; i += 1) {
-		const line = withoutCr(lines[i]);
-		if (close.test(line)) {
-			const body = lines.slice(open + 1, i).map((l) => stripPrefix(withoutCr(l), prefix));
-			return { openLine: open, closeLine: i, source: body.join(NEWLINE), prefix };
+/** Locate fences from a line cursor without copying the document or extracting bodies. */
+export function* blockRanges(linesFrom: (firstLine: number) => Iterator<string>): Generator<BlockRange> {
+	let lines = linesFrom(0);
+	let lineNumber = 0;
+	for (let row = lines.next(); !row.done; row = lines.next()) {
+		const openLine = lineNumber++;
+		const match = OPEN_RE.exec(withoutCr(row.value));
+		if (!match) continue;
+		const [, prefix, fence] = match;
+		const closer = closerFor(fence);
+		// Keep the original cursor in case this opener is unclosed. In that case
+		// the following lines may still contain a valid block with a different fence.
+		const body = linesFrom(lineNumber);
+		let closeLine = lineNumber;
+		for (let next = body.next(); !next.done; next = body.next(), closeLine += 1) {
+			const line = withoutCr(next.value);
+			if (closer.test(line)) {
+				yield { openLine, closeLine, prefix };
+				lines = body;
+				lineNumber = closeLine + 1;
+				break;
+			}
+			if (prefix && !quotePrefix(line).trim()) break;
 		}
-		// A block quote that ends before the closer means the fence was never closed.
-		if (prefix && !quotePrefix(line).trim()) return null;
 	}
-	return null;
 }
 
 function stripPrefix(line: string, prefix: string): string {
@@ -67,15 +80,15 @@ function stripPrefix(line: string, prefix: string): string {
 
 /** Every Mermaid block, in document order. */
 export function allBlocks(lines: string[]): BlockBounds[] {
-	const blocks: BlockBounds[] = [];
-	for (let i = 0; i < lines.length; i += 1) {
-		if (!isMermaidOpen(lines[i])) continue;
-		const block = boundsFrom(lines, i);
-		if (!block) continue;
-		blocks.push(block);
-		i = block.closeLine;
-	}
-	return blocks;
+	return Array.from(
+		blockRanges(function* (from) {
+			for (let i = from; i < lines.length; i += 1) yield lines[i];
+		}),
+		(range) => {
+			const body = lines.slice(range.openLine + 1, range.closeLine).map((line) => stripPrefix(withoutCr(line), range.prefix));
+			return { ...range, source: body.join(NEWLINE) };
+		},
+	);
 }
 
 /** The block whose fence range contains `line` (0-based). */
