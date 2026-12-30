@@ -2,9 +2,10 @@
 import { relative } from "node:path";
 import ts from "typescript";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { DataEditorModal } from "../src/dataEditors";
 import { PALETTES } from "../src/editor/context";
 import { createPreviewPanel } from "../src/editor/shell";
-import { QUADRANT_SPEC, XYCHART_SPEC } from "../src/formSpec";
+import { fieldOptions, QUADRANT_SPEC, XYCHART_SPEC } from "../src/formSpec";
 import { GALLERY2 } from "../src/gallery2";
 import { GANTT_DATE_FORMAT_OPTIONS } from "../src/ganttFormats";
 import { HelpModal } from "../src/helpModal";
@@ -63,11 +64,12 @@ function translationCalls(source: ts.SourceFile): TranslationCall[] {
 }
 
 describe("translation catalog", () => {
-	const calls = ts.sys.readDirectory("src", [".ts"]).flatMap((file) => {
+	const sources = ts.sys.readDirectory("src", [".ts"]).map((file) => {
 		const source = ts.sys.readFile(file);
 		if (source === undefined) throw new Error(`Cannot read ${file}`);
-		return translationCalls(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
+		return ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
 	});
+	const calls = sources.flatMap(translationCalls);
 
 	it("uses literal keys and defers translation until runtime", () => {
 		expect(calls.length).toBeGreaterThan(0);
@@ -93,6 +95,23 @@ describe("translation catalog", () => {
 			.filter(([zh, en]) => !en.trim() || placeholders(zh) !== placeholders(en))
 			.map(([zh]) => zh);
 		expect(invalid).toEqual([]);
+	});
+
+	it("localizes Chinese literals assigned directly to input placeholders", () => {
+		const hardcoded: string[] = [];
+		for (const source of sources) {
+			function visit(node: ts.Node): void {
+				if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+					ts.isPropertyAccessExpression(node.left) && node.left.name.text === "placeholder" &&
+					ts.isStringLiteralLike(node.right) && /\p{Script=Han}/u.test(node.right.text)) {
+					const { line } = source.getLineAndCharacterOfPosition(node.right.getStart(source));
+					hardcoded.push(`${source.fileName}:${line + 1} ${node.right.text}`);
+				}
+				ts.forEachChild(node, visit);
+			}
+			visit(source);
+		}
+		expect(hardcoded).toEqual([]);
 	});
 });
 
@@ -126,6 +145,42 @@ it("opens help and preview with the current language without a module reload", (
 	expect(modal.contentEl.textContent).toContain("全选节点");
 	expect(createPreviewPanel(host).panel.textContent).toBe("预览");
 	modal.onClose();
+});
+
+it("refreshes the Pie placeholder and both charts' color route labels after a language switch", () => {
+	const paletteField = XYCHART_SPEC.fields.find((field) => field.key === "palette");
+	if (paletteField?.type !== "select") throw new Error("Missing XYChart palette field");
+	const routeIds = ["violet-sunset", "blue-orange", "pink-glow", "lime-morning"];
+	const readLabels = () => {
+		const modal = new DataEditorModal({
+			app: {} as never,
+			pele: { render: () => ({ svg: "<svg/>" }) },
+			source: 'pie\n  "A" : 100',
+			onSave: async () => ({ ok: true }),
+		});
+		const host = document.body.createDiv();
+		const contentEl = host.createDiv();
+		Object.assign(modal, { modalEl: host, contentEl, titleEl: host.createDiv() });
+		modal.onOpen();
+		try {
+			const options = Array.from(contentEl.querySelectorAll<HTMLOptionElement>(".pg-pie-palette-select option"));
+			return {
+				placeholder: contentEl.querySelector<HTMLInputElement>(".pg-pie-label")?.placeholder,
+				pie: routeIds.map((id) => options.find((option) => option.value === id)?.textContent),
+				xychart: routeIds.map((id) => fieldOptions(paletteField, {}).find((option) => option.value === id)?.label),
+			};
+		} finally {
+			modal.onClose();
+			host.remove();
+		}
+	};
+	const zh = ["紫黄夕阳", "蓝橙时刻", "粉紫微光", "青柠清晨"];
+	const en = ["Violet Sunset", "Blue Hour", "Pink Glow", "Lime Morning"];
+	expect(readLabels()).toEqual({ placeholder: "工作", pie: zh, xychart: zh });
+	setLang("en");
+	expect(readLabels()).toEqual({ placeholder: "Work", pie: en, xychart: en });
+	setLang("zh");
+	expect(readLabels()).toEqual({ placeholder: "工作", pie: zh, xychart: zh });
 });
 
 it("inserts dynamic values literally, without interpreting replacement tokens", () => {

@@ -1155,6 +1155,7 @@ export const EN: Readonly<Record<string, string>> = {
 	"显示数值": "Show values",
 	"数值 / 滑块": "Value / slider",
 	"占比": "Share",
+	"工作": "Work",
 	"自定义颜色": "Custom colors",
 	"色槽": "Color slot",
 	"色值": "Color value",

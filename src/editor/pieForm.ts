@@ -138,7 +138,7 @@ export class PieForm {
 			const nameWrap = line.createDiv({ cls: "pg-pie-name" });
 			const labelInput = nameWrap.createEl("input", { cls: "pg-data-cell pg-pie-label", type: "text" });
 			labelInput.value = row.label;
-			labelInput.placeholder = "工作";
+			labelInput.placeholder = t("工作");
 			const badge = nameWrap.createEl("span", { cls: "pg-pie-merge", text: "" });
 			badge.hidden = true;
 			labelInput.addEventListener("focus", () => this.beginPieEdit());

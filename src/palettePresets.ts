@@ -38,7 +38,7 @@ export const CHART_PALETTE_PRESETS: readonly ChartPalettePreset[] = [
 	},
 	...COLOR_ROUTE_PRESETS.map((preset) => ({
 		id: preset.id,
-		name: preset.name,
+		get name() { return preset.name; },
 		colors: seriesColorsFromStops(preset.stops ?? [preset.first, preset.last], 8),
 	})),
 ];
