@@ -4140,7 +4140,7 @@ body.theme-light :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal,
 	--pg-text: #212836;
 	--pg-text-muted: #6E778A;
 	--pg-border: #B2DAFF;
-	--pg-color-info: #D9664B;
+	--pg-color-info: #C24A30;
 	--pg-gray-50: #FFFFFF;
 	--pg-gray-100: #F2F8FF;
 	--pg-gray-200: #FFF3F4;
@@ -4166,6 +4166,12 @@ body.theme-dark :is(.pg-modal, .pg-tpl-modal, .pg-data-modal, .pg-source-modal, 
 	--pg-gray-600: #64748E;
 	--pg-gray-900: #939EB2;
 	--pg-radius: 8px;
+}
+
+/* Pele uses the background as the default ink for percentages inside slices. */
+:where(body.theme-light, body.theme-light *):where(.pele-skin-mist, .pele-skin-wisteria, .pele-skin-matcha, .pele-skin-coral)
+	:where(svg.pele g.pele-slice-labels[fill="var(--_bg)"]) {
+	fill: #1f1f1f;
 }
 
 .pg-skin-preview {

@@ -64,7 +64,7 @@ describe("appearance skins", () => {
 	});
 
 
-	it("keeps series readable with the ink Pele actually selects for each slice", () => {
+	it("keeps the series readable with explicit per-slice ink and the light Pie default", () => {
 		const contrast = (a: string, b: string): number => {
 			const lum = (hex: string): number => {
 				const h = hex.replace("#", "");
@@ -79,12 +79,12 @@ describe("appearance skins", () => {
 			return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 		};
 
-		// Pele picks --pele-fg-on-light (#1f1f1f) or --pele-fg-on-dark (#fff) per slice luminance.
 		for (const skin of ["mist", "wisteria", "matcha", "coral"] as const) {
 			for (const theme of ["light", "dark"] as const) {
 				for (const color of skinSeries(skin, theme) ?? []) {
-					const ink = contrast(color, "#1f1f1f") >= contrast(color, "#ffffff") ? "#1f1f1f" : "#ffffff";
-					expect(contrast(color, ink), `${skin} ${theme} ${color}`).toBeGreaterThanOrEqual(4.5);
+					const darkInk = contrast(color, "#1f1f1f");
+					expect(Math.max(darkInk, contrast(color, "#ffffff")), `${skin} ${theme} ${color}`).toBeGreaterThanOrEqual(4.5);
+					if (theme === "light") expect(darkInk, `${skin} default ${color}`).toBeGreaterThanOrEqual(5);
 				}
 			}
 		}

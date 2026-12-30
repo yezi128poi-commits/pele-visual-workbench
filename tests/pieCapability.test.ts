@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { render } from "pele";
+import { beforeAll, describe, expect, it } from "vitest";
 import { mountSvg } from "../src/mountSvg";
 
 beforeAll(() => {
@@ -20,6 +21,34 @@ const BASE = ['pie title 占比', '    "甲" : 40', '    "乙" : 60'].join(Strin
  * 这些断言只针对 npm pele@1.13.0（测试依赖），不代表 Obsidian 内嵌 Pele 的运行时版本。
  */
 describe("Pie 能力探针（jsdom / 测试依赖）", () => {
+	it("sets dark ink only on interior percentages in light custom skins", () => {
+		const style = document.createElement("style");
+		style.textContent = readFileSync("src/styles/editor-skin.css", "utf8");
+		const host = svg('pie\n    "Large" : 98\n    "Small" : 2');
+		const inner = host.querySelector('g.pele-slice-labels[fill="var(--_bg)"]')!;
+		const outer = host.querySelector("g.pele-slice-labels:not([fill])")!;
+		const originalClass = document.body.className;
+		document.head.appendChild(style);
+		document.body.appendChild(host);
+		try {
+			document.body.className = "theme-light pele-skin-coral";
+			expect(getComputedStyle(inner).fill).toBe("#1f1f1f");
+			expect(getComputedStyle(outer).fill).not.toBe("#1f1f1f");
+
+			document.body.className = "theme-light";
+			expect(getComputedStyle(inner).fill).not.toBe("#1f1f1f");
+			host.className = "pele-skin-mist";
+			expect(getComputedStyle(inner).fill).toBe("#1f1f1f");
+
+			document.body.className = "theme-dark pele-skin-mist";
+			expect(getComputedStyle(inner).fill).not.toBe("#1f1f1f");
+		} finally {
+			document.body.className = originalClass;
+			host.remove();
+			style.remove();
+		}
+	});
+
 	it("扇区 data-id 是标签，填充来自 --pele-series-N", () => {
 		const host = svg(BASE);
 		const slices = Array.from(host.querySelectorAll("path.pele-slice"));

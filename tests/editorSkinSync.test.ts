@@ -105,8 +105,11 @@ describe("editor skin sync settings", () => {
 		applyAppearance({ skin: "coral", scope: "app", syncEditor: true });
 		expect(preview.getAttribute(SKIN_SYNC_ATTR)).toBe("coral");
 		const light = block(`body.theme-light :is(${containers})[data-skin-sync="coral"]`);
+		const dark = block(`body.theme-dark :is(${containers})[data-skin-sync="coral"]`);
 		expect(light["--pg-surface"]).toBe("#FFFFFF");
 		expect(light["--pg-radius"]).toBe("8px");
+		expect(light["--pg-color-info"]).toBe("#C24A30");
+		expect(dark["--pg-color-info"]).toBe("#FF9E94");
 	});
 });
 
