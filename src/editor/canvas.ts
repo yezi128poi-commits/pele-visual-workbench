@@ -376,7 +376,7 @@ class PeleCanvasImpl {
 				idPrefix: "pg",
 				autoDirection: false,
 			}).svg;
-		} catch (e) {
+		} catch {
 			markup = "";
 		}
 		const parsed = markup

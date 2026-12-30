@@ -371,7 +371,7 @@ interface PairToken {
 }
 
 function readPair(text: string, from: number): PairToken | null {
-	let at = skipSpace(text, from);
+	const at = skipSpace(text, from);
 	if (text[at] !== "[") return null;
 	const match = /^\[\s*([0-9]+\.[0-9]+)\s*,\s*([0-9]+\.[0-9]+)\s*\]/.exec(text.slice(at));
 	if (!match) return null;

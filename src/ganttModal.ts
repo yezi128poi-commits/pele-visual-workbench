@@ -293,7 +293,7 @@ export class GanttModal extends Modal {
 					? "after " + ids.join(" ")
 					: start.value.trim() || (fallback?.kind === "date" ? fallback.value : fallbackGanttDate(this.model.dateFormat, this.now));
 				if (!dependencyStart) return t("请填写开始时间，或选择前置任务。");
-				let selectedUid = uid;
+				const selectedUid = uid;
 				const ok = this.edit((doc) => {
 					let next = renameGanttTask(doc, uid, name.value);
 					next = setGanttTaskStart(next, uid, dependencyStart);

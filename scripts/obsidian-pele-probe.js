@@ -31,7 +31,7 @@
 		try {
 			const remote = globalThis.window && globalThis.window.electron && globalThis.window.electron.remote;
 			out.electronAppVersion = remote && remote.app && typeof remote.app.getVersion === "function" ? remote.app.getVersion() : null;
-		} catch (error) {
+		} catch {
 			out.electronAppVersion = null;
 		}
 		const pele = globalThis.window.pele || (plugin && plugin.loadPele ? await plugin.loadPele() : null);
