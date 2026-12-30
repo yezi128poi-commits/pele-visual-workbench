@@ -12,7 +12,8 @@ import {
 	skinSeries,
 	skinIdOf,
 } from "../src/appearance";
-import { withSnapshotBackground, withoutSnapshotBackground, type Snapshot } from "../src/snapshot";
+import { mountSvg } from "../src/mountSvg";
+import { captureSvg } from "../src/snapshot";
 
 afterEach(() => disposeAppearance());
 
@@ -109,24 +110,29 @@ describe("appearance skins", () => {
 });
 
 describe("export background", () => {
-	it("removes only the captured background rect", () => {
-		const svg = [
-			'<?xml version="1.0" encoding="UTF-8"?>',
-			'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">',
-			'<rect data-pele-export-bg="1" fill="#f3efe7" width="10" height="10"/>',
-			'<rect id="keep" fill="#ff0000" width="2" height="2"/>',
-			"</svg>",
-		].join("");
-		const snapshot: Snapshot = { svg, width: 10, height: 10, background: "#f3efe7" };
-		const out = withoutSnapshotBackground(snapshot);
-		expect(out.svg).not.toContain("data-pele-export-bg");
-		expect(out.svg).toContain('id="keep"');
-		expect(out.background).toBe("transparent");
-		expect(out.svg.startsWith("<?xml")).toBe(true);
+	it("captures each background without modifying the chart's own rectangles", () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		try {
+			const svg = mountSvg(host, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" style="--pele-bg: #f3efe7"><rect id="keep" fill="#ff0000" width="2" height="2"/></svg>');
+			const skin = captureSvg(svg);
+			expect(skin.background).toBe("#f3efe7");
+			expect(skin.svg).toContain('fill="#f3efe7"');
 
-		const white = withSnapshotBackground(out, "#ffffff");
-		expect(white.svg).toContain('data-pele-export-bg="1"');
-		expect(white.svg).toContain('fill="#ffffff"');
-		expect(white.svg.startsWith("<?xml")).toBe(true);
+			const out = captureSvg(svg, { background: "transparent" });
+			expect(out.svg).not.toContain("data-pele-export-bg");
+			expect(out.svg).toContain('id="keep"');
+			expect(out.background).toBe("transparent");
+			expect(out.svg.startsWith("<?xml")).toBe(true);
+
+			const white = captureSvg(svg, { background: "white" });
+			expect(white.svg).toContain('data-pele-export-bg="1"');
+			expect(white.svg).toContain('fill="#ffffff"');
+			expect(white.svg).toContain('id="keep"');
+			expect(white.svg.startsWith("<?xml")).toBe(true);
+			expect(svg.children).toHaveLength(1);
+		} finally {
+			host.remove();
+		}
 	});
 });

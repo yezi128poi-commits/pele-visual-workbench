@@ -196,6 +196,8 @@ const EN: Record<string, string> = {
 	// notices
 	"源码已复制": "Source copied",
 	"PNG 已复制到剪贴板": "PNG copied to clipboard",
+	"位图导出尺寸或倍率无效": "Invalid raster export dimensions or scale",
+	"图表超出位图导出尺寸上限，已降低倍率": "The diagram exceeds the raster export limit. Export scale reduced",
 	"结构编辑器目前只支持 flowchart（流程图）；其他图表请直接改源码。": "The structure editor supports flowcharts only; edit other types as source.",
 	"原 Mermaid 代码块的结构已变化，这次修改没有写入。": "The Mermaid block changed; this edit was not written.",
 	"写入会破坏代码块围栏，已回滚。": "Writing would break the code fence — rolled back.",

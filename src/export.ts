@@ -9,7 +9,7 @@
 
 import { Menu, Notice, normalizePath, type App } from "obsidian";
 import type { ExportBackground, ExportContext } from "./exportTypes";
-import { captureFromSource, editorScopeOf, withSnapshotBackground, withoutSnapshotBackground, type Snapshot } from "./snapshot";
+import { captureFromSource, editorScopeOf, type Snapshot } from "./snapshot";
 import { t } from "./i18n";
 import { showExcalidrawMenuItems } from "./excalidrawBridge";
 
@@ -18,7 +18,7 @@ export type { ExportBackground, ExportContext } from "./exportTypes";
 export interface ExportOptions {
 	/** Raster scale for PNG / clipboard. */
 	scale?: number;
-	/** skin = keep the captured theme/skin background; white/transparent remove it. */
+	/** Background to use when capturing the SVG. */
 	background?: ExportBackground;
 }
 
@@ -34,16 +34,12 @@ export interface ExportDefaults {
 	background: ExportBackground;
 }
 
-function snapshotOf(ctx: ExportContext): Snapshot {
-	// 预览有防抖，页面上的 SVG 可能对应上一稿；导出必须以当前草稿为准。
-	return captureFromSource(ctx.pele, ctx.source, ctx.scopeEl ?? editorScopeOf(ctx.svgEl));
-}
+const MAX_CANVAS_SIDE = 8_192;
+const MAX_CANVAS_PIXELS = 16_777_216;
 
 function snapshotFor(ctx: ExportContext, background: ExportBackground): Snapshot {
-	const snapshot = snapshotOf(ctx);
-	if (background === "skin") return snapshot;
-	const stripped = withoutSnapshotBackground(snapshot);
-	return background === "white" ? withSnapshotBackground(stripped, "#ffffff") : stripped;
+	// 预览有防抖，页面上的 SVG 可能对应上一稿；导出必须以当前草稿为准。
+	return captureFromSource(ctx.pele, ctx.source, ctx.scopeEl ?? editorScopeOf(ctx.svgEl), { background });
 }
 
 function svgDataUrl(svg: string): string {
@@ -67,26 +63,52 @@ async function uniquePath(app: App, folder: string, base: string, ext: string): 
 	return path;
 }
 
+function rasterSize({ width, height }: Snapshot, scale: number): { width: number; height: number } {
+	if (![width, height, scale].every((value) => Number.isFinite(value) && value > 0)) {
+		throw new Error(t("位图导出尺寸或倍率无效"));
+	}
+	const requestedWidth = Math.max(1, Math.round(width * scale));
+	const requestedHeight = Math.max(1, Math.round(height * scale));
+	if (requestedWidth <= MAX_CANVAS_SIDE && requestedHeight <= MAX_CANVAS_SIDE && requestedWidth * requestedHeight <= MAX_CANVAS_PIXELS) {
+		return { width: requestedWidth, height: requestedHeight };
+	}
+	const safeScale = Math.min(
+		scale,
+		MAX_CANVAS_SIDE / Math.max(width, height),
+		Math.sqrt(MAX_CANVAS_PIXELS / width) / Math.sqrt(height),
+	);
+	// Round down after reducing the scale so rounding cannot undo either cap.
+	const safeWidth = Math.max(1, Math.floor(width * safeScale));
+	const safeHeight = Math.max(1, Math.floor(height * safeScale));
+	new Notice(`${t("图表超出位图导出尺寸上限，已降低倍率")} (${scale}× → ${Number(safeScale.toPrecision(3))}×, ${safeWidth} × ${safeHeight} px)`);
+	return { width: safeWidth, height: safeHeight };
+}
+
 /** 把 snapshot 画到 canvas 上；PNG 与 PDF 共用，避免两套渲染路径。 */
 function drawToCanvas(snapshot: Snapshot, scale: number, background: ExportBackground): Promise<HTMLCanvasElement> {
 	return new Promise((resolve, reject) => {
 		const transparent = background === "transparent";
+		const { width, height } = rasterSize(snapshot, scale);
 		const canvas = createEl("canvas");
-		canvas.width = Math.max(1, Math.round(snapshot.width * scale));
-		canvas.height = Math.max(1, Math.round(snapshot.height * scale));
+		canvas.width = width;
+		canvas.height = height;
 		const ctx = canvas.getContext("2d", { alpha: transparent });
 		if (!ctx) {
 			reject(new Error(t("Canvas 不可用")));
 			return;
 		}
 		if (!transparent) {
-			ctx.fillStyle = background === "white" ? "#ffffff" : snapshot.background || "#ffffff";
+			ctx.fillStyle = snapshot.background;
 			ctx.fillRect(0, 0, canvas.width, canvas.height);
 		}
 		const img = new Image();
 		img.onload = () => {
-			ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-			resolve(canvas);
+			try {
+				ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+				resolve(canvas);
+			} catch (error) {
+				reject(error);
+			}
 		};
 		img.onerror = () => reject(new Error(t("SVG 加载失败")));
 		img.src = svgDataUrl(snapshot.svg);
@@ -134,16 +156,23 @@ export async function copyPng(ctx: ExportContext, options: ExportOptions = {}): 
 	new Notice(t("PNG 已复制到剪贴板"));
 }
 
-async function flate(bytes: Uint8Array): Promise<Uint8Array> {
-	const CS = (globalThis as unknown as { CompressionStream?: typeof CompressionStream }).CompressionStream;
-	if (!CS) throw new Error("CompressionStream 不可用");
-	const stream = new CS("deflate");
+async function flate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
+	if (typeof CompressionStream === "undefined") throw new Error("CompressionStream 不可用");
+	const stream = new CompressionStream("deflate");
 	const writer = stream.writable.getWriter();
-	const view = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-	void writer.write(view);
-	void writer.close();
-	const out = await new Response(stream.readable).arrayBuffer();
-	return new Uint8Array(out);
+	const write = async () => {
+		await writer.write(bytes);
+		await writer.close();
+	};
+	try {
+		const [out] = await Promise.all([new Response(stream.readable).arrayBuffer(), write()]);
+		return new Uint8Array(out);
+	} catch (error) {
+		await writer.abort(error).catch(() => {});
+		throw error;
+	} finally {
+		writer.releaseLock();
+	}
 }
 
 /** 最小 PDF 写入器：一页 + 一张图（Flate RGB 或 DCT JPEG）。 */

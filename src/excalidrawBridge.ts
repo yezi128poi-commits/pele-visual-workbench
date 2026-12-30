@@ -1,7 +1,7 @@
 import { Menu, Modal, Notice, type App, type MenuItem } from "obsidian";
 import type { ExportContext } from "./exportTypes";
 import { t } from "./i18n";
-import { captureFromSource, editorScopeOf, withoutSnapshotBackground } from "./snapshot";
+import { captureFromSource, editorScopeOf } from "./snapshot";
 import { clearEditorAppearance, decorateEditorSkin } from "./appearance";
 import {
 	collectExcalidrawTargets,
@@ -244,9 +244,7 @@ async function insertMermaid(ctx: ExportContext, target: ExcalidrawTarget, ea: E
 async function insertSvg(ctx: ExportContext, target: ExcalidrawTarget, ea: ExcalidrawAutomateLike): Promise<void> {
 	if (typeof ea.importSVG !== "function") throw new Error(t("当前 Excalidraw 版本没有 importSVG()"));
 	// 直接按当前草稿渲染，避免预览防抖/上次失败时把旧 SVG 送进画布。
-	const snapshot = withoutSnapshotBackground(
-		captureFromSource(ctx.pele, ctx.source, ctx.scopeEl ?? editorScopeOf(ctx.svgEl)),
-	);
+	const snapshot = captureFromSource(ctx.pele, ctx.source, ctx.scopeEl ?? editorScopeOf(ctx.svgEl), { background: "transparent" });
 	ea.setView(target.view, false);
 	ea.clear();
 	if (!ea.importSVG(snapshot.svg)) throw new Error(t("Excalidraw 无法解析这份 SVG"));

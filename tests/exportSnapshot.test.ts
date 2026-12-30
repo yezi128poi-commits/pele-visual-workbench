@@ -28,7 +28,7 @@ function context(source: string, svgEl: SVGSVGElement, scopeEl: Element): { ctx:
 	} as unknown as App;
 	const pele = {
 		render: () => ({
-			svg: '<svg class="pele" viewBox="0 0 100 50"><text>' + source + '</text><rect width="100" height="50"/></svg>',
+			svg: '<svg xmlns="http://www.w3.org/2000/svg" class="pele" viewBox="0 0 100 50"><text>' + source + '</text><rect width="100" height="50"/></svg>',
 		}),
 	} as unknown as Pele;
 	return { ctx: { app, pele, source, name: "draft", folder: "", svgEl, scopeEl }, read: () => captured };
@@ -49,6 +49,17 @@ describe("导出快照以当前草稿为准", () => {
 		await exportSvg(ctx);
 		expect(read()).toContain("新标题");
 		expect(read()).not.toContain("旧标题");
+	});
+
+	it.each(["white", "transparent"] as const)("captures a %s export with one parse and one serialization", async (background) => {
+		const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
+		const serialize = vi.spyOn(XMLSerializer.prototype, "serializeToString");
+		const stale = staleSvg("previous");
+		const { ctx, read } = context("latest", stale, stale);
+		await exportSvg(ctx, { background });
+		expect(parse).toHaveBeenCalledTimes(1);
+		expect(serialize).toHaveBeenCalledTimes(1);
+		expect(read().includes('data-pele-export-bg="1"')).toBe(background === "white");
 	});
 
 	it("仅弹窗皮肤的快照作用域会带进离屏容器", async () => {

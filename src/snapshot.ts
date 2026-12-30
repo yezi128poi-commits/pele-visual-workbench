@@ -7,6 +7,7 @@
  * 的属性和 CSS 变量压成行内 style，再补上显式宽高与 xmlns。
  */
 
+import type { ExportBackground } from "./exportTypes";
 import type { Pele } from "./pele";
 import { mountSvg } from "./mountSvg";
 
@@ -60,43 +61,12 @@ export interface Snapshot {
 	svg: string;
 	width: number;
 	height: number;
-	/** Background color captured from --pele-bg; used by the "skin" export option. */
+	/** Resolved skin, white or transparent background. */
 	background: string;
 }
 
-function serializeDocument(doc: Document): string {
-	const body = new XMLSerializer().serializeToString(doc.documentElement);
-	return body.startsWith("<?xml") ? body : `<?xml version="1.0" encoding="UTF-8"?>\n${body}`;
-}
-
-/** 去掉 captureSvg 补的那块背景；图形自己的 rect 不动。 */
-export function withoutSnapshotBackground(snapshot: Snapshot): Snapshot {
-	const parsed = new DOMParser().parseFromString(snapshot.svg, "image/svg+xml");
-	parsed.querySelector("[data-pele-export-bg]")?.remove();
-	return {
-		...snapshot,
-		svg: serializeDocument(parsed),
-		background: "transparent",
-	};
-}
-
-/** 给白色背景的 SVG 补一块白底；PNG 的 canvas 也会填白。 */
-export function withSnapshotBackground(snapshot: Snapshot, color: string): Snapshot {
-	const parsed = new DOMParser().parseFromString(snapshot.svg, "image/svg+xml");
-	parsed.querySelector("[data-pele-export-bg]")?.remove();
-	const rect = parsed.createElementNS("http://www.w3.org/2000/svg", "rect");
-	rect.setAttribute("x", "0");
-	rect.setAttribute("y", "0");
-	rect.setAttribute("width", String(snapshot.width));
-	rect.setAttribute("height", String(snapshot.height));
-	rect.setAttribute("fill", color);
-	rect.setAttribute("data-pele-export-bg", "1");
-	parsed.documentElement.insertBefore(rect, parsed.documentElement.firstChild);
-	return {
-		...snapshot,
-		svg: serializeDocument(parsed),
-		background: color,
-	};
+interface SnapshotOptions {
+	background?: ExportBackground;
 }
 
 function intrinsicSize(root: SVGSVGElement): { width: number; height: number } {
@@ -116,17 +86,19 @@ function intrinsicSize(root: SVGSVGElement): { width: number; height: number } {
 	};
 }
 
-export function captureSvg(root: SVGSVGElement): Snapshot {
+export function captureSvg(root: SVGSVGElement, options: SnapshotOptions = {}): Snapshot {
 	const { width, height } = intrinsicSize(root);
 	const clone = root.cloneNode(true) as SVGSVGElement;
 	const originals = [root, ...Array.from(root.querySelectorAll<SVGElement>("*"))];
 	const copies = [clone, ...Array.from(clone.querySelectorAll<SVGElement>("*"))];
+	const win = root.ownerDocument.defaultView ?? window;
+	const rootStyle = win.getComputedStyle(root);
 
 	for (let i = 0; i < originals.length; i++) {
 		const source = originals[i];
 		const target = copies[i];
 		if (!source || !target) continue;
-		const computed = getComputedStyle(source);
+		const computed = i === 0 ? rootStyle : win.getComputedStyle(source);
 		const decls: string[] = [];
 		for (const prop of PAINT_PROPS) {
 			const value = computed.getPropertyValue(prop);
@@ -142,27 +114,27 @@ export function captureSvg(root: SVGSVGElement): Snapshot {
 		for (const prop of PAINT_PROPS) target.removeAttribute(prop);
 	}
 
-	// 背景：跟随当前主题，避免深色主题下白底反白字
-	const rootStyle = getComputedStyle(root);
-	const bg = (rootStyle.getPropertyValue("--pele-bg") || "").trim() || "#ffffff";
-	const bgRect = clone.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "rect");
-	bgRect.setAttribute("x", "0");
-	bgRect.setAttribute("y", "0");
-	bgRect.setAttribute("width", String(width));
-	bgRect.setAttribute("height", String(height));
-	bgRect.setAttribute("fill", bg);
-	// 标记导出背景，白色/透明导出时只移除这一块，不碰图形自身的 rect。
-	bgRect.setAttribute("data-pele-export-bg", "1");
-	clone.insertBefore(bgRect, clone.firstChild);
+	const mode = options.background ?? "skin";
+	const background = mode === "skin" ? rootStyle.getPropertyValue("--pele-bg").trim() || "#ffffff" : mode === "white" ? "#ffffff" : "transparent";
+	if (mode !== "transparent") {
+		const rect = clone.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "rect");
+		rect.setAttribute("x", "0");
+		rect.setAttribute("y", "0");
+		rect.setAttribute("width", String(width));
+		rect.setAttribute("height", String(height));
+		rect.setAttribute("fill", background);
+		rect.setAttribute("data-pele-export-bg", "1");
+		clone.prepend(rect);
+	}
 
 	clone.setAttribute("width", String(width));
 	clone.setAttribute("height", String(height));
 	clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
 	clone.removeAttribute("style");
 
-	const body = new XMLSerializer().serializeToString(clone);
+	const body = new win.XMLSerializer().serializeToString(clone);
 	const svg = body.startsWith("<?xml") ? body : `<?xml version="1.0" encoding="UTF-8"?>\n${body}`;
-	return { svg, width, height, background: bg };
+	return { svg, width, height, background };
 }
 
 /** 本插件编辑器的皮肤作用域容器；导出/桥接需要在这里取快照才能继承「仅弹窗」皮肤。 */
@@ -185,20 +157,21 @@ export function captureFromSource(
 	pele: Pele,
 	source: string,
 	scope?: Element | null,
+	options: SnapshotOptions = {},
 ): Snapshot {
-	const host = document.createElement("div");
+	const doc = scope?.ownerDocument ?? document;
+	const host = doc.createElement("div");
 	host.style.cssText = "position:fixed;left:-100000px;top:0;width:1200px;height:1200px;visibility:hidden;pointer-events:none";
 	if (scope) {
 		for (const name of Array.from(scope.classList)) {
 			if (name.startsWith("pele-skin-")) host.classList.add(name);
 		}
 	}
-	document.body.appendChild(host);
+	doc.body.appendChild(host);
 	try {
-		mountSvg(host, pele.render(source, { idPrefix: "pele-export" }).svg);
-		const svg = host.querySelector<SVGSVGElement>("svg.pele");
-		if (!svg) throw new Error("SVG 渲染失败");
-		return captureSvg(svg);
+		const svg = mountSvg(host, pele.render(source, { idPrefix: "pele-export" }).svg);
+		if (!svg.classList.contains("pele")) throw new Error("SVG 渲染失败");
+		return captureSvg(svg, options);
 	} finally {
 		host.remove();
 	}
