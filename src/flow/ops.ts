@@ -5,8 +5,9 @@
  */
 
 import { t } from "../i18n";
-import type { EdgeStyle, GraphDoc, GraphEdge, GraphGroup, GraphNode, NodeStyle, Shape } from "../model";
-import { normalizeDirection } from "../model";
+import { normalizeDirection } from "./direction";
+import type { EdgeStyle, Shape } from "./syntax";
+import type { GraphDoc, GraphEdge, GraphGroup, GraphNode, NodeStyle } from "./types";
 
 const node = (doc: GraphDoc, id: string): GraphNode | undefined => doc.nodes.find((n) => n.id === id);
 const edge = (doc: GraphDoc, key: number): GraphEdge | undefined => doc.edges.find((e) => e.key === key);

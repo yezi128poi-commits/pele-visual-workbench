@@ -11,10 +11,11 @@
  */
 
 import { t } from "../i18n";
-import type { GraphDoc, NodeStyle, SerializeResult } from "../model";
-import { parseFlowchart, styleToMermaid } from "../model";
 import { normalizeHex, normalizeStops, seriesColors, seriesColorsFromStops } from "../colorSeries";
 import { diagramPrologue } from "../yamlBlock";
+import { parseFlowchart } from "./parse";
+import { styleToMermaid } from "./styles";
+import type { GraphDoc, NodeStyle, SerializeResult } from "./types";
 
 export const APPEARANCE_BEGIN = "%% pele-editor appearance begin";
 export const APPEARANCE_END = "%% pele-editor appearance end";
