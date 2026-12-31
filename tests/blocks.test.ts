@@ -25,6 +25,62 @@ describe("mermaid fences", () => {
 		expect(allBlocks(lines).map((b) => b.source)).toEqual(["pie", "```" + NL + "flowchart TB"]);
 	});
 
+	it("skips Mermaid examples inside CommonMark outer fences and resumes after a matching close", () => {
+		const lines = doc(
+			"````markdown",
+			"```mermaid",
+			"not a real block",
+			"```",
+			"````",
+			"~~~md",
+			"```mermaid",
+			"also not a real block",
+			"~~~~",
+			"```mermaid",
+			"real block",
+			"```",
+		);
+		expect(allBlocks(lines).map((block) => block.source)).toEqual(["real block"]);
+	});
+
+	it("does not treat a backtick fence with a backtick in its info string as an outer fence", () => {
+		const lines = doc(
+			"```foo`bar",
+			"```mermaid",
+			"visible block",
+			"```",
+	);
+		expect(allBlocks(lines).map((block) => block.source)).toEqual(["visible block"]);
+	});
+
+	it("requires a CommonMark outer closer to start within three spaces", () => {
+		const lines = doc(
+			"```markdown",
+			"    ```mermaid",
+			"    hidden block",
+			"    ```",
+			"```",
+			"```mermaid",
+			"visible block",
+			"```",
+		);
+		expect(allBlocks(lines).map((block) => block.source)).toEqual(["visible block"]);
+	});
+
+	it("stops an unclosed quoted outer fence when the quote block ends", () => {
+		const lines = doc(
+			"> ````markdown",
+			"> ```mermaid",
+			"> hidden block",
+			"> ```",
+			"ordinary paragraph",
+			"```mermaid",
+			"visible block",
+			"```",
+		);
+		expect(allBlocks(lines).map((block) => block.source)).toEqual(["visible block"]);
+	});
+
 	it("reads blocks inside callouts and strips the quote prefix", () => {
 		const lines = doc("> [!note]", "> ```mermaid", "> flowchart TB", ">   A --> B", "> ```");
 		const [block] = allBlocks(lines);

@@ -7,12 +7,13 @@ import { setLang, t, type Lang } from "./i18n";
 import { blockEditExtension } from "./entry";
 import { NEWLINE, allBlocks, findBlockAt } from "./blocks";
 import { openBlockEditor } from "./editorRegistry";
-import { readBlock, undoLast, writeBlock, type BlockTarget } from "./writeback";
+import { clearWriteJournal, readBlock, undoLast, writeBlock, type BlockTarget } from "./writeback";
 import { missingPeleMethods } from "./contract";
 import { applyAppearance, disposeAppearance, isAppearanceScope, skinIdOf } from "./appearance";
 import { cleanSeriesPreset, normalizeHex, type ColorSeriesPreset } from "./colorSeries";
 import { clearToasts } from "./toast";
 import { disableLegacyPlugin, loadSettingsData } from "./migration";
+import { probeCm6Exports, type Cm6ProbeResult } from "./cm6Probe";
 
 declare global {
 	interface Window {
@@ -22,6 +23,10 @@ declare global {
 }
 
 export default class PeleEditorPlugin extends Plugin {
+	probeCm6Exports(): Cm6ProbeResult {
+		return probeCm6Exports();
+	}
+
 	private pelePromise: Promise<Pele | null> | null = null;
 	private languageCommands: Array<{ command: Command; name: () => string }> = [];
 	private templateRibbon: HTMLElement | null = null;
@@ -103,6 +108,7 @@ export default class PeleEditorPlugin extends Plugin {
 
 	onunload(): void {
 		this.pelePromise = null;
+		clearWriteJournal();
 		disposeAppearance();
 		clearToasts();
 	}
@@ -188,7 +194,7 @@ export default class PeleEditorPlugin extends Plugin {
 			return;
 		}
 		const index = allBlocks(lines).findIndex((b) => b.openLine === block.openLine);
-		await this.openBlock(active.file, index);
+		await this.openBlock(active.file, index, active.editor);
 	}
 
 	/** Reading view: the section tells us where the block starts in the file. */
@@ -214,8 +220,8 @@ export default class PeleEditorPlugin extends Plugin {
 		}
 	}
 	/** Open the right editor for block `index` of `file`. All entry points end here. */
-	private async openBlock(file: TFile, index: number): Promise<void> {
-		const source = await readBlock(this.app, file, index);
+	private async openBlock(file: TFile, index: number, editor?: Editor): Promise<void> {
+		const source = await readBlock(this.app, file, index, editor);
 		if (source === null) {
 			new Notice(t("找不到这个图表对应的代码块。"));
 			return;
@@ -225,7 +231,7 @@ export default class PeleEditorPlugin extends Plugin {
 			new Notice(t("当前 Obsidian 没有 Pele 渲染器（需要 1.15+）"));
 			return;
 		}
-		const target: BlockTarget = { file, index, original: source };
+		const target: BlockTarget = { file, index, original: source, editor };
 		openBlockEditor({
 			app: this.app,
 			source,

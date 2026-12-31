@@ -25,6 +25,12 @@ import * as xychart from "../src/xychartModel";
 import { installDomHelpers } from "./domHelpers";
 
 beforeAll(installDomHelpers);
+beforeAll(() => {
+	const proto = Element.prototype as unknown as Record<string, unknown>;
+	proto.addClass ??= function addClass(this: Element, ...names: string[]) {
+		for (const name of names) for (const item of name.split(/\s+/).filter(Boolean)) this.classList.add(item);
+	};
+});
 afterEach(() => {
 	vi.restoreAllMocks();
 	document.body.replaceChildren();
@@ -63,7 +69,12 @@ it.each([
 
 function showSource(modal: SourceModal): HTMLElement {
 	const root = document.body.createDiv();
-	Object.assign(modal, { modalEl: root, titleEl: root.createDiv(), contentEl: root.createDiv() });
+	Object.assign(modal, {
+		modalEl: root,
+		titleEl: root.createDiv(),
+		contentEl: root.createDiv(),
+		scope: { register: vi.fn(() => ({})), unregister: vi.fn() },
+	});
 	modal.onOpen();
 	return root;
 }
@@ -91,5 +102,69 @@ it("falls back to original source when the registered editor cannot open", () =>
 	const modal = open.mock.instances[0] as unknown as SourceModal;
 	const root = showSource(modal);
 	expect(root.querySelector("textarea")?.value).toBe(source);
+	modal.onClose();
+});
+
+it.each([
+	["flowchart LR\n A --> B", FlowEditorModal],
+	["mindmap\n  root\n    child", MindmapModal],
+	["quadrantChart\n  A: [0.1, 0.5]", BuilderModal],
+	['pie\n  "A": 1', DataEditorModal],
+	["journey\n  section Plan\n    Work: 3", JourneyModal],
+	["wardley-beta\n  component Work [0.5, 0.5]", WardleyModal],
+	["kanban\n  Todo\n    [Work]", KanbanModal],
+	["timeline\n  2026 : Work", TimelineModal],
+	["gantt\n  dateFormat YYYY-MM-DD\n  Work : a, 2026-02-01, 2d", GanttModal],
+] as const)("adds a source action to %s", (source, modalClass) => {
+	const open = vi.spyOn(modalClass.prototype as Modal, "open").mockImplementation(() => {});
+	openBlockEditor(options(source));
+	const modal = open.mock.instances[0] as unknown as Modal & { onOpen(): void; onClose(): void };
+	const root = document.body.createDiv();
+	Object.assign(modal, {
+		modalEl: root,
+		titleEl: root.createDiv(),
+		contentEl: root.createDiv(),
+		scope: { register: vi.fn(() => ({})), unregister: vi.fn() },
+	});
+	modal.onOpen();
+	expect(root.querySelector<HTMLButtonElement>(".pg-source-action")?.title).toBe("编辑 Mermaid 源码");
+	modal.onClose();
+});
+
+it("opens source with the latest saved baseline and the current unsaved draft", async () => {
+	const source = "gantt\n    title Initial\n    dateFormat YYYY-MM-DD\n    Work : a, 2026-02-01, 2d";
+	const save = vi.fn(async (_draft: string) => ({ ok: true as const }));
+	const sourceOpen = vi.spyOn(SourceModal.prototype, "open").mockImplementation(() => {});
+	const ganttOpen = vi.spyOn(GanttModal.prototype, "open").mockImplementation(() => {});
+	openBlockEditor({ ...options(source), onSave: save });
+	const modal = ganttOpen.mock.instances[0] as unknown as {
+		onOpen(): void;
+		onClose(): void;
+		save(): Promise<boolean>;
+	};
+	const root = document.body.createDiv();
+	Object.assign(modal, {
+		modalEl: root,
+		titleEl: root.createDiv(),
+		contentEl: root.createDiv(),
+		scope: { register: vi.fn(() => ({})), unregister: vi.fn() },
+	});
+	modal.onOpen();
+	const title = root.querySelector<HTMLInputElement>(".pg-title-slot input")!;
+	title.focus();
+	title.value = "Saved title";
+	title.blur();
+	expect(await modal.save()).toBe(true);
+	const savedSource = save.mock.calls[0]?.[0];
+	title.focus();
+	title.value = "Current draft";
+	root.querySelector<HTMLButtonElement>(".pg-source-action")!.click();
+
+	const sourceModal = sourceOpen.mock.instances[0] as unknown as {
+		session: { originalText: string; text: string };
+	};
+	expect(sourceModal.session.originalText).toBe(savedSource);
+	expect(sourceModal.session.text).toContain("Current draft");
+	expect(sourceOpen).toHaveBeenCalledOnce();
 	modal.onClose();
 });

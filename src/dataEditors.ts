@@ -88,6 +88,7 @@ export class DataEditorModal extends Modal {
 		this.viewport = preview.viewport;
 
 		const actions: FooterAction[] = [
+			...host.sourceActions(),
 			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },
 			{ label: t("还原"), onClick: () => this.revertAll() },
 		];

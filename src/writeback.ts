@@ -20,6 +20,8 @@ import { t } from "./i18n";
 
 export interface BlockTarget {
 	file: TFile;
+	/** Prefer the editor that initiated this edit when the same note is split. */
+	editor?: Editor;
 	/** Ordinal among the note's Mermaid blocks. */
 	index: number;
 	/** Block body when the editor opened; used to detect concurrent changes. */
@@ -45,16 +47,27 @@ export function editorFor(app: App, file: TFile): Editor | null {
 	return found;
 }
 
+function liveTargetEditor(app: App, target: BlockTarget): Editor | null {
+	if (!target.editor) return null;
+	let live = false;
+	app.workspace.iterateAllLeaves((leaf) => {
+		if (live) return;
+		const view = leaf.view;
+		live = view instanceof MarkdownView && view.editor === target.editor && view.file?.path === target.file.path && view.getMode() === "source";
+	});
+	return live ? target.editor : null;
+}
+
 /** Read the current body of the target block (editor buffer first, then disk). */
-export async function readBlock(app: App, file: TFile, index: number): Promise<string | null> {
-	const editor = editorFor(app, file);
+export async function readBlock(app: App, file: TFile, index: number, initiatingEditor?: Editor): Promise<string | null> {
+	const editor = liveTargetEditor(app, { file, index, original: "", editor: initiatingEditor }) ?? editorFor(app, file);
 	const text = editor ? editor.getValue() : await app.vault.read(file);
 	return blockByIndex(text.split(NEWLINE), index)?.source ?? null;
 }
 
 /** Write `source` into the target block. Never throws; inspect the outcome. */
 export async function writeBlock(app: App, target: BlockTarget, source: string): Promise<SaveOutcome> {
-	const editor = editorFor(app, target.file);
+	const editor = liveTargetEditor(app, target) ?? editorFor(app, target.file);
 	let result: SaveOutcome;
 	try {
 		result = editor ? writeInEditor(editor, target, source) : await writeOnDisk(app, target, source);
@@ -67,6 +80,11 @@ export async function writeBlock(app: App, target: BlockTarget, source: string):
 	// The block now holds the new text: later saves from the same window compare against it.
 	target.original = source;
 	return result;
+}
+
+/** Drop pending in-memory undo entries when the plugin unloads. */
+export function clearWriteJournal(): void {
+	journal.length = 0;
 }
 
 function writeInEditor(editor: Editor, target: BlockTarget, source: string): SaveOutcome {

@@ -264,6 +264,7 @@ export class KanbanModal extends Modal {
 		const previewHost = body.createDiv({ cls: "pg-builder-preview" });
 		this.previewEl = createPreviewPanel(previewHost, undefined, this.runtime ?? undefined).body;
 		const footer = createFooter(this.contentEl, [
+			...this.host!.sourceActions(),
 			{ label: t("还原"), onClick: () => this.revertAll() },
 			{ label: t("关闭"), onClick: () => this.close() },
 			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },

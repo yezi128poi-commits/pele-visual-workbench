@@ -103,6 +103,7 @@ export class TimelineModal extends Modal {
 		});
 		this.setDrawer(false);
 		const footer = createFooter(this.contentEl, [
+			...modalHost.sourceActions(),
 			{ label: t("还原"), onClick: () => {
 				if (this.saving) return;
 				this.history.reset(this.baseline);

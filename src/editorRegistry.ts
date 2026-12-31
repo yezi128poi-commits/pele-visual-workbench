@@ -51,14 +51,24 @@ export function openBlockEditor(options: BlockEditorOptions, flowSettings: FlowS
 	const { source } = options;
 	const lines = source.split(NEWLINE);
 	let chip = lines[leadingEnd(lines)]?.trim().match(/^\S+/)?.[0];
+	let savedBaseline = source;
 	const openSource: OpenSource = (draft) => {
-		new SourceModal({ ...options, source: draft, baseline: source, chip }).open();
+		new SourceModal({ ...options, source: draft, baseline: savedBaseline, chip }).open();
+	};
+	const editorOptions: BlockEditorOptions = {
+		...options,
+		onOpenSource: openSource,
+		onSave: async (draft) => {
+			const outcome = await options.onSave(draft);
+			if (outcome.ok) savedBaseline = draft;
+			return outcome;
+		},
 	};
 	try {
 		const cap = capabilityFor(source);
 		chip = cap.kind ?? chip;
 		if (cap.editor !== "none") {
-			createEditor(cap, options, openSource, flowSettings).open();
+			createEditor(cap, editorOptions, openSource, flowSettings).open();
 			return;
 		}
 		if (cap.reason) new Notice(cap.reason);

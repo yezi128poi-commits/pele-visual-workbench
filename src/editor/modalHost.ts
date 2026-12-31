@@ -13,6 +13,7 @@ export interface EditorModalOptions extends ModalSizing {
 	exportName?: string;
 	exportScale?: 1 | 2 | 3 | 4;
 	exportBackground?: ExportBackground;
+	onOpenSource?(draft: string): void;
 }
 
 interface EditorModalHostOptions {
@@ -85,6 +86,32 @@ export class EditorModalHost {
 			name: this.options.exportName ?? "diagram",
 			folder: this.options.exportFolder || t("Pele 导出"),
 		}), { scale: this.options.exportScale ?? 3, background: this.options.exportBackground ?? "skin" });
+	}
+
+	sourceActions(): FooterAction[] {
+		const openSource = this.options.onOpenSource;
+		if (!openSource) return [];
+		return [{
+			label: t("源码"),
+			title: t("编辑 Mermaid 源码"),
+			cls: "pg-source-action",
+			onClick: () => {
+				this.openSource(() => this.host.getExport().source);
+			},
+		}];
+	}
+
+	openSource(draft: string | (() => string)): void {
+		if (!this.options.onOpenSource) return;
+		this.flushFocusedField();
+		const source = typeof draft === "function" ? draft() : draft;
+		this.runtime.closeAfterSave();
+		this.options.onOpenSource(source);
+	}
+
+	private flushFocusedField(): void {
+		const active = this.host.modalEl.ownerDocument.activeElement as HTMLElement | null;
+		if (active && this.host.modalEl.contains(active) && active.matches("input, textarea, select, [contenteditable=true]")) active.blur();
 	}
 
 	dispose(): void {

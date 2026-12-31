@@ -992,6 +992,7 @@ export const EN: Readonly<Record<string, string>> = {
 	"Note 内容不能为空": "Note text is required",
 	"未知的插入类型": "Unknown insertion type",
 	"源码": "Source",
+	"编辑 Mermaid 源码": "Edit Mermaid source",
 	"左侧是原文，右侧是 Pele 实时预览；保存只写这一段 Mermaid。": "Edit the original on the left and see a live Pele preview on the right. Saving updates only this Mermaid block.",
 	"Mermaid 源码": "Mermaid source",
 	"第 %s 行：": "Line %s:",

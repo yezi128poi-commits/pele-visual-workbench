@@ -19,6 +19,7 @@ export interface StatusBar {
 
 export interface FooterAction {
 	label: string;
+	title?: string;
 	primary?: boolean;
 	cls?: string;
 	/** 传入 MouseEvent 便于「导出」等操作把菜单锚在按钮旁。 */
@@ -74,6 +75,7 @@ export function createFooter(host: HTMLElement, actions: FooterAction[]): HTMLEl
 	const foot = host.createDiv({ cls: "pg-footer" });
 	for (const action of actions) {
 		const btn = foot.createEl("button", { text: action.label });
+		if (action.title) btn.title = action.title;
 		if (action.primary) btn.addClass("mod-cta");
 		if (action.cls) btn.addClass(action.cls);
 		btn.addEventListener("click", action.onClick);

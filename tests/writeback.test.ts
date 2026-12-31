@@ -1,6 +1,6 @@
 import type { App, EditorPosition, MarkdownViewModeType, TFile } from "obsidian";
 import { describe, expect, it, vi } from "vitest";
-import { readBlock, undoLast, writeBlock } from "../src/writeback";
+import { clearWriteJournal, readBlock, undoLast, writeBlock } from "../src/writeback";
 import { MarkdownView } from "./stubs/obsidian";
 
 const original = "flowchart LR\n  A --> B";
@@ -84,6 +84,62 @@ describe("Mermaid writeback", () => {
 		expect(await undoLast(app, file)).toBe(true);
 		expect(editor.getValue()).toBe(note(original));
 		expect(editor.undo).not.toHaveBeenCalled();
+	});
+
+	it("prefers a live initiating source editor when the same note is open in two panes", async () => {
+		const initiating = memoryEditor(note(original));
+		const otherPane = memoryEditor(note(external));
+		const file = { path: "split.md" } as TFile;
+		const app = {
+			workspace: {
+				iterateAllLeaves(callback: (leaf: { view: MarkdownView }) => void) {
+					callback({ view: new MarkdownView(file, otherPane, "source") });
+					callback({ view: new MarkdownView(file, initiating, "source") });
+				},
+			},
+			vault: { read: vi.fn(), process: vi.fn() },
+		} as unknown as App;
+		const target = { file, index: 1, original, editor: initiating as never };
+
+		expect(await readBlock(app, file, 1, initiating as never)).toBe(original);
+		expect(await writeBlock(app, target, edited)).toEqual({ ok: true });
+		expect(initiating.getValue()).toBe(note(edited));
+		expect(otherPane.getValue()).toBe(note(external));
+	});
+
+	it("falls back to disk when the initiating editor is no longer a live source view", async () => {
+		const stale = memoryEditor(note(original));
+		const { app, file, process, diskText } = host("stale-editor.md", note(original));
+		const target = { file, index: 1, original, editor: stale as never };
+
+		expect(await writeBlock(app, target, edited)).toEqual({ ok: true });
+		expect(stale.replaceRange).not.toHaveBeenCalled();
+		expect(process).toHaveBeenCalledOnce();
+		expect(diskText()).toBe(note(edited));
+	});
+
+	it.each([
+		["another file", "other.md", "source" as const],
+		["preview mode", "mode.md", "preview" as const],
+	])("rejects an initiating editor attached to %s and falls back to the live same-file source editor", async (_label, viewPath, mode) => {
+		const initiating = memoryEditor(note(original));
+		const fallback = memoryEditor(note(original));
+		const file = { path: "target.md" } as TFile;
+		const viewFile = { path: viewPath } as TFile;
+		const app = {
+			workspace: {
+				iterateAllLeaves(callback: (leaf: { view: MarkdownView }) => void) {
+					callback({ view: new MarkdownView(viewFile, initiating, mode) });
+					callback({ view: new MarkdownView(file, fallback, "source") });
+				},
+			},
+			vault: { read: vi.fn(), process: vi.fn() },
+		} as unknown as App;
+		const target = { file, index: 1, original, editor: initiating as never };
+
+		expect(await writeBlock(app, target, edited)).toEqual({ ok: true });
+		expect(initiating.replaceRange).not.toHaveBeenCalled();
+		expect(fallback.getValue()).toBe(note(edited));
 	});
 
 	describe.each(["source", "preview"] as const)("%s view", (mode) => {
@@ -177,6 +233,13 @@ describe("Mermaid writeback", () => {
 
 		expect(target.original).toBe(original);
 		expect(diskText()).toBe(note(original));
+		expect(await undoLast(app, file)).toBe(false);
+	});
+
+	it("clears journal entries on request", async () => {
+		const { app, file } = host("clear-journal.md", note(original));
+		expect(await writeBlock(app, { file, index: 1, original }, edited)).toEqual({ ok: true });
+		clearWriteJournal();
 		expect(await undoLast(app, file)).toBe(false);
 	});
 });

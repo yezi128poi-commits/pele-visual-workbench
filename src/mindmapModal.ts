@@ -263,6 +263,7 @@ export class MindmapModal extends Modal {
 		this.previewEl = createPreviewPanel(aside, undefined, this.runtime ?? undefined).body;
 
 		const foot = createFooter(body, [
+			...this.host!.sourceActions(),
 			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },
 			{ label: t("还原"), onClick: () => this.revertAll() },
 			{

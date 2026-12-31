@@ -133,10 +133,7 @@ export class FlowEditorModal extends Modal {
 			validateSubgraph: (source) => { this.opts.pele.render(source, { autoDirection: false }); },
 			openSource: this.opts.onOpenSource
 				? () => {
-					const draft = this.sourceDraft();
-					// Do not leave two editors for the same block open at once.
-					runtime.closeAfterSave();
-					this.opts.onOpenSource?.(draft);
+					host.openSource(() => this.sourceDraft());
 				}
 				: undefined,
 		};
@@ -150,6 +147,7 @@ export class FlowEditorModal extends Modal {
 
 		this.applyLayout();
 		const foot = createFooter(this.contentEl, [
+			...host.sourceActions(),
 			{ label: t("还原"), cls: "pg-cancel", onClick: () => this.revertToOriginal() },
 			{
 				label: t("保存"),
@@ -324,10 +322,7 @@ export class FlowEditorModal extends Modal {
 		if (this.opts.onOpenSource) {
 			const btn = banner.createEl("button", { cls: "pg-safety-action", text: t("改用源码编辑") });
 			btn.addEventListener("click", () => {
-				const draft = this.sourceDraft();
-				// 先关结构编辑器，再开源码面板，避免两个 Modal 叠在一起。
-				this.runtime?.closeAfterSave();
-				this.opts.onOpenSource?.(draft);
+				this.host?.openSource(() => this.sourceDraft());
 			});
 		}
 	}

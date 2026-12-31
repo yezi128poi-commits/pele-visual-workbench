@@ -128,6 +128,7 @@ export class GanttModal extends Modal {
 		});
 		this.setDrawer(false);
 		const footer = createFooter(this.contentEl, [
+			...modalHost.sourceActions(),
 			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.host?.openExportMenu(event) },
 			{ label: t("还原"), onClick: () => this.edit(() => parseGantt(this.opts.source)) },
 			{ label: t("关闭"), onClick: () => this.close() },

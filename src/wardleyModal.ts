@@ -188,6 +188,7 @@ export class WardleyModal extends Modal {
 		this.renderFields(form);
 
 		const foot = createFooter(this.contentEl, [
+			...this.host!.sourceActions(),
 			{ label: t("还原"), onClick: () => this.revertAll() },
 			{ label: t("关闭"), onClick: () => this.close() },
 			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },

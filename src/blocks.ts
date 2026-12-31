@@ -26,6 +26,7 @@ export interface BlockBounds extends BlockRange {
 }
 
 const OPEN_RE = /^((?:[ \t]*>[ \t]?)*)[ \t]*(`{3,}|~{3,})[ \t]*(mermaid|mmd)\b[^`]*$/i;
+const FENCE_RE = /^((?:[ \t]*>[ \t]?)*) {0,3}(`{3,}|~{3,})[ \t]*(.*)$/;
 
 function withoutCr(line: string): string {
 	return line.endsWith("\r") ? line.slice(0, -1) : line;
@@ -45,14 +46,43 @@ function closerFor(fence: string): RegExp {
 	return new RegExp(`^(?:[ \\t]*>[ \\t]?)*[ \\t]*${ch === "`" ? "`" : "~"}{${fence.length},}[ \\t]*$`);
 }
 
+function commonMarkCloserFor(fence: string): RegExp {
+	const ch = fence[0] === "`" ? "`" : "~";
+	return new RegExp(`^(?:[ \\t]*>[ \\t]?)* {0,3}${ch}{${fence.length},}[ \\t]*$`);
+}
+
+function nonMermaidFence(line: string): { fence: string; prefix: string } | null {
+	const match = FENCE_RE.exec(withoutCr(line));
+	if (!match) return null;
+	const [, prefix, fence, info] = match;
+	// CommonMark forbids backticks in a backtick fence's info string. Such a
+	// line is ordinary text and must not hide Mermaid fences later in the note.
+	if (fence[0] === "`" && info.includes("`")) return null;
+	if (/^(?:mermaid|mmd)\b/i.test(info.trim())) return null;
+	return { fence, prefix };
+}
+
 /** Locate fences from a line cursor without copying the document or extracting bodies. */
 export function* blockRanges(linesFrom: (firstLine: number) => Iterator<string>): Generator<BlockRange> {
 	let lines = linesFrom(0);
 	let lineNumber = 0;
+	let outerFence: { fence: string; prefix: string } | null = null;
 	for (let row = lines.next(); !row.done; row = lines.next()) {
 		const openLine = lineNumber++;
-		const match = OPEN_RE.exec(withoutCr(row.value));
-		if (!match) continue;
+		const line = withoutCr(row.value);
+		if (outerFence) {
+			if (outerFence.prefix && !quotePrefix(line).trim()) {
+				outerFence = null;
+			} else {
+				if (commonMarkCloserFor(outerFence.fence).test(line)) outerFence = null;
+				continue;
+			}
+		}
+		const match = OPEN_RE.exec(line);
+		if (!match) {
+			outerFence = nonMermaidFence(line);
+			continue;
+		}
 		const [, prefix, fence] = match;
 		const closer = closerFor(fence);
 		// Keep the original cursor in case this opener is unclosed. In that case
