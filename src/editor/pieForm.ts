@@ -1,8 +1,7 @@
 import { t } from "../i18n";
 import { parsePie, parsePieValue, pieRenderInfo, pieSliceIndexForRow, serializePie, type PieDoc, type PieRow } from "../dataModel";
 import { PIE_PALETTE_CUSTOM, PIE_PALETTE_PRESETS, PIE_PALETTE_THEME, canEditPiePalette, choosePiePalette, piePaletteColors, piePaletteId, setPiePaletteColor } from "../piePalette";
-import type { EditorRuntime } from "./runtime";
-import type { StatusBar } from "./shell";
+import type { SvgStage } from "./svgStage";
 import { SnapshotHistory } from "./snapshotHistory";
 
 interface PieRowView {
@@ -17,18 +16,14 @@ interface PieRowView {
 	badge: HTMLElement;
 }
 
-interface PieDragState {
-	finish(commit: boolean): void;
-}
-
 interface PieFormActions {
-	touch: (writeBack?: boolean) => void;
-	renderPreview: () => void;
-	setStatus: StatusBar["set"];
+	touch(): void;
+	select(label: string): void;
 }
 
 export class PieForm {
-	private runtime!: EditorRuntime;
+	private stage!: Pick<SvgStage, "beginGesture" | "cancelGesture" | "hasActiveGesture">;
+	private colors = new Map<string, string>();
 	private tableEl!: HTMLElement;
 	/** Pie 的行编辑历史；只记录表格行，不把标题/frontmatter 混进撤销栈。 */
 	private pieHistory: SnapshotHistory | null = null;
@@ -37,7 +32,6 @@ export class PieForm {
 	private pieNoteEl: HTMLElement | null = null;
 	private pieUndoBtn: HTMLButtonElement | null = null;
 	private pieRedoBtn: HTMLButtonElement | null = null;
-	private pieDrag: PieDragState | null = null;
 	/**
 	 * 历史快照只存标签/数值，但恢复时必须复用原来的行对象，
 	 * 否则 pieModel 的 slotsByRow WeakMap 绑定会丢失，撤销后行与
@@ -48,8 +42,8 @@ export class PieForm {
 	private pieRowSeq = 0;
 	constructor(private pie: PieDoc, private readonly actions: PieFormActions) {}
 
-	build(body: HTMLElement, runtime: EditorRuntime): void {
-		this.runtime = runtime;
+	build(body: HTMLElement, stage: SvgStage): void {
+		this.stage = stage;
 		const head = body.createDiv({ cls: "pg-data-head" });
 		const wrap = head.createDiv({ cls: "pg-data-field" });
 		const label = wrap.createEl("label", { cls: "pg-data-label", text: t("显示数值") });
@@ -92,21 +86,15 @@ export class PieForm {
 	}
 
 	reset(source: string): void {
-		this.unmount();
 		this.pie = parsePie(source);
 		this.resetHistory();
 	}
 
-	unmount(): void {
-		this.pieDrag?.finish(false);
-	}
-
-	consumeEscape(event: KeyboardEvent): boolean {
-		if (!this.pieDrag) return false;
-		event.preventDefault();
-		event.stopPropagation();
-		this.pieDrag.finish(false);
-		return true;
+	focusSlice(label: string): void {
+		const row = this.pieRowViews.find(view => view.row.label.trim() === label);
+		if (!row) return;
+		row.line.scrollIntoView?.({ block: "nearest" });
+		row.valueInput.focus({ preventScroll: true });
 	}
 
 	private renderTable(): void {
@@ -144,6 +132,7 @@ export class PieForm {
 			labelInput.addEventListener("focus", () => this.beginPieEdit());
 			labelInput.addEventListener("input", () => {
 				row.label = labelInput.value;
+				this.actions.select(row.label.trim());
 				this.actions.touch();
 			});
 			labelInput.addEventListener("change", () => this.commitPieEdit());
@@ -183,17 +172,44 @@ export class PieForm {
 			});
 			valueInput.addEventListener("change", () => this.commitPieEdit());
 			valueInput.addEventListener("blur", () => this.commitPieEdit());
-			slider.addEventListener("pointerdown", () => this.beginPieEdit());
+			let sliding = false;
+			slider.addEventListener("pointerdown", event => {
+				if (event.button !== 0 || this.stage.hasActiveGesture) return;
+				this.commitPieEdit();
+				this.beginPieEdit();
+				const initial = row.value;
+				sliding = this.stage.beginGesture(event, {
+					move: () => {},
+					finish: () => {
+						sliding = false;
+						row.value = valueInput.value;
+						if (this.commitPieEdit()) this.actions.touch();
+					},
+					cancel: () => {
+						sliding = false;
+						this.pieBaseline = null;
+						valueInput.value = initial;
+						slider.value = String(parsePieValue(initial) ?? 0);
+						this.updatePieSliderFill(slider);
+						this.updateStats();
+					},
+				});
+			});
 			slider.addEventListener("input", () => {
-				row.value = formatPieNumber(Number(slider.value));
-				valueInput.value = row.value;
+				this.beginPieEdit();
+				valueInput.value = formatPieNumber(Number(slider.value));
 				this.updatePieSliderFill(slider);
-				// 拖动过程中只更新草稿与预览，
-				// 否则按住滑块超过 260ms 会把中间值写进笔记。
-				this.actions.touch(false);
+				if (sliding) {
+					const previewRows = this.pie.rows.slice();
+					previewRows[index] = { ...row, value: valueInput.value };
+					this.updateStats(this.colors, previewRows);
+				} else {
+					row.value = valueInput.value;
+					this.actions.touch();
+				}
 			});
 			slider.addEventListener("change", () => {
-				this.commitPieEdit();
+				if (!sliding) this.commitPieEdit();
 			});
 
 			const share = line.createEl("span", { cls: "pg-pie-share", text: "—" });
@@ -210,6 +226,7 @@ export class PieForm {
 			});
 			this.pieRowViews.push({ row, line, labelInput, valueInput, slider, share, swatch, badge, handle });
 			line.dataset.rowIndex = String(index);
+			line.addEventListener("focusin", () => this.actions.select(row.label.trim()));
 		});
 	}
 
@@ -336,10 +353,7 @@ export class PieForm {
 	}
 
 	private undoPie(): void {
-		if (this.pieDrag) {
-			this.pieDrag.finish(false);
-			return;
-		}
+		if (this.stage.cancelGesture()) return;
 		this.commitPieEdit();
 		const snapshot = this.pieHistory?.undo();
 		if (!snapshot) {
@@ -350,10 +364,7 @@ export class PieForm {
 	}
 
 	private redoPie(): void {
-		if (this.pieDrag) {
-			this.pieDrag.finish(false);
-			return;
-		}
+		if (this.stage.cancelGesture()) return;
 		this.commitPieEdit();
 		const snapshot = this.pieHistory?.redo();
 		if (!snapshot) {
@@ -397,68 +408,44 @@ export class PieForm {
 	}
 
 	private startPieDrag(event: PointerEvent, line: HTMLElement): void {
-		const runtime = this.runtime;
-		if (event.button !== 0) return;
-		const { doc, win } = runtime;
+		if (event.button !== 0 || this.stage.hasActiveGesture) return;
+		const doc = line.ownerDocument;
 		event.preventDefault();
-		event.stopPropagation();
-		if (this.pieDrag) this.pieDrag.finish(false);
-		// 先把上一笔输入收尾，拖动本身才是独立的一步。
 		this.commitPieEdit();
 		this.beginPieEdit();
-		const originalRows = this.pie.rows.slice();
 		line.addClass("is-dragging");
-		const previousUserSelect = doc.body.style.userSelect;
-		doc.body.style.userSelect = "none";
-
 		const onMove = (move: PointerEvent): void => {
-			const target = doc.elementFromPoint(move.clientX, move.clientY)?.closest<HTMLElement>(".pg-data-row.is-pie");
+			const target = doc.elementFromPoint(move.clientX, move.clientY)?.closest<HTMLElement>(".pg-data-row.is-pie:not(.is-head)");
 			if (!target || target === line || !this.tableEl.contains(target)) return;
 			const rect = target.getBoundingClientRect();
 			const before = move.clientY < rect.top + rect.height / 2;
 			target.parentElement?.insertBefore(line, before ? target : target.nextSibling);
 		};
-		const cleanup = runtime.onDispose(() => {
-			win.removeEventListener("pointermove", onMove, true);
-			win.removeEventListener("pointerup", onUp, true);
-			win.removeEventListener("pointercancel", onCancel, true);
-			win.removeEventListener("blur", onCancel);
-			doc.body.style.userSelect = previousUserSelect;
-			line.removeClass("is-dragging");
-			this.pieDrag = null;
-		});
-		const finish = (commit: boolean): void => {
-			cleanup();
-			if (commit) {
-				const byLine = new Map(this.pieRowViews.map((view) => [view.line, view.row] as const));
-				const order = Array.from(this.tableEl.querySelectorAll<HTMLElement>(".pg-data-row.is-pie"))
-					.map((el) => byLine.get(el))
+		this.stage.beginGesture(event, {
+			move: onMove,
+			finish: () => {
+				line.removeClass("is-dragging");
+				const byLine = new Map(this.pieRowViews.map(view => [view.line, view.row]));
+				const order = Array.from(this.tableEl.querySelectorAll<HTMLElement>(".pg-data-row.is-pie:not(.is-head)"))
+					.map(el => byLine.get(el))
 					.filter((item): item is PieRow => Boolean(item));
 				if (order.length === this.pie.rows.length) this.pie.rows = order;
-				this.commitPieEdit();
-				this.renderTable();
-				this.actions.touch();
-			} else {
-				this.pie.rows = originalRows;
+				if (this.commitPieEdit()) {
+					this.renderTable();
+					this.actions.touch();
+				}
+			},
+			cancel: () => {
 				this.pieBaseline = null;
-				this.renderTable();
-				this.actions.renderPreview();
-				this.actions.setStatus("ok", t("已取消拖动，顺序已恢复。"));
-			}
-			this.updatePieHistoryButtons();
-		};
-		const onUp = (): void => finish(true);
-		const onCancel = (): void => finish(false);
-		win.addEventListener("pointermove", onMove, true);
-		win.addEventListener("pointerup", onUp, true);
-		win.addEventListener("pointercancel", onCancel, true);
-		win.addEventListener("blur", onCancel);
-		this.pieDrag = { finish };
+				line.removeClass("is-dragging");
+				this.tableEl.append(...this.pieRowViews.map(view => view.line));
+			},
+		});
 	}
 
-	updateStats(preview: HTMLElement): void {
-		const info = pieRenderInfo(this.pie.rows);
-		const paths = Array.from(preview.querySelectorAll<SVGPathElement>("path.pele-slice"));
+	updateStats(colors = this.colors, rows = this.pie.rows): void {
+		this.colors = colors;
+		const info = pieRenderInfo(rows);
 		this.pieRowViews.forEach((view, index) => {
 			const sliceIndex = pieSliceIndexForRow(info, index);
 			const slice = sliceIndex === null ? null : info.slices[sliceIndex];
@@ -480,8 +467,7 @@ export class PieForm {
 				: "";
 			view.share.title = mergeHint;
 			view.badge.title = mergeHint;
-			const path = paths.find((item) => item.getAttribute("data-id") === slice.label);
-			const fill = path?.getAttribute("fill") ?? "";
+			const fill = colors.get(slice.label) ?? "";
 			view.swatch.hidden = !fill;
 			view.swatch.style.background = fill;
 		});
@@ -599,7 +585,7 @@ export class PieForm {
 		}
 		this.pie.leading = leading;
 		syncCustomOption(PIE_PALETTE_CUSTOM);
-		this.actions.touch(writeBack);
+		this.actions.touch();
 	}
 
 	private deleteButton(line: HTMLElement, onDelete: () => void): void {

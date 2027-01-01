@@ -103,7 +103,10 @@ describe("UI design tokens", () => {
 			.map((m) => m[1])
 			.filter((value) => !["4px", "6px", "8px", "999px"].includes(value));
 		expect(rawPx).toEqual([]);
-		expect(css.match(/border-radius: 999px;/g)).toHaveLength(6);
+		// Wardley anchors are now native SVG marks. Only these five badges remain.
+		const pills = [...css.matchAll(/(\.pg-[\w-]+)\s*\{[^{}]*border-radius: 999px;/g)].map(match => match[1]);
+		expect(pills.sort()).toEqual([".pg-journey-lane-count", ".pg-kanban-count", ".pg-status-action", ".pg-tpl-mode", ".pg-tpl-tag"]);
+		expect(css.match(/border-radius: 999px;/g)).toHaveLength(pills.length);
 		expect(css).toMatch(/\.pg-chip\s*\{[^}]*border-radius:\s*9999px\s*!important;/);
 	});
 

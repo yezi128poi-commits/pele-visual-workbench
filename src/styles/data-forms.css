@@ -331,11 +331,25 @@
 	.pg-data-modal .pg-preview { max-height: 38vh; min-height: 0; flex: 1 1 auto; }
 }
 
-.pg-data-modal .pg-preview-body svg {
-	width: auto;
-	height: auto;
-	max-width: 100%;
-	max-height: 100%;
+.pg-pie-stage {
+	position: relative;
+	flex: 1 1 0;
+	min-height: 0;
+}
+
+.pg-pie-stage .pg-svg-slot.pg-preview-body {
+	padding: 0;
+	display: block;
+}
+
+.pg-pie-stage :is(.pele-slice, .pele-legend-item) { cursor: pointer; }
+.pg-pie-stage .pele-slice-labels { pointer-events: none; }
+
+.pg-pie-stage .pg-pie-outline {
+	fill: none;
+	stroke: var(--text-normal);
+	stroke-width: 2;
+	vector-effect: non-scaling-stroke;
 }
 
 .pg-data-row.is-warn .pg-data-cell {

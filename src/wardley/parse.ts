@@ -2,10 +2,10 @@ import { t } from "../i18n";
 import { WardleyUnsupportedError } from "./errors";
 import { fail, indentOf, type Layout, layouts, leadingEnd, lineOf, splitLines } from "./layout";
 import { parseEvolution, parseEvolve, parseLink, parseNode, parseNote } from "./statements";
-import { splitComment } from "./tokens";
+import { readName, splitComment } from "./tokens";
 import type { WardleyDoc, WardleyNode } from "./types";
 
-const unsupportedHead = /^(?:pipeline|annotations?|accelerator|deaccelerator)\b/i;
+const readOnlyHead = /^(pipeline|annotations?|forces|accelerator|deaccelerator)\b/i;
 
 export function parseWardley(source: string): WardleyDoc {
 	const { eol, lines, finalNewline } = splitLines(source);
@@ -24,6 +24,7 @@ export function parseWardley(source: string): WardleyDoc {
 		headerEnd: 0,
 	};
 	const doc: WardleyDoc = {
+		readOnlyBlocks: [],
 		source,
 		eol,
 		finalNewline,
@@ -107,13 +108,47 @@ export function parseWardley(source: string): WardleyDoc {
 	}
 	layout.headerEnd = index;
 
+	const pipelineParents = new Set<string>();
+	const pipelineMembers = new Set<string>();
+	const physicalLines = source.split("\n");
 	for (let i = layout.headerEnd; i < layout.body.length; i += 1) {
 		const raw = layout.body[i];
 		const trimmed = raw.trim();
 		if (!trimmed || trimmed.startsWith("%%")) continue;
 		const split = splitComment(raw);
 		const code = split.code.trim();
-		if (unsupportedHead.test(code)) fail(layout, i, t("包含首版未支持的高级语法"));
+		const kind = readOnlyHead.exec(code)?.[1].toLowerCase();
+		if (kind) {
+			const line = lineOf(layout, i);
+			let parent: string | undefined;
+			if (kind === "pipeline") {
+				const name = readName(code, kind.length);
+				if (!name || code.slice(name.end).trim() !== "{") fail(layout, i, t("无法确定管线的只读范围。"));
+				parent = name.value;
+				pipelineParents.add(parent);
+			}
+			if (code.endsWith("{")) {
+				const start = i;
+				for (i += 1; i < layout.body.length; i += 1) {
+					const inner = splitComment(layout.body[i]).code.trim();
+					if (inner === "}") break;
+					if (inner.endsWith("{")) fail(layout, i, t("无法确定管线的只读范围。"));
+					if (parent && /^component\b/i.test(inner)) {
+						const member = readName(inner, "component".length);
+						if (!member) continue;
+						pipelineMembers.add(member.value);
+						pipelineMembers.add(parent + "_" + member.value);
+					}
+				}
+				if (i === layout.body.length) fail(layout, start, t("无法确定管线的只读范围。"));
+			}
+			const endLine = lineOf(layout, i);
+			doc.readOnlyBlocks.push({
+				readOnly: true, kind, line, endLine, parent,
+				raw: physicalLines.slice(line - 1, endLine).join("\n").replace(/\r$/, ""),
+			});
+			continue;
+		}
 		if (/^anchor\b/i.test(code)) {
 			doc.nodes.push(parseNode(layout, i, "anchor"));
 		} else if (/^component\b/i.test(code)) {
@@ -134,13 +169,35 @@ export function parseWardley(source: string): WardleyDoc {
 		if (names.has(node.name)) fail(layout, node.bodyIndex, t("节点名与前面的节点重名： ") + node.name);
 		names.set(node.name, node);
 	}
-	for (const link of doc.links) {
+	// Pele accepts both the member label and its qualified parent_member ID.
+	// Keep these references outside the editable form, including forward references.
+	const isMember = (name: string): boolean => !names.has(name) && pipelineMembers.has(name);
+	const lockedNames = new Set<string>();
+	doc.links = doc.links.filter(link => {
+		if (isMember(link.from) || isMember(link.to)) {
+			doc.readOnlyBlocks.push({ readOnly: true, kind: "link", line: link.line, endLine: link.line, raw: link.raw });
+			if (names.has(link.from)) lockedNames.add(link.from);
+			if (names.has(link.to)) lockedNames.add(link.to);
+			return false;
+		}
 		if (!names.has(link.from)) fail(layout, link.bodyIndex, t("连线起点不存在： ") + link.from);
 		if (!names.has(link.to)) fail(layout, link.bodyIndex, t("连线终点不存在： ") + link.to);
-	}
-	for (const evolve of doc.evolves) {
+		return true;
+	});
+	doc.evolves = doc.evolves.filter(evolve => {
+		if (isMember(evolve.component)) {
+			doc.readOnlyBlocks.push({ readOnly: true, kind: "evolve", line: evolve.line, endLine: evolve.line, raw: evolve.raw });
+			return false;
+		}
 		if (!names.has(evolve.component)) fail(layout, evolve.bodyIndex, t("evolve 引用的组件不存在： ") + evolve.component);
-	}
+		return true;
+	});
+	doc.readOnlyBlocks.sort((a, b) => a.line - b.line);
+	doc.nodes = doc.nodes.map(node => {
+		if (pipelineParents.has(node.name)) return { ...node, readOnly: true };
+		if (lockedNames.has(node.name)) return { ...node, nameLocked: true };
+		return node;
+	});
 	layouts.set(doc, layout);
 	return doc;
 }

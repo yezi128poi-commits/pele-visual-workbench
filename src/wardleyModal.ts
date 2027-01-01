@@ -1,68 +1,33 @@
-import { NEWLINE } from "./text";
-import { mountSvg } from "./mountSvg";
-import { Modal, Notice, setIcon } from "obsidian";
-import {
-	createFooter,
-	createPreviewPanel,
-	createStatusBar,
-	updateEditorTitle,
-	withSaving,
-	type StatusBar,
-} from "./editor/shell";
+import { Notice, setIcon } from "obsidian";
 import { consumeEditorEscape } from "./editor/escape";
-import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
-import type { EditorRuntime } from "./editor/runtime";
 import { SnapshotHistory } from "./editor/snapshotHistory";
-import { saveFailureMessage, type SaveOutcome } from "./editSession";
-import { friendlyRendererError } from "./validate";
-import { showToast } from "./toast";
+import { SvgStageModal, type StageEditorOptions } from "./editor/svgStageModal";
+import { WardleyCanvas, type WardleyActions } from "./editor/wardleyCanvas";
 import { t } from "./i18n";
 import {
 	cloneWardleyDraft,
 	parseWardley,
 	serializeWardley,
-	validateWardleyDraft,
 	wardleyDraft,
 	type WardleyDoc,
 	type WardleyDraft,
 	type WardleyDraftLink,
 	type WardleyDraftNode,
 } from "./wardleyModel";
-import {
-	mountWardleyCanvas,
-	type WardleyCanvasChange,
-	type WardleyCanvasController,
-} from "./editor/wardleyCanvas";
 
-export interface WardleyOptions extends EditorModalOptions {
+export interface WardleyOptions extends StageEditorOptions {
 	initial?: WardleyDoc;
-	source: string;
-	onSave(source: string): Promise<SaveOutcome> | SaveOutcome;
 }
 
-
-/**
- * Wardley 核心版专用编辑器。
- *
- * 左侧是语义画布，右侧是 Pele 预览；精确字段放在默认收起的抽屉里。
- * 模型负责行保真，画布只改草稿中的坐标，保存时仍由 wardleyModel 逐行写回。
- */
-export class WardleyModal extends Modal {
-	private host: EditorModalHost | null = null;
+export class WardleyModal extends SvgStageModal {
 	private titleInput!: HTMLInputElement;
 	private readonly wardley: WardleyDoc;
 	private draft: WardleyDraft;
-	private runtime: EditorRuntime | null = null;
 	private readonly history = new SnapshotHistory(60);
-	private dirty = false;
-	private baseline = "";
-	private previewEl!: HTMLElement;
-	private status!: StatusBar;
-	private saveBtn: HTMLButtonElement | null = null;
 	private undoBtn: HTMLButtonElement | null = null;
 	private redoBtn: HTMLButtonElement | null = null;
 	private seq = 0;
-	private canvas: WardleyCanvasController | null = null;
+	private canvas!: WardleyCanvas;
 	private bodyEl: HTMLElement | null = null;
 	private formDrawerEl: HTMLElement | null = null;
 	private formEl: HTMLElement | null = null;
@@ -72,53 +37,24 @@ export class WardleyModal extends Modal {
 	private pendingLinkFocus: string | null = null;
 	private selectedLink: string | null = null;
 
-	constructor(private readonly opts: WardleyOptions) {
-		super(opts.app);
+	constructor(opts: WardleyOptions) {
+		super(opts, "pg-wardley");
 		this.wardley = opts.initial ?? parseWardley(opts.source);
 		this.draft = wardleyDraft(this.wardley);
 	}
 
-	close(): void {
-		if (this.runtime) this.runtime.requestClose();
-		else super.close();
-	}
-
 	onOpen(): void {
 		this.modalEl.addClass("pg-modal", "pg-wardley");
-		const host = new EditorModalHost(this.opts, {
-			modalEl: this.modalEl,
-			closeNative: () => super.close(),
-			isDirty: () => this.dirty,
-			save: () => this.save(),
-			skin: { decorateOnOpen: true, clearOnClose: true },
-			size: { width: "min(1200px, 94vw)", height: (win, ratio) => win.innerWidth < 900 ? "min(900px, calc(100vh - 32px))" : `${Math.min(win.innerHeight - 40, Math.max(760, Math.round(win.innerHeight * (ratio ?? 0.9))))}px`, minWidthForRatio: 900 },
-			getExport: () => ({ source: serializeWardley(this.wardley, this.draft), svgEl: this.previewEl.querySelector<SVGSVGElement>("svg.pele") }),
+		this.openWorkbench(t("Wardley 图"), {
+			width: "min(1200px, 94vw)",
+			height: (win, ratio) => win.innerWidth < 900 ? "min(900px, calc(100vh - 32px))"
+				: Math.min(win.innerHeight - 40, Math.max(760, Math.round(win.innerHeight * (ratio ?? 0.9)))) + "px",
+			minWidthForRatio: 900,
 		});
-		this.host = host;
-		const runtime = host.runtime;
-		this.runtime = runtime;
-		runtime.onDispose(() => this.canvas?.destroy());
-		this.dirty = false;
 		this.formCollapsed = true;
-		this.contentEl.empty();
-		updateEditorTitle(this, t("Wardley 图"), false);
+		this.history.reset(this.snapshot());
 		this.build();
-		this.baseline = this.snapshot();
-		this.history.reset(this.baseline);
 		this.updateHistoryButtons();
-	}
-
-	onClose(): void {
-		const runtime = this.runtime;
-		this.runtime = null;
-		this.host = null;
-		runtime?.dispose();
-		this.canvas = null;
-		this.bodyEl = null;
-		this.formDrawerEl = null;
-		this.formEl = null;
-		this.drawerBtn = null;
-		this.contentEl.empty();
 	}
 
 	onEscapeKey(event: KeyboardEvent): void {
@@ -132,21 +68,16 @@ export class WardleyModal extends Modal {
 
 	private build(): void {
 		this.contentEl.empty();
-		this.canvas?.destroy();
-		this.canvas = null;
-		this.contentEl.createEl("p", {
-			cls: "pg-hint pg-lead",
-			text: t("按可见性（纵轴）与演化（横轴）定位锚点和组件。高级语法会带行号回退源码。"),
-		});
-		this.status = createStatusBar(this.contentEl);
-		this.titleInput = this.host!.createTitleSlot(this.contentEl, {
-			value: this.draft.title,
-			onInput: (value) => {
-				this.draft.title = value;
-				this.schedulePreview();
-			},
-			onChange: () => this.recordHistory(),
-		});
+		const blocks = this.wardley.readOnlyBlocks;
+		if (blocks.length) {
+			const details = this.contentEl.createEl("details", { cls: "pg-wardley-readonly" });
+			details.createEl("summary", { text: t("高级语法只读，原样保留（{0} 处）", blocks.length) });
+			for (const block of blocks) details.createEl("pre", { text: t("第{0}行：{1}", block.line, block.raw) });
+		}
+		this.titleInput = this.buildHeader(this.draft.title, value => {
+			this.draft.title = value;
+			this.schedulePreview();
+		}, () => this.recordHistory());
 		const body = this.contentEl.createDiv({ cls: "pg-builder-body pg-wardley-body" });
 		this.bodyEl = body;
 		body.addClass("has-canvas");
@@ -172,7 +103,10 @@ export class WardleyModal extends Modal {
 			attr: { "aria-expanded": "false" },
 		});
 		this.drawerBtn.addEventListener("click", () => this.toggleFormDrawer());
-		this.canvas = mountWardleyCanvas(canvasWrap, this.canvasHost());
+		const viewport = canvasWrap.createDiv({ cls: "pg-wardley-viewport" });
+		const stage = this.mountStage(viewport, actions);
+		this.canvas = new WardleyCanvas(stage, actions, this.canvasHost());
+		head.title = t("拖动节点调整可见性与演化；方向键微调，Shift 5；Delete 删除，Enter 打开字段。");
 
 		const formHost = body.createDiv({ cls: "pg-builder-form-drawer" });
 		formHost.id = "pg-wardley-fields";
@@ -182,54 +116,42 @@ export class WardleyModal extends Modal {
 		this.drawerBtn.setAttribute("aria-controls", formHost.id);
 		const form = formHost.createDiv({ cls: "pg-builder-form pg-wardley-form" });
 		this.formEl = form;
-		const aside = body.createDiv({ cls: "pg-builder-preview" });
-		this.previewEl = createPreviewPanel(aside, undefined, this.runtime ?? undefined).body;
-
 		this.renderFields(form);
-
-		const foot = createFooter(this.contentEl, [
-			...this.host!.sourceActions(),
-			{ label: t("还原"), onClick: () => this.revertAll() },
-			{ label: t("关闭"), onClick: () => this.close() },
-			{ label: t("导出"), cls: "pg-export", onClick: (event) => this.openExportMenu(event) },
-			{
-				label: t("保存"),
-				primary: true,
-				onClick: () => {
-					const runtime = this.runtime;
-					void this.save().then((ok) => {
-						if (ok) runtime?.closeAfterSave();
-					});
-				},
-			},
-		]);
-		foot.querySelector<HTMLButtonElement>("button.pg-export")?.setAttribute("title", t("导出当前预览，包含尚未保存的修改"));
-		this.saveBtn = foot.querySelector<HTMLButtonElement>("button.mod-cta");
+		this.buildFooter(t("关闭"));
 		this.syncDrawerState();
 		this.renderPreviewNow();
 	}
 
-	private canvasHost() {
+	private canvasHost(): WardleyActions {
 		return {
 			draft: () => this.draft,
-			replaceDraft: (draft: WardleyDraft): void => {
-				this.draft = draft;
+			commit: (id, evolution, visibility) => this.commitPosition(id, evolution, visibility),
+			removeNode: id => this.removeNode(id),
+			openNode: id => this.openNode(id),
+			createLink: (from, to) => this.createCanvasLink(from, to),
+			openLink: id => {
+				this.formCollapsed = false;
+				this.syncDrawerState();
+				this.openLink(id);
 			},
-			markChanged: (options?: WardleyCanvasChange): void => {
-				if (options?.history) this.recordHistory();
-				if (options?.rebuild) {
-					this.rebuild(options.focusNode ?? null);
-					return;
-				}
-				this.schedulePreview();
-			},
-			openNode: (nodeId: string): void => {
-				this.openNode(nodeId);
-			},
-			createLink: (fromNodeId: string, toNodeId: string): string | null => this.createCanvasLink(fromNodeId, toNodeId),
-			openLink: (linkId: string): void => this.openLink(linkId),
-			notify: (): void => {},
 		};
+	}
+
+	private commitPosition(id: string, evolution: number, visibility: number): void {
+		const node = this.draft.nodes.find(item => item.id === id);
+		if (node?.readOnly) return;
+		const item = node ?? this.draft.notes.find(note => note.id === id);
+		if (item) {
+			if (item.evolution === evolution && item.visibility === visibility) return;
+			item.evolution = evolution;
+			item.visibility = visibility;
+		} else {
+			const trend = this.draft.evolves.find(item => item.id === id);
+			if (!trend || trend.target === evolution) return;
+			trend.target = evolution;
+		}
+		this.recordHistory();
+		this.rebuild(node?.id);
 	}
 
 	private toggleFormDrawer(): void {
@@ -264,7 +186,7 @@ export class WardleyModal extends Modal {
 	private createCanvasLink(fromNodeId: string, toNodeId: string): string | null {
 		const from = this.draft.nodes.find((node) => node.id === fromNodeId);
 		const to = this.draft.nodes.find((node) => node.id === toNodeId);
-		if (!from || !to || from.id === to.id) return null;
+		if (!from || !to || from.readOnly || to.readOnly || from.id === to.id) return null;
 		if (this.draft.links.some((link) => link.from === from.name && link.to === to.name)) return null;
 		this.seq += 1;
 		const linkId = "new-link-" + this.seq;
@@ -279,6 +201,9 @@ export class WardleyModal extends Modal {
 	private openLink(linkId: string): void {
 		this.selectedLink = linkId;
 		this.pendingLinkFocus = linkId;
+		this.formEl?.querySelectorAll<HTMLElement>(".pg-wardley-link-row").forEach(row => {
+			row.classList.toggle("is-selected", row.dataset.linkId === linkId);
+		});
 		this.focusPending();
 	}
 
@@ -335,14 +260,26 @@ export class WardleyModal extends Modal {
 		input.max = String(max);
 		input.step = String(step);
 		input.value = String(value);
-		input.addEventListener("input", () => {
+		let last = value;
+		const syncNumber = (): number | null => {
+			if (input.value.trim() === "") return null;
 			const next = Number(input.value);
-			if (!Number.isFinite(next)) return;
-			onChange(Math.max(min, Math.min(max, next)));
+			if (!Number.isFinite(next)) return null;
+			const clamped = Math.max(min, Math.min(max, next));
+			last = clamped;
+			onChange(clamped);
+			return clamped;
+		};
+		input.addEventListener("input", () => {
+			if (syncNumber() === null) return;
 			this.schedulePreview();
-			this.canvas?.refresh();
 		});
-		input.addEventListener("change", () => this.recordHistory());
+		input.addEventListener("change", () => {
+			const clamped = syncNumber();
+			input.value = String(clamped ?? last);
+			this.recordHistory();
+			this.schedulePreview();
+		});
 		return input;
 	}
 
@@ -377,7 +314,6 @@ export class WardleyModal extends Modal {
 			name.addEventListener("input", () => {
 				stage.name = name.value;
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
 			name.addEventListener("change", () => this.recordHistory());
 			const second = card.createEl("input", { cls: "pg-input pg-wardley-stage-second" });
@@ -386,7 +322,6 @@ export class WardleyModal extends Modal {
 			second.addEventListener("input", () => {
 				stage.secondName = second.value;
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
 			second.addEventListener("change", () => this.recordHistory());
 			const boundary = card.createEl("input", { cls: "pg-input pg-wardley-stage-boundary" });
@@ -396,16 +331,23 @@ export class WardleyModal extends Modal {
 			boundary.step = "0.01";
 			boundary.placeholder = t("边界 0–1");
 			boundary.value = stage.boundary === undefined ? "" : String(stage.boundary);
-			boundary.addEventListener("input", () => {
+			const syncBoundary = (): void => {
 				if (boundary.value.trim() === "") stage.boundary = undefined;
 				else {
 					const next = Number(boundary.value);
 					if (Number.isFinite(next)) stage.boundary = Math.max(0, Math.min(1, next));
 				}
+			};
+			boundary.addEventListener("input", () => {
+				syncBoundary();
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
-			boundary.addEventListener("change", () => this.recordHistory());
+			boundary.addEventListener("change", () => {
+				syncBoundary();
+				boundary.value = stage.boundary === undefined ? "" : String(stage.boundary);
+				this.recordHistory();
+				this.schedulePreview();
+			});
 			const remove = card.createEl("button", {
 				cls: "clickable-icon pg-icon",
 				attr: { "aria-label": t("删除阶段"), title: t("删除阶段") },
@@ -422,11 +364,17 @@ export class WardleyModal extends Modal {
 		for (const node of this.draft.nodes) {
 			const card = host.createDiv({ cls: "pg-wardley-card" });
 			card.dataset.nodeId = node.id;
+			if (node.readOnly) {
+				card.createSpan({ text: node.name + " · " + t("管线父组件为只读。") });
+				continue;
+			}
 			const top = card.createDiv({ cls: "pg-wardley-card-head" });
 			const name = top.createEl("input", { cls: "pg-input pg-wardley-node-name-input" });
 			name.dataset.nodeId = node.id;
 			name.value = node.name;
 			name.setAttribute("aria-label", t("节点名"));
+			name.readOnly = Boolean(node.nameLocked);
+			if (node.nameLocked) name.title = t("只读连线引用了此节点，无法改名或删除。");
 			name.addEventListener("change", () => {
 				if (!this.renameNode(node.id, name.value.trim())) name.value = node.name;
 			});
@@ -450,6 +398,7 @@ export class WardleyModal extends Modal {
 			});
 			setIcon(remove, "trash-2");
 			remove.addEventListener("click", () => this.removeNode(node.id));
+			remove.disabled = Boolean(node.nameLocked);
 
 			const coords = card.createDiv({ cls: "pg-wardley-coords" });
 			this.numberField(coords, t("可见性"), node.visibility, (value) => {
@@ -471,7 +420,6 @@ export class WardleyModal extends Modal {
 				node.strategy = strategy.value ? strategy.value as WardleyDraftNode["strategy"] : undefined;
 				this.recordHistory();
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
 			const inertia = options.createEl("label", { cls: "pg-wardley-check" });
 			const checkbox = inertia.createEl("input");
@@ -483,7 +431,6 @@ export class WardleyModal extends Modal {
 				node.inertia = checkbox.checked;
 				this.recordHistory();
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
 		}
 		const add = host.createEl("button", { cls: "pg-mini pg-wardley-add-node", text: t("添加组件") });
@@ -509,13 +456,11 @@ export class WardleyModal extends Modal {
 				link.from = from.value;
 				this.recordHistory();
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
 			to.addEventListener("change", () => {
 				link.to = to.value;
 				this.recordHistory();
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
 			const style = row.createEl("select", { cls: "pg-input pg-wardley-link-style" });
 			style.setAttribute("aria-label", t("线型"));
@@ -526,7 +471,6 @@ export class WardleyModal extends Modal {
 				link.dashed = style.value === "dashed";
 				this.recordHistory();
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
 			const flow = row.createEl("select", { cls: "pg-input pg-wardley-link-flow" });
 			flow.setAttribute("aria-label", t("流向"));
@@ -539,7 +483,6 @@ export class WardleyModal extends Modal {
 				link.flow = flow.value as WardleyDraftLink["flow"];
 				this.recordHistory();
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
 			const label = row.createEl("input", { cls: "pg-input pg-wardley-link-label-input" });
 			label.value = link.label;
@@ -573,7 +516,6 @@ export class WardleyModal extends Modal {
 				evolve.component = component.value;
 				this.recordHistory();
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
 			const target = row.createEl("input", { cls: "pg-input pg-wardley-evolve-target" });
 			target.type = "number";
@@ -582,13 +524,23 @@ export class WardleyModal extends Modal {
 			target.step = "0.1";
 			target.value = String(evolve.target);
 			target.setAttribute("aria-label", t("演化目标"));
-			target.addEventListener("input", () => {
+			const syncTarget = (): boolean => {
+				if (target.value.trim() === "") return false;
 				const next = Number(target.value);
-				if (Number.isFinite(next)) evolve.target = Math.max(0, Math.min(100, next));
+				if (!Number.isFinite(next)) return false;
+				evolve.target = Math.max(0, Math.min(100, next));
+				return true;
+			};
+			target.addEventListener("input", () => {
+				if (!syncTarget()) return;
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
-			target.addEventListener("change", () => this.recordHistory());
+			target.addEventListener("change", () => {
+				syncTarget();
+				target.value = String(evolve.target);
+				this.recordHistory();
+				this.schedulePreview();
+			});
 			const remove = row.createEl("button", {
 				cls: "clickable-icon pg-icon",
 				attr: { "aria-label": t("删除演进"), title: t("删除演进") },
@@ -620,13 +572,23 @@ export class WardleyModal extends Modal {
 			visibility.step = "0.1";
 			visibility.value = String(note.visibility);
 			visibility.setAttribute("aria-label", t("注释可见性"));
-			visibility.addEventListener("input", () => {
+			const syncVisibility = (): boolean => {
+				if (visibility.value.trim() === "") return false;
 				const next = Number(visibility.value);
-				if (Number.isFinite(next)) note.visibility = Math.max(0, Math.min(100, next));
+				if (!Number.isFinite(next)) return false;
+				note.visibility = Math.max(0, Math.min(100, next));
+				return true;
+			};
+			visibility.addEventListener("input", () => {
+				if (!syncVisibility()) return;
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
-			visibility.addEventListener("change", () => this.recordHistory());
+			visibility.addEventListener("change", () => {
+				syncVisibility();
+				visibility.value = String(note.visibility);
+				this.recordHistory();
+				this.schedulePreview();
+			});
 			const evolution = row.createEl("input", { cls: "pg-input pg-wardley-note-evolution" });
 			evolution.type = "number";
 			evolution.min = "0";
@@ -634,13 +596,23 @@ export class WardleyModal extends Modal {
 			evolution.step = "0.1";
 			evolution.value = String(note.evolution);
 			evolution.setAttribute("aria-label", t("注释演化"));
-			evolution.addEventListener("input", () => {
+			const syncEvolution = (): boolean => {
+				if (evolution.value.trim() === "") return false;
 				const next = Number(evolution.value);
-				if (Number.isFinite(next)) note.evolution = Math.max(0, Math.min(100, next));
+				if (!Number.isFinite(next)) return false;
+				note.evolution = Math.max(0, Math.min(100, next));
+				return true;
+			};
+			evolution.addEventListener("input", () => {
+				if (!syncEvolution()) return;
 				this.schedulePreview();
-				this.canvas?.refresh();
 			});
-			evolution.addEventListener("change", () => this.recordHistory());
+			evolution.addEventListener("change", () => {
+				syncEvolution();
+				evolution.value = String(note.evolution);
+				this.recordHistory();
+				this.schedulePreview();
+			});
 			const remove = row.createEl("button", {
 				cls: "clickable-icon pg-icon",
 				attr: { "aria-label": t("删除注释"), title: t("删除注释") },
@@ -654,7 +626,7 @@ export class WardleyModal extends Modal {
 
 	private renameNode(nodeId: string, name: string): boolean {
 		const node = this.draft.nodes.find((item) => item.id === nodeId);
-		if (!node) return false;
+		if (!node || node.readOnly || node.nameLocked) return false;
 		if (!name) {
 			new Notice(t("节点名不能为空。"));
 			return false;
@@ -734,7 +706,7 @@ export class WardleyModal extends Modal {
 
 	private removeNode(nodeId: string): void {
 		const node = this.draft.nodes.find((item) => item.id === nodeId);
-		if (!node) return;
+		if (!node || node.readOnly || node.nameLocked) return;
 		const index = this.draft.nodes.findIndex((item) => item.id === nodeId);
 		this.draft.nodes = this.draft.nodes.filter((item) => item.id !== nodeId);
 		this.draft.links = this.draft.links.filter((link) => link.from !== node.name && link.to !== node.name);
@@ -810,112 +782,45 @@ export class WardleyModal extends Modal {
 		this.rebuild();
 	}
 
-	private rebuild(focusNode: string | null = null): void {
-		if (!this.formEl) {
-			this.build();
-			this.updateHistoryButtons();
-			this.markDirty();
-			this.canvas?.refresh(focusNode);
-			return;
-		}
+	private rebuild(focusNode?: string | null): void {
+		if (!this.formEl) return;
 		this.formEl.empty();
 		this.titleInput.value = this.draft.title;
 		this.renderFields(this.formEl);
 		this.updateHistoryButtons();
-		this.markDirty();
-		this.canvas?.refresh(focusNode);
-		this.renderPreviewNow();
+		this.renderPreviewNow(focusNode);
 	}
 
 	private schedulePreview(): void {
-		this.markDirty();
+		this.setDirty(true);
+		this.stage.markStale(null);
 		this.runtime?.schedulePreview(200, () => this.renderPreviewNow());
 	}
 
-	private renderPreviewNow(): void {
-		if (!this.contentEl.isConnected) return;
-		const issues = validateWardleyDraft(this.draft);
-		if (issues.length > 0) {
-			this.previewEl.empty();
-			this.previewEl.createEl("p", { cls: "pg-preview-error", text: issues[0].message });
-			this.status.set("error", issues[0].message);
-			this.setSaveEnabled(false);
-			return;
-		}
-		let source = "";
-		try {
-			source = serializeWardley(this.wardley, this.draft);
-			const result = this.opts.pele.render(source, { idPrefix: "pg-wardley" });
-			mountSvg(this.previewEl, result.svg);
-			this.status.set("ok", t("语法有效 · {n} 行").replace("{n}", String(source.split(NEWLINE).length)));
-			this.setSaveEnabled(true);
-		} catch (error) {
-			this.previewEl.empty();
-			const first = friendlyRendererError(error);
-			this.previewEl.createEl("p", { cls: "pg-preview-error", text: first });
-			this.status.set("error", first);
-			this.setSaveEnabled(false);
-		}
+	private renderPreviewNow(focusNode?: string | null): void {
+		this.renderStage();
+		if (focusNode !== undefined) this.canvas.refresh(focusNode);
 	}
 
-	private setSaveEnabled(enabled: boolean): void {
-		if (!this.saveBtn) return;
-		this.saveBtn.disabled = !enabled;
-		this.saveBtn.toggleClass("is-disabled", !enabled);
+	protected afterRender(): void {
+		this.canvas.refresh();
 	}
 
-	private revertAll(): void {
+	protected currentSource(): string {
+		return serializeWardley(this.wardley, this.draft);
+	}
+
+	protected revertAll(): void {
+		this.stage.cancelGesture();
 		this.draft = wardleyDraft(this.wardley);
-		this.dirty = false;
-		this.baseline = this.snapshot();
-		this.history.reset(this.baseline);
-		updateEditorTitle(this, t("Wardley 图"), false);
+		this.history.reset(this.snapshot());
+		this.selectedLink = this.pendingFocus = this.pendingLinkFocus = null;
 		this.build();
 		this.updateHistoryButtons();
-		this.renderPreviewNow();
-	}
-
-	private async save(): Promise<boolean> {
-		if (!this.dirty) return true;
-		const issues = validateWardleyDraft(this.draft);
-		if (issues.length > 0) {
-			new Notice(issues[0].message);
-			return false;
-		}
-		const source = serializeWardley(this.wardley, this.draft);
-		try {
-			this.opts.pele.render(source, { idPrefix: "pg-wardley" });
-		} catch (error) {
-			new Notice(t("这一版还渲染不了，先没写回：") + friendlyRendererError(error));
-			return false;
-		}
-		const runtime = this.runtime;
-		const outcome = await withSaving(this.saveBtn, () => this.opts.onSave(source));
-		if (this.runtime !== runtime) return outcome.ok;
-		if (!outcome.ok) {
-			new Notice(saveFailureMessage(outcome) ?? t("写回失败，这次修改没有写入。"));
-			return false;
-		}
-		this.dirty = false;
-		this.baseline = this.snapshot();
-		updateEditorTitle(this, t("Wardley 图"), false);
-		showToast(t("已保存到笔记"));
-		return true;
-	}
-
-	private openExportMenu(event: MouseEvent): void {
-		this.host?.openExportMenu(event);
 	}
 
 	private snapshot(): string {
 		return JSON.stringify(this.draft);
-	}
-
-	private markDirty(): void {
-		const dirty = this.snapshot() !== this.baseline;
-		if (dirty === this.dirty) return;
-		this.dirty = dirty;
-		updateEditorTitle(this, t("Wardley 图"), dirty);
 	}
 
 	private recordHistory(): void {
@@ -945,6 +850,5 @@ export class WardleyModal extends Modal {
 	private applySnapshot(snapshot: string): void {
 		this.draft = cloneWardleyDraft(JSON.parse(snapshot) as WardleyDraft);
 		this.rebuild();
-		this.schedulePreview();
 	}
 }

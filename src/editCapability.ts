@@ -150,7 +150,9 @@ export function capabilityFor(source: string): Capability {
 	}
 	if (kind === "wardley") {
 		try {
-			return { editor: "wardley", initial: parseWardley(source), mode: "form", kind, safety: "full", unknown: [], reason: "" };
+			const initial = parseWardley(source);
+			const unknown = initial.readOnlyBlocks.map(block => ({ line: block.line, text: block.raw.split("\n", 1)[0].trim() }));
+			return { editor: "wardley", initial, mode: "form", kind, safety: unknown.length ? "partial" : "full", unknown, reason: "" };
 		} catch (error) {
 			const reason = error instanceof WardleyUnsupportedError
 				? t("第{0}行：{1}", error.line, error.reason)

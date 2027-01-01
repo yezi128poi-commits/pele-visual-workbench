@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mountWardleyCanvas, type WardleyCanvasHost } from "../src/editor/wardleyCanvas";
-import { parseWardley, wardleyDraft, type WardleyDraft } from "../src/wardleyModel";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { parse, render } from "pele";
+import { WardleyModal } from "../src/wardleyModal";
+import { SvgStage } from "../src/editor/svgStage";
+import { installDomHelpers } from "./domHelpers";
+
+beforeAll(installDomHelpers);
 
 const LF = String.fromCharCode(10);
 const SOURCE = [
@@ -17,207 +21,172 @@ const SOURCE = [
 	"    note \"标准电源\" [0.30, 0.49]",
 ].join(LF);
 
-interface Harness {
-	container: HTMLElement;
-	draft: () => WardleyDraft;
-	markChanged: ReturnType<typeof vi.fn>;
-	openNode: ReturnType<typeof vi.fn>;
-	notify: ReturnType<typeof vi.fn>;
-	createLink: ReturnType<typeof vi.fn>;
-	openLink: ReturnType<typeof vi.fn>;
-	controller: ReturnType<typeof mountWardleyCanvas>;
+let modal: WardleyModal;
+afterEach(() => {
+	modal.onClose();
+	vi.restoreAllMocks();
+	document.body.replaceChildren();
+});
+
+function setup(source = SOURCE) {
+	const root = document.body.createDiv();
+	const draw = vi.fn((text: string) => render(text, {
+		measurer: { width: (label, size) => label.length * size * 0.6 },
+	}));
+	const onSave = vi.fn(async (_text: string) => ({ ok: true as const }));
+	modal = new WardleyModal({ app: {} as never, source, pele: { render: draw, parse }, onSave });
+	Object.assign(modal, { modalEl: root, contentEl: root.createDiv(), titleEl: root.createDiv() });
+	modal.onOpen();
+	const stage = root.querySelector<HTMLElement>(".pg-stage")!;
+	const mode = root.querySelector<HTMLButtonElement>(".pg-wardley-link-mode")!;
+	const drawer = root.querySelector<HTMLElement>(".pg-builder-form-drawer")!;
+	const undo = root.querySelector<HTMLButtonElement>('button[aria-label="撤销"]')!;
+	const native = () => stage.querySelector("svg.pele")!;
+	const node = (name: string) => native().querySelector('[data-id="' + name + '"].pele-node')!;
+	const sourceNow = () => (modal as unknown as { currentSource(): string }).currentSource();
+	vi.spyOn(SvgStage.prototype, "toUser").mockImplementation((x, y) => ({ x: (x - 10) / 2, y: (y - 20) / 2 } as DOMPoint));
+	vi.spyOn(SvgStage.prototype, "userRect").mockReturnValue({ x: 10, y: 20, width: 500, height: 250 });
+	const key = (value: string, shiftKey = false) => stage.dispatchEvent(new KeyboardEvent("keydown", { key: value, shiftKey, cancelable: true }));
+	return { root, stage, mode, drawer, undo, native, node, sourceNow, draw, key };
 }
 
-function fakeRect(left: number, top: number, width: number, height: number): DOMRect {
-	return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} } as DOMRect;
+function pointer(target: EventTarget, type: string, x: number, y: number): void {
+	target.dispatchEvent(new MouseEvent(type, { button: 0, bubbles: true, cancelable: true, clientX: x, clientY: y }));
 }
 
-function setup(): Harness {
-	if (!document.elementFromPoint) {
-		Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => null });
-	}
-	const container = document.createElement("div");
-	document.body.append(container);
-	let draft = wardleyDraft(parseWardley(SOURCE));
-	const markChanged = vi.fn();
-	const openNode = vi.fn();
-	const notify = vi.fn();
-	const createLink = vi.fn(() => "link-new");
-	const openLink = vi.fn();
-	const host: WardleyCanvasHost = {
-		draft: () => draft,
-		replaceDraft: (next) => {
-			draft = next;
-		},
-		markChanged,
-		openNode,
-		createLink,
-		openLink,
-		notify,
-	};
-	const controller = mountWardleyCanvas(container, host);
-	const plot = container.querySelector<HTMLElement>(".pg-wardley-plot")!;
-	Object.defineProperty(plot, "getBoundingClientRect", { value: () => fakeRect(0, 0, 1000, 500) });
-	return { container, draft: () => draft, markChanged, openNode, notify, createLink, openLink, controller };
-}
-
-function node(container: HTMLElement, index = 0): HTMLButtonElement {
-	return container.querySelectorAll<HTMLButtonElement>("button.pg-wardley-node")[index]!;
-}
-
-function down(el: HTMLElement, x: number, y: number): void {
-	el.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: x, clientY: y }));
-}
-
-function move(x: number, y: number): void {
-	window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: x, clientY: y }));
-}
-
-function up(x: number, y: number): void {
-	window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: x, clientY: y }));
-}
-
-beforeEach(() => document.body.replaceChildren());
-
-describe("Wardley semantic canvas", () => {
-	it("renders four stage bands, nodes, links, an evolution trend and a note", () => {
-		const { container } = setup();
-		expect(container.querySelectorAll(".pg-wardley-band")).toHaveLength(4);
-		expect(container.querySelectorAll(".pg-wardley-node")).toHaveLength(3);
-		expect(container.querySelectorAll(".pg-wardley-link")).toHaveLength(2);
-		expect(container.querySelectorAll(".pg-wardley-evolve")).toHaveLength(1);
-		expect(container.querySelectorAll(".pg-wardley-note")).toHaveLength(1);
-		expect(container.querySelector(".pg-wardley-link-label")?.textContent).toBe("主流程");
-		expect(node(container, 0).style.left).toBe("40%");
-		expect(node(container, 0).style.top).toBe("5%");
-		expect(node(container, 1).className).toContain("is-component");
+describe("Wardley native stage", () => {
+	it("mounts a single Pele map and no HTML replica", () => {
+		const { root, native, draw } = setup();
+		expect(draw).toHaveBeenCalledOnce();
+		expect(root.querySelectorAll("svg.pele")).toHaveLength(1);
+		expect(root.querySelector(".pg-wardley-plot")).toBeNull();
+		expect(native().querySelectorAll(".pele-node")).toHaveLength(3);
+		expect(native().querySelectorAll(".pele-edge")).toHaveLength(2);
+		expect(native().querySelectorAll(".pele-wardley-stage")).toHaveLength(3);
+		expect(native().querySelector(".pele-wardley-trend")).toBeTruthy();
+		expect(native().querySelector(".pele-wardley-note")).toBeTruthy();
 	});
 
-	it("drives one undo step per drag and records the final coordinates", () => {
-		const { container, draft, markChanged } = setup();
-		const first = node(container, 0);
-		down(first, 400, 25);
-		move(500, 250);
-		expect(markChanged.mock.calls.some((call) => call[0]?.history)).toBe(false);
-		up(500, 250);
-		const moved = draft().nodes[0]!;
-		expect(moved.evolution).toBe(50);
-		expect(moved.visibility).toBe(50);
-		expect(markChanged.mock.calls.filter((call) => call[0]?.history)).toHaveLength(1);
+	it("projects a drag through the transformed viewport with one render and undo step", () => {
+		const { stage, native, node, draw, sourceNow, undo } = setup();
+		const before = native().outerHTML;
+		pointer(node("用户需求").querySelector("tspan")!, "pointerdown", 430, 85);
+		for (let i = 0; i < 60; i++) pointer(window, "pointermove", 530, 250 + i);
+		expect(draw).toHaveBeenCalledOnce();
+		expect(undo.disabled).toBe(true);
+		expect(sourceNow()).toBe(SOURCE);
+		expect(native().outerHTML).toBe(before);
+		expect(stage.querySelector(".pg-overlay circle")?.getAttribute("cx")).toBe("260");
+		pointer(window, "pointerup", 530, 310);
+		expect(sourceNow()).toBe(SOURCE.replace("[0.95, 0.40]", "[0.5, 0.5]"));
+		expect(draw).toHaveBeenCalledTimes(2);
+		undo.click();
+		expect(sourceNow()).toBe(SOURCE);
+		expect(undo.disabled).toBe(true);
 	});
 
-	it("Escape and Mod+Z cancel a live drag and restore the start draft without history", () => {
-		const { container, draft, markChanged } = setup();
-		const first = node(container, 0);
-		down(first, 400, 25);
-		move(700, 400);
-		window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape", cancelable: true }));
-		expect(draft().nodes[0]!.evolution).toBe(40);
-		expect(draft().nodes[0]!.visibility).toBe(95);
-		expect(markChanged.mock.calls.some((call) => call[0]?.history)).toBe(false);
-
-		down(first, 400, 25);
-		move(700, 400);
-		window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "z", ctrlKey: true, cancelable: true }));
-		expect(draft().nodes[0]!.evolution).toBe(40);
-		expect(markChanged.mock.calls.some((call) => call[0]?.history)).toBe(false);
+	it.each(["Escape", "z", "blur", "pointercancel"])("cancels %s without model or render changes", reason => {
+		const { node, sourceNow, undo, draw } = setup();
+		pointer(node("自研模块"), "pointerdown", 10, 10);
+		pointer(window, "pointermove", 120, 125);
+		if (reason === "blur" || reason === "pointercancel") window.dispatchEvent(new Event(reason));
+		else window.dispatchEvent(new KeyboardEvent("keydown", { key: reason, ctrlKey: reason === "z", cancelable: true }));
+		pointer(window, "pointerup", 120, 125);
+		expect(draw).toHaveBeenCalledOnce();
+		expect(sourceNow()).toBe(SOURCE);
+		expect(undo.disabled).toBe(true);
 	});
 
-	it("arrow keys and Shift nudge, Delete removes the node and its links", () => {
-		const { container, draft, markChanged } = setup();
-		const first = node(container, 0);
-		first.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }));
-		expect(draft().nodes[0]!.evolution).toBe(41);
-		first.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowUp", shiftKey: true }));
-		expect(draft().nodes[0]!.visibility).toBe(100);
-		expect(markChanged.mock.calls.at(-1)?.[0]).toMatchObject({ history: true });
-
-		first.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Delete" }));
-		expect(draft().nodes.map((item) => item.name)).toEqual(["自研模块", "采购组件"]);
-		expect(draft().links).toHaveLength(1);
-		expect(markChanged.mock.calls.at(-1)?.[0]).toMatchObject({ history: true, rebuild: true });
+	it("supports keyboard nudge, field focus and deletion with related edges", () => {
+		const { node, key, sourceNow, drawer } = setup();
+		pointer(node("用户需求"), "click", 10, 10);
+		key("ArrowRight");
+		key("ArrowUp", true);
+		expect(sourceNow()).toContain("[1.0, 0.41]");
+		key("Enter");
+		expect(drawer.hidden).toBe(false);
+		expect(document.activeElement?.classList.contains("pg-wardley-node-name-input")).toBe(true);
+		key("Delete");
+		expect(sourceNow()).not.toContain("用户需求");
+		expect(sourceNow()).toContain("采购组件");
 	});
 
-	it("Enter publishes the focused node to the field drawer", () => {
-		const { container, openNode } = setup();
-		node(container, 1).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
-		expect(openNode).toHaveBeenCalledWith("component-3");
+	it("double click on a component opens the correct field", () => {
+		const { node, drawer } = setup();
+		pointer(node("自研模块").querySelector("circle")!, "dblclick", 10, 10);
+		expect(drawer.hidden).toBe(false);
+		expect((document.activeElement as HTMLInputElement).value).toBe("自研模块");
 	});
 
-	it("link mode separates link gestures from coordinate dragging and commits one selected link", () => {
-		const { container, draft, markChanged, createLink, openLink } = setup();
-		const mode = container.querySelector<HTMLButtonElement>(".pg-wardley-link-mode")!;
+	it("creates a reverse link using overlay feedback and keeps both node positions", () => {
+		const { mode, stage, node, native, draw, sourceNow, undo } = setup();
+		const before = native().outerHTML;
+		document.elementFromPoint = () => node("用户需求");
 		mode.click();
-		expect(mode.getAttribute("aria-pressed")).toBe("true");
-		const [target, from] = Array.from(container.querySelectorAll<HTMLButtonElement>(".pg-wardley-node"));
-		const elementFromPoint = vi.spyOn(document, "elementFromPoint").mockReturnValue(target);
-		down(from, 400, 25);
-		move(600, 200);
-		expect(container.querySelector(".pg-wardley-link-preview")).not.toBeNull();
-		expect(target.classList.contains("is-link-target")).toBe(true);
-		up(600, 200);
-		expect(createLink).toHaveBeenCalledWith(from.dataset.nodeId, target.dataset.nodeId);
-		expect(openLink).toHaveBeenCalledWith("link-new");
-		expect(container.querySelector(".pg-wardley-link-preview")).toBeNull();
+		pointer(node("自研模块"), "pointerdown", 530, 260);
+		pointer(window, "pointermove", 430, 85);
+		expect(stage.querySelector(".pg-overlay .pg-wardley-link-preview")).toBeTruthy();
+		expect(native().outerHTML).toBe(before);
+		pointer(window, "pointerup", 430, 85);
+		expect(sourceNow()).toBe(SOURCE + '\n    "自研模块" -> "用户需求"');
+		expect(draw).toHaveBeenCalledTimes(2);
 		expect(mode.getAttribute("aria-pressed")).toBe("false");
-		expect(draft().nodes[0]!.evolution).toBe(40);
-		expect(markChanged.mock.calls.filter((call) => call[0]?.history)).toHaveLength(0);
-		elementFromPoint.mockRestore();
+		undo.click();
+		expect(sourceNow()).toBe(SOURCE);
 	});
 
-	it("rejects self and duplicate directed targets, permits reverse direction", () => {
-		const { container, createLink } = setup();
-		const [from, to] = Array.from(container.querySelectorAll<HTMLButtonElement>(".pg-wardley-node"));
-		const elementFromPoint = vi.spyOn(document, "elementFromPoint");
-		const mode = container.querySelector<HTMLButtonElement>(".pg-wardley-link-mode")!;
-		elementFromPoint.mockReturnValue(from);
-		down(from, 400, 25);
-		up(400, 25);
-		expect(createLink).not.toHaveBeenCalled();
-		elementFromPoint.mockReturnValue(to);
-		down(from, 400, 25);
-		up(800, 150);
-		expect(createLink).not.toHaveBeenCalled();
+	it.each(["用户需求", "自研模块"])("rejects a self or duplicate link to %s", name => {
+		const { mode, node, draw, undo } = setup();
+		document.elementFromPoint = () => node(name);
 		mode.click();
-		elementFromPoint.mockReturnValue(from);
-		down(to, 800, 150);
-		up(400, 25);
-		expect(createLink).toHaveBeenCalledWith(to.dataset.nodeId, from.dataset.nodeId);
-		elementFromPoint.mockRestore();
+		pointer(node("用户需求"), "pointerdown", 100, 100);
+		pointer(window, "pointerup", 110, 120);
+		expect(draw).toHaveBeenCalledOnce();
+		expect(undo.disabled).toBe(true);
 	});
 
-	it("Esc cancels a live link gesture before it exits link mode", () => {
-		const { container, controller, createLink } = setup();
-		const mode = container.querySelector<HTMLButtonElement>(".pg-wardley-link-mode")!;
-		const [from, to] = Array.from(container.querySelectorAll<HTMLButtonElement>(".pg-wardley-node"));
-		vi.spyOn(document, "elementFromPoint").mockReturnValue(to);
+	it.each(["Escape", "blur", "pointercancel"])("clears the live link on %s before exiting link mode", reason => {
+		const { mode, stage, node, draw } = setup();
+		document.elementFromPoint = () => node("采购组件");
 		mode.click();
-		down(from, 400, 25);
-		move(600, 200);
-		expect(controller.cancel()).toBe(true);
+		pointer(node("用户需求"), "pointerdown", 10, 10);
+		pointer(window, "pointermove", 120, 125);
+		const escape = () => modal.onEscapeKey(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+		if (reason === "Escape") escape();
+		else window.dispatchEvent(new Event(reason));
+		expect(stage.querySelector(".pg-wardley-link-preview")).toBeNull();
 		expect(mode.getAttribute("aria-pressed")).toBe("true");
-		expect(container.querySelector(".pg-wardley-link-preview")).toBeNull();
-		expect(controller.cancel()).toBe(true);
+		escape();
 		expect(mode.getAttribute("aria-pressed")).toBe("false");
-		expect(createLink).not.toHaveBeenCalled();
+		expect(draw).toHaveBeenCalledOnce();
 	});
 
-	it("pointercancel and window blur remove the preview without leaving link mode", () => {
-		const { container, controller } = setup();
-		const mode = container.querySelector<HTMLButtonElement>(".pg-wardley-link-mode")!;
-		const from = node(container, 0);
-		mode.click();
-		down(from, 400, 25);
-		move(600, 200);
-		window.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-		expect(container.querySelector(".pg-wardley-link-preview")).toBeNull();
-		expect(mode.getAttribute("aria-pressed")).toBe("true");
+	it("drags notes and evolution targets independently", () => {
+		const { native, sourceNow, draw } = setup();
+		for (const selector of [".pele-wardley-note", ".pele-wardley-trend circle"]) {
+			pointer(native().querySelector(selector)!, "pointerdown", 100, 100);
+			pointer(window, "pointermove", 200, 150);
+			pointer(window, "pointerup", 200, 150);
+		}
+		expect(sourceNow()).toBe(SOURCE.replace("[0.30, 0.49]", "[0.2, 0.59]").replace("0.70", "0.8"));
+		expect(draw).toHaveBeenCalledTimes(3);
+	});
 
-		down(from, 400, 25);
-		move(600, 200);
-		window.dispatchEvent(new Event("blur"));
-		expect(container.querySelector(".pg-wardley-link-preview")).toBeNull();
-		expect(mode.getAttribute("aria-pressed")).toBe("true");
-		controller.destroy();
+	it("locks pipeline contents and parent, retaining the original bytes on sibling edits", () => {
+		const source = 'wardley-beta\r\ncomponent DB [0.40, 0.60]\r\npipeline DB {\r\n component SQL [0.55]\r\n}\r\ncomponent API [0.50, 0.50]\r\n';
+		const { root, node, key, sourceNow, draw } = setup(source);
+		expect(root.querySelector(".pg-wardley-readonly")?.textContent).toContain("pipeline DB");
+		expect(root.querySelectorAll(".pg-wardley-node-name-input")).toHaveLength(1);
+		for (const name of ["DB", "DB_SQL"]) {
+			pointer(node(name), "pointerdown", 100, 100);
+			pointer(window, "pointerup", 200, 200);
+			pointer(node(name), "click", 100, 100);
+			key("Delete");
+		}
+		expect(draw).toHaveBeenCalledOnce();
+		expect(sourceNow()).toBe(source);
+		pointer(node("API"), "click", 100, 100);
+		key("ArrowRight");
+		expect(sourceNow()).toBe(source.replace("0.50]", "0.51]"));
 	});
 });

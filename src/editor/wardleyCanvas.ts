@@ -1,579 +1,241 @@
 import { t } from "../i18n";
-import {
-	cloneWardleyDraft,
-	type WardleyDraft,
-	type WardleyDraftNode,
-} from "../wardleyModel";
+import type { WardleyDraft, WardleyDraftNode } from "../wardleyModel";
+import type { SvgStage, SvgUserRect } from "./svgStage";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-const DRAG_START = 3;
+const NS = "http://www.w3.org/2000/svg";
+const NODE = "g.pele-wardley-anchor, g.pele-wardley-component";
 
-export interface WardleyCanvasChange {
-	history?: boolean;
-	rebuild?: boolean;
-	focusNode?: string | null;
-}
-
-export interface WardleyCanvasHost {
+export interface WardleyActions {
 	draft(): WardleyDraft;
-	replaceDraft(draft: WardleyDraft): void;
-	markChanged(options?: WardleyCanvasChange): void;
-	openNode(nodeId: string): void;
-	createLink(fromNodeId: string, toNodeId: string): string | null;
-	openLink(linkId: string): void;
-	notify(message: string): void;
+	commit(id: string, evolution: number, visibility: number): void;
+	removeNode(id: string): void;
+	openNode(id: string): void;
+	openLink(id: string): void;
+	createLink(from: string, to: string): string | null;
 }
 
-export interface WardleyCanvasController {
-	refresh(focusNodeId?: string | null): void;
-	cancel(): boolean;
-	destroy(): void;
+interface Position {
+	id: string;
+	evolution: number;
+	visibility: number;
 }
 
-function clamp(value: number, min: number, max: number): number {
-	return Math.max(min, Math.min(max, value));
+function round(value: number): number {
+	return Math.max(0, Math.min(100, Math.round(value * 10) / 10));
 }
 
-function roundCoord(value: number): number {
-	return Math.round(clamp(value, 0, 100) * 10) / 10;
-}
-
-function nodeLabel(node: WardleyDraftNode): string {
-	const kind = node.kind === "anchor" ? t("锚点") : t("组件");
-	return node.name + "，" + kind + "，" + t("可见性") + " " + String(node.visibility) + "，" + t("演化") + " " + String(node.evolution) + "。" + t("方向键微调，Shift 5；Delete 删除；Enter 打开字段。");
-}
-
-interface StageBand {
-	name: string;
-	start: number;
-	end: number;
-}
-
-function stageBands(draft: WardleyDraft): StageBand[] {
-	const fallback = [t("Genesis"), t("Custom"), t("Product"), t("Commodity")];
-	const stages = draft.stages.length > 0
-		? draft.stages
-		: fallback.map((name) => ({ id: "", name, secondName: "", boundary: undefined as number | undefined }));
-	const allBoundary = stages.every((stage) => stage.boundary !== undefined);
-	let previous = 0;
-	return stages.map((stage, index) => {
-		const end = allBoundary
-			? clamp((stage.boundary ?? 0) * 100, 0, 100)
-			: ((index + 1) / stages.length) * 100;
-		const band = { name: stage.secondName ? stage.name + " / " + stage.secondName : stage.name, start: previous, end };
-		previous = end;
-		return band;
-	});
-}
-
-interface DragState {
-	nodeId: string;
-	element: HTMLButtonElement;
-	startDraft: WardleyDraft;
-	startX: number;
-	startY: number;
-	moved: boolean;
-}
-
-interface LinkDragState {
-	fromNodeId: string;
-	startX: number;
-	startY: number;
-	targetNodeId: string | null;
-}
-
-/**
- * Wardley semantic canvas.
- *
- * The plot is a 0-100 semantic surface: x is evolution, y is visibility (5 high).
- * Pele never supplies this surface; it only supplies the preview. Dragging only
- * mutates the draft, and pointerup records one undo step. Escape, blur,
- * pointercancel and Mod+Z during a drag restore the pre-drag draft.
- */
-export function mountWardleyCanvas(container: HTMLElement, host: WardleyCanvasHost): WardleyCanvasController {
-	const doc = container.ownerDocument;
-	const win = doc.defaultView ?? window;
-	function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = ""): HTMLElementTagNameMap[K] {
-		const node = doc.createElement(tag);
-		if (cls) node.className = cls;
-		return node;
-	}
-	function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, cls = ""): SVGElementTagNameMap[K] {
-		const node = doc.createElementNS(SVG_NS, tag);
-		if (cls) node.setAttribute("class", cls);
-		return node;
-	}
-	const root = el("div", "pg-wardley-canvas");
-	const help = el("p", "pg-wardley-help");
-	help.textContent = t("拖动节点调整可见性与演化；方向键微调，Shift 5；Delete 删除，Enter 打开字段。");
-	const actions = el("div", "pg-wardley-canvas-actions");
-	const linkModeButton = el("button", "pg-mini pg-wardley-link-mode") as HTMLButtonElement;
-	linkModeButton.type = "button";
-	linkModeButton.textContent = t("连线");
-	linkModeButton.setAttribute("aria-pressed", "false");
-	linkModeButton.setAttribute("aria-label", t("创建连线"));
-	actions.append(linkModeButton);
-	const live = el("p", "pg-wardley-live");
-	live.setAttribute("role", "status");
-	live.setAttribute("aria-live", "polite");
-	const viewport = el("div", "pg-wardley-viewport");
-	const plot = el("div", "pg-wardley-plot");
-	plot.setAttribute("role", "application");
-	plot.setAttribute("aria-label", t("Wardley 语义画布，横轴演化，纵轴可见性。"));
-	const bandsLayer = el("div", "pg-wardley-bands");
-	const links = svgEl("svg", "pg-wardley-links");
-	links.setAttribute("aria-hidden", "true");
-	links.setAttribute("preserveAspectRatio", "none");
-	const labelsLayer = el("div", "pg-wardley-link-labels");
-	const notesLayer = el("div", "pg-wardley-notes");
-	const nodesLayer = el("div", "pg-wardley-nodes");
-	const yLabel = el("span", "pg-wardley-axis pg-wardley-axis-y");
-	yLabel.textContent = t("可见性");
-	const xLabel = el("span", "pg-wardley-axis pg-wardley-axis-x");
-	xLabel.textContent = t("演化");
-	plot.append(bandsLayer, links, labelsLayer, notesLayer, nodesLayer, yLabel, xLabel);
-	viewport.append(plot);
-	root.append(help, actions, live, viewport);
-	container.append(root);
-
-	let disposed = false;
-	let dragging: DragState | null = null;
-	let linkDragging: LinkDragState | null = null;
-	let linkMode = false;
-	let selected: string | null = null;
-
-	const announce = (message: string): void => {
-		live.textContent = message;
-		host.notify(message);
+function project(plot: SvgUserRect, position: Position) {
+	return {
+		x: plot.x + plot.width * position.evolution / 100,
+		y: plot.y + plot.height * (1 - position.visibility / 100),
 	};
+}
 
-	const nodeMap = (): Map<string, WardleyDraftNode> => {
-		return new Map(host.draft().nodes.map((node) => [node.name, node]));
-	};
+/** Reads Pele's marks, writes only to the stage overlay. No draft writes until release. */
+export class WardleyCanvas {
+	private readonly linkButton: HTMLButtonElement;
+	private readonly marker: SVGCircleElement;
+	private linking = false;
+	private selected: string | null = null;
 
-	const setLinkMode = (enabled: boolean): void => {
-		linkMode = enabled;
-		linkModeButton.setAttribute("aria-pressed", String(enabled));
-		linkModeButton.classList.toggle("is-active", enabled);
-		plot.classList.toggle("is-link-mode", enabled);
-		if (enabled) announce(t("连线模式：从起点拖到目标节点；Esc 退出。"));
-	};
-
-	const targetAt = (x: number, y: number, fromNodeId: string): string | null => {
-		const target = doc.elementFromPoint(x, y)?.closest<HTMLButtonElement>("button.pg-wardley-node");
-		const nodeId = target?.dataset.nodeId;
-		if (!nodeId || nodeId === fromNodeId) return null;
-		const draft = host.draft();
-		const from = draft.nodes.find((node) => node.id === fromNodeId);
-		const to = draft.nodes.find((node) => node.id === nodeId);
-		if (!from || !to || draft.links.some((link) => link.from === from.name && link.to === to.name)) return null;
-		return nodeId;
-	};
-
-	const clearLinkPreview = (): void => {
-		links.querySelector(".pg-wardley-link-preview")?.remove();
-		allNodes().forEach((node) => node.classList.remove("is-link-target", "is-link-invalid"));
-	};
-
-	const setLinkPreview = (x: number, y: number): void => {
-		const state = linkDragging;
-		if (!state) return;
-		clearLinkPreview();
-		const rect = plot.getBoundingClientRect();
-		if (!rect.width || !rect.height) return;
-		const from = host.draft().nodes.find((node) => node.id === state.fromNodeId);
-		if (!from) return;
-		const line = svgEl("line", "pg-wardley-link-preview");
-		line.setAttribute("x1", String(from.evolution));
-		line.setAttribute("y1", String(100 - from.visibility));
-		line.setAttribute("x2", String(clamp(((x - rect.left) / rect.width) * 100, 0, 100)));
-		line.setAttribute("y2", String(clamp(((y - rect.top) / rect.height) * 100, 0, 100)));
-		line.setAttribute("vector-effect", "non-scaling-stroke");
-		links.append(line);
-		state.targetNodeId = targetAt(x, y, state.fromNodeId);
-		allNodes().forEach((node) => {
-			if (node.dataset.nodeId === state.targetNodeId) node.classList.add("is-link-target");
-			else if (node.dataset.nodeId === state.fromNodeId) node.classList.add("is-link-invalid");
+	constructor(private readonly stage: SvgStage, controls: HTMLElement, private readonly actions: WardleyActions) {
+		this.marker = stage.overlay.ownerDocument.createElementNS(NS, "circle");
+		this.marker.setAttribute("r", "10");
+		this.marker.classList.add("pg-wardley-focus");
+		this.linkButton = controls.createEl("button", {
+			cls: "pg-mini pg-wardley-link-mode", text: t("连线"),
+			attr: { "aria-label": t("创建连线"), "aria-pressed": "false", title: t("连线模式：从起点拖到目标节点；Esc 退出。") },
 		});
-	};
-
-	const setNodePosition = (node: WardleyDraftNode, element: HTMLElement): void => {
-		element.style.left = node.evolution + "%";
-		element.style.top = (100 - node.visibility) + "%";
-		element.setAttribute("data-evolution", String(node.evolution));
-		element.setAttribute("data-visibility", String(node.visibility));
-		element.setAttribute("aria-label", nodeLabel(node));
-		element.title = nodeLabel(node);
-	};
-
-	const paintLinks = (): void => {
-		links.replaceChildren();
-		labelsLayer.replaceChildren();
-		const draft = host.draft();
-		const nodes = nodeMap();
-		links.setAttribute("viewBox", "0 0 100 100");
-		const defs = svgEl("defs");
-		const makeMarker = (id: string): void => {
-			const marker = svgEl("marker");
-			marker.setAttribute("id", id);
-			marker.setAttribute("viewBox", "0 0 10 10");
-			marker.setAttribute("refX", "9");
-			marker.setAttribute("refY", "5");
-			marker.setAttribute("markerWidth", "5");
-			marker.setAttribute("markerHeight", "5");
-			marker.setAttribute("orient", "auto-start-reverse");
-			const path = svgEl("path");
-			path.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
-			marker.append(path);
-			defs.append(marker);
+		this.linkButton.onclick = () => {
+			stage.cancelGesture();
+			this.setLinkMode(!this.linking);
 		};
-		makeMarker("pg-wardley-arrow");
-		links.append(defs);
+		stage.root.tabIndex = 0;
+		stage.root.setAttribute("aria-label", t("Wardley 画布"));
+		stage.interactions = {
+			pointerDown: (event, target) => this.pointerDown(event, target),
+			click: target => this.click(target),
+			doubleClick: target => {
+				const node = this.nodeAt(target);
+				if (node && !this.linking) this.actions.openNode(node.id);
+			},
+			keyDown: event => this.keyDown(event),
+		};
+	}
 
-		for (const link of draft.links) {
-			const from = nodes.get(link.from);
-			const to = nodes.get(link.to);
-			if (!from || !to) continue;
-			const line = svgEl("line", "pg-wardley-link");
-			line.setAttribute("x1", String(from.evolution));
-			line.setAttribute("y1", String(100 - from.visibility));
-			line.setAttribute("x2", String(to.evolution));
-			line.setAttribute("y2", String(100 - to.visibility));
-			line.setAttribute("vector-effect", "non-scaling-stroke");
-			if (link.dashed) line.setAttribute("stroke-dasharray", "2 2");
-			if (link.flow === "forward" || link.flow === "both") line.setAttribute("marker-end", "url(#pg-wardley-arrow)");
-			if (link.flow === "backward" || link.flow === "both") line.setAttribute("marker-start", "url(#pg-wardley-arrow)");
-			const title = svgEl("title");
-			title.textContent = link.from + " -> " + link.to + (link.label ? " : " + link.label : "");
-			line.append(title);
-			links.append(line);
-			if (link.label) {
-				const label = el("span", "pg-wardley-link-label");
-				label.textContent = link.label;
-				label.title = link.label;
-				label.style.left = ((from.evolution + to.evolution) / 2) + "%";
-				label.style.top = (((100 - from.visibility) + (100 - to.visibility)) / 2) + "%";
-				labelsLayer.append(label);
+	cancel(): boolean {
+		if (this.stage.cancelGesture()) return true;
+		if (!this.linking) return false;
+		this.setLinkMode(false);
+		return true;
+	}
+
+	private setLinkMode(enabled: boolean): void {
+		this.linking = enabled;
+		this.linkButton.setAttribute("aria-pressed", String(enabled));
+		this.stage.root.classList.toggle("is-link-mode", enabled);
+	}
+
+	private plot(): SvgUserRect | null {
+		const axis = this.stage.currentSvg?.querySelector(".pele-wardley-frame .pele-wardley-axis");
+		const rect = axis && this.stage.userRect(axis);
+		return rect && rect.width > 0 && rect.height > 0 ? rect : null;
+	}
+
+	private nodeAt(target: Element | null): WardleyDraftNode | undefined {
+		const svg = this.stage.currentSvg;
+		const element = target?.closest(NODE);
+		if (!element || !svg?.contains(element)) return;
+		const nodes = this.actions.draft().nodes;
+		const name = element.getAttribute("data-id") ?? element.querySelector(".pele-label")?.textContent;
+		const node = nodes.find(item => item.name === name);
+		if (!node || node.readOnly || !element.classList.contains("pele-wardley-" + node.kind)) return;
+		return node;
+	}
+
+	private positionAt(target: Element): Position | undefined {
+		const draft = this.actions.draft();
+		const note = target.closest(".pele-wardley-note");
+		if (note) {
+			const notes = Array.from(this.stage.currentSvg!.querySelectorAll(".pele-wardley-note"));
+			return notes.length === draft.notes.length ? draft.notes[notes.indexOf(note)] : undefined;
+		}
+		const trend = target.closest(".pele-wardley-trend");
+		if (trend) {
+			const name = trend.getAttribute("data-id");
+			const node = draft.nodes.find(item => item.name === name);
+			const matches = draft.evolves.filter(item => item.component === name);
+			if (node && !node.readOnly && matches.length === 1) {
+				return { id: matches[0].id, evolution: matches[0].target, visibility: node.visibility };
 			}
+			return;
 		}
-		for (const evolve of draft.evolves) {
-			const from = nodes.get(evolve.component);
-			if (!from) continue;
-			const line = svgEl("line", "pg-wardley-evolve");
-			line.setAttribute("x1", String(from.evolution));
-			line.setAttribute("y1", String(100 - from.visibility));
-			line.setAttribute("x2", String(evolve.target));
-			line.setAttribute("y2", String(100 - from.visibility));
-			line.setAttribute("vector-effect", "non-scaling-stroke");
-			line.setAttribute("stroke-dasharray", "3 2");
-			line.setAttribute("marker-end", "url(#pg-wardley-arrow)");
-			const title = svgEl("title");
-			title.textContent = "evolve " + evolve.component + " -> " + String(evolve.target);
-			line.append(title);
-			links.append(line);
+		return this.nodeAt(target);
+	}
+
+	private click(target: Element): void {
+		if (this.linking) return;
+		const edge = target.closest(".pele-edge");
+		if (edge) {
+			const links = this.actions.draft().links.filter(link => link.from + "-" + link.to === edge.getAttribute("data-id"));
+			if (links.length === 1) this.actions.openLink(links[0].id);
+			return;
 		}
-	};
+		this.refresh(this.nodeAt(target)?.id ?? null);
+	}
 
-	const renderBands = (): void => {
-		bandsLayer.replaceChildren();
-		const bands = stageBands(host.draft());
-		for (const band of bands) {
-			const item = el("div", "pg-wardley-band");
-			item.style.left = band.start + "%";
-			item.style.width = Math.max(0, band.end - band.start) + "%";
-			const label = el("span", "pg-wardley-band-name");
-			label.textContent = band.name;
-			item.append(label);
-			bandsLayer.append(item);
+	refresh(selected = this.selected): void {
+		this.selected = selected;
+		this.stage.overlay.replaceChildren();
+		const node = this.actions.draft().nodes.find(item => item.id === selected && !item.readOnly);
+		this.stage.root.setAttribute("aria-label", node ? node.name + " · " + t("方向键微调，Shift 5；Delete 删除；Enter 打开字段。") : t("Wardley 画布"));
+		const plot = node && this.plot();
+		if (plot && node) this.drawPoint(project(plot, node));
+	}
+
+	private drawPoint(point: { x: number; y: number }): void {
+		this.marker.setAttribute("cx", String(point.x));
+		this.marker.setAttribute("cy", String(point.y));
+		if (!this.marker.parentNode) this.stage.overlay.append(this.marker);
+	}
+
+	private pointerDown(event: PointerEvent, target: Element): boolean {
+		const position = this.positionAt(target);
+		if (!position) return Boolean(target.closest(".pele-wardley-pipeline, .pele-wardley-pipeline-parent, .pele-wardley-pipeline-component"));
+		event.preventDefault();
+		this.stage.root.focus({ preventScroll: true });
+		// A blur handler may have just committed a field and replaced the SVG.
+		if (!this.stage.currentSvg?.contains(target)) return true;
+		const node = this.nodeAt(target);
+		if (node) this.refresh(node.id);
+		const plot = this.plot();
+		const start = this.stage.toUser(event.clientX, event.clientY);
+		if (!plot || !start) return true;
+		if (this.linking) {
+			if (node) this.beginLink(event, node, plot);
+			return true;
 		}
-	};
+		const horizontal = Boolean(target.closest(".pele-wardley-trend"));
+		const next = (move: PointerEvent, point: DOMPoint | null): Position | null => {
+			if (!point || Math.hypot(move.clientX - event.clientX, move.clientY - event.clientY) < 3) return null;
+			return {
+				id: position.id,
+				evolution: point.x === start.x ? position.evolution : round(position.evolution + (point.x - start.x) * 100 / plot.width),
+				visibility: horizontal || point.y === start.y ? position.visibility : round(position.visibility - (point.y - start.y) * 100 / plot.height),
+			};
+		};
+		this.stage.beginGesture(event, {
+			move: (move, point) => {
+				this.drawPoint(project(plot, next(move, point) ?? position));
+			},
+			finish: (up, point) => {
+				const result = next(up, point);
+				this.refresh();
+				if (result && (position.evolution !== result.evolution || position.visibility !== result.visibility)) {
+					this.actions.commit(position.id, result.evolution, result.visibility);
+				}
+			},
+			cancel: () => this.refresh(),
+		});
+		return true;
+	}
 
-	const renderNotes = (): void => {
-		notesLayer.replaceChildren();
-		for (const note of host.draft().notes) {
-			const item = el("span", "pg-wardley-note");
-			item.textContent = t("注");
-			item.title = note.text;
-			item.setAttribute("aria-label", t("注释：") + note.text);
-			item.style.left = note.evolution + "%";
-			item.style.top = (100 - note.visibility) + "%";
-			notesLayer.append(item);
+	private beginLink(event: PointerEvent, from: WardleyDraftNode, plot: SvgUserRect): void {
+		const { overlay } = this.stage;
+		const start = project(plot, from);
+		const line = overlay.ownerDocument.createElementNS(NS, "line");
+		line.classList.add("pg-wardley-link-preview");
+		line.setAttribute("x1", String(start.x));
+		line.setAttribute("y1", String(start.y));
+		const targetAt = (move: PointerEvent) => {
+			const hit = overlay.ownerDocument.elementFromPoint?.(move.clientX, move.clientY);
+			const to = this.nodeAt(hit);
+			if (!to || to.id === from.id || this.actions.draft().links.some(link => link.from === from.name && link.to === to.name)) return;
+			return to;
+		};
+		this.stage.beginGesture(event, {
+			move: (move, point) => {
+				if (!point) return;
+				const to = targetAt(move);
+				const end = to ? project(plot, to) : point;
+				line.setAttribute("x2", String(end.x));
+				line.setAttribute("y2", String(end.y));
+				if (!line.parentNode) overlay.replaceChildren(line);
+				if (to) this.drawPoint(end);
+				else this.marker.remove();
+			},
+			finish: up => {
+				const to = targetAt(up);
+				this.refresh();
+				this.setLinkMode(false);
+				if (to) this.actions.createLink(from.id, to.id);
+			},
+			cancel: () => this.refresh(),
+		});
+	}
+
+	private keyDown(event: KeyboardEvent): void {
+		if (this.stage.hasActiveGesture || event.altKey || event.ctrlKey || event.metaKey) return;
+		const nodes = this.actions.draft().nodes.filter(item => !item.readOnly);
+		const node = nodes.find(item => item.id === this.selected);
+		if (event.key === "Home" || event.key === "End") {
+			event.preventDefault();
+			this.refresh(nodes.at(event.key === "Home" ? 0 : -1)?.id ?? null);
+			return;
 		}
-	};
-
-	const allNodes = (): HTMLButtonElement[] => {
-		return Array.from(nodesLayer.querySelectorAll<HTMLButtonElement>("button.pg-wardley-node"));
-	};
-
-	const focusNode = (nodeId: string | null | undefined): void => {
-		if (!nodeId) return;
-		allNodes().find((item) => item.dataset.nodeId === nodeId)?.focus({ preventScroll: true });
-	};
-
-	const renderNodes = (): void => {
-		nodesLayer.replaceChildren();
-		for (const node of host.draft().nodes) {
-			const item = el("button", "pg-wardley-node " + (node.kind === "anchor" ? "is-anchor" : "is-component"));
-			item.type = "button";
-			item.dataset.nodeId = node.id;
-			item.dataset.kind = node.kind;
-			if (node.id === selected) item.classList.add("is-selected");
-			const dot = el("span", "pg-wardley-node-dot");
-			const name = el("span", "pg-wardley-node-name");
-			name.textContent = node.name;
-			if (node.kind === "component") item.append(dot);
-			item.append(name);
-			setNodePosition(node, item);
-			item.addEventListener("pointerdown", (event) => linkMode ? startLinkDrag(event, node.id) : startDrag(event, node.id, item));
-			item.addEventListener("keydown", (event) => onNodeKey(event, node.id));
-			nodesLayer.append(item);
-		}
-	};
-
-	const render = (focusId?: string | null): void => {
-		if (disposed) return;
-		renderBands();
-		paintLinks();
-		renderNotes();
-		renderNodes();
-		focusNode(focusId ?? selected);
-	};
-
-	const onNodeKey = (event: KeyboardEvent, nodeId: string): void => {
-		if (event.defaultPrevented || event.isComposing) return;
-		const node = host.draft().nodes.find((item) => item.id === nodeId);
 		if (!node) return;
 		if (event.key === "Enter") {
 			event.preventDefault();
-			host.openNode(nodeId);
-			return;
-		}
-		if (event.key === "Delete" || event.key === "Backspace") {
+			this.actions.openNode(node.id);
+		} else if (event.key === "Delete" || event.key === "Backspace") {
 			event.preventDefault();
-			deleteNode(nodeId);
-			return;
-		}
-		const step = event.shiftKey ? 5 : 1;
-		let dx = 0;
-		let dy = 0;
-		if (event.key === "ArrowLeft") dx = -step;
-		else if (event.key === "ArrowRight") dx = step;
-		else if (event.key === "ArrowUp") dy = step;
-		else if (event.key === "ArrowDown") dy = -step;
-		if (!dx && !dy) return;
-		event.preventDefault();
-		node.evolution = roundCoord(node.evolution + dx);
-		node.visibility = roundCoord(node.visibility + dy);
-		const element = allNodes().find((item) => item.dataset.nodeId === nodeId);
-		if (element) setNodePosition(node, element);
-		paintLinks();
-		host.markChanged({ history: true, focusNode: nodeId });
-		announce(nodeLabel(node));
-	};
-
-	const deleteNode = (nodeId: string): void => {
-		const draft = host.draft();
-		const index = draft.nodes.findIndex((node) => node.id === nodeId);
-		if (index < 0) return;
-		const name = draft.nodes[index].name;
-		const next = cloneWardleyDraft(draft);
-		next.nodes = next.nodes.filter((node) => node.id !== nodeId);
-		next.links = next.links.filter((link) => link.from !== name && link.to !== name);
-		next.evolves = next.evolves.filter((evolve) => evolve.component !== name);
-		host.replaceDraft(next);
-		selected = next.nodes[Math.min(index, next.nodes.length - 1)]?.id ?? null;
-		host.markChanged({ history: true, rebuild: true, focusNode: selected });
-		announce(t("已删除节点。"));
-	};
-
-	const cleanupDrag = (): void => {
-		if (!dragging) return;
-		const state = dragging;
-		dragging = null;
-		win.removeEventListener("pointermove", onPointerMove);
-		win.removeEventListener("pointerup", onPointerUp);
-		win.removeEventListener("pointercancel", onPointerCancel);
-		win.removeEventListener("blur", onBlur);
-		win.removeEventListener("keydown", onDragKey, true);
-		state.element.classList.remove("is-dragging");
-	};
-
-	const cleanupLinkDrag = (): void => {
-		if (!linkDragging) return;
-		linkDragging = null;
-		win.removeEventListener("pointermove", onLinkPointerMove);
-		win.removeEventListener("pointerup", onLinkPointerUp);
-		win.removeEventListener("pointercancel", onLinkPointerCancel);
-		win.removeEventListener("blur", onLinkBlur);
-		win.removeEventListener("keydown", onLinkKey, true);
-		clearLinkPreview();
-	};
-
-	const cancelLinkDrag = (): boolean => {
-		if (!linkDragging) return false;
-		cleanupLinkDrag();
-		announce(t("已取消创建连线。"));
-		return true;
-	};
-
-	const onLinkPointerMove = (event: PointerEvent): void => setLinkPreview(event.clientX, event.clientY);
-
-	const onLinkPointerUp = (event: PointerEvent): void => {
-		const state = linkDragging;
-		if (!state) return;
-		const targetId = targetAt(event.clientX, event.clientY, state.fromNodeId);
-		cleanupLinkDrag();
-		if (!targetId) {
-			announce(t("目标无效，未创建连线。"));
-			return;
-		}
-		const linkId = host.createLink(state.fromNodeId, targetId);
-		if (!linkId) {
-			announce(t("该连线已存在，未重复创建。"));
-			return;
-		}
-		setLinkMode(false);
-		host.openLink(linkId);
-		render();
-		announce(t("连线已创建；记为一个撤销步。"));
-	};
-
-	const onLinkPointerCancel = (): void => { cancelLinkDrag(); };
-	const onLinkBlur = (): void => { cancelLinkDrag(); };
-	const onLinkKey = (event: KeyboardEvent): void => {
-		if (event.key !== "Escape") return;
-		event.preventDefault();
-		event.stopPropagation();
-		event.stopImmediatePropagation();
-		cancelLinkDrag();
-	};
-
-	const startLinkDrag = (event: PointerEvent, fromNodeId: string): void => {
-		if (event.button !== 0 || linkDragging) return;
-		event.preventDefault();
-		linkDragging = { fromNodeId, startX: event.clientX, startY: event.clientY, targetNodeId: null };
-		setLinkPreview(event.clientX, event.clientY);
-		win.addEventListener("pointermove", onLinkPointerMove);
-		win.addEventListener("pointerup", onLinkPointerUp);
-		win.addEventListener("pointercancel", onLinkPointerCancel);
-		win.addEventListener("blur", onLinkBlur);
-		win.addEventListener("keydown", onLinkKey, true);
-	};
-
-	const cancelDrag = (): boolean => {
-		const state = dragging;
-		if (!state) return false;
-		cleanupDrag();
-		host.replaceDraft(state.startDraft);
-		selected = state.nodeId;
-		host.markChanged({ rebuild: true, focusNode: state.nodeId });
-		announce(t("已取消本次拖动。"));
-		return true;
-	};
-
-	const onPointerMove = (event: PointerEvent): void => {
-		const state = dragging;
-		if (!state) return;
-		const dx = event.clientX - state.startX;
-		const dy = event.clientY - state.startY;
-		if (!state.moved && Math.abs(dx) < DRAG_START && Math.abs(dy) < DRAG_START) return;
-		state.moved = true;
-		state.element.classList.add("is-dragging");
-		const rect = plot.getBoundingClientRect();
-		if (!rect.width || !rect.height) return;
-		const node = host.draft().nodes.find((item) => item.id === state.nodeId);
-		if (!node) return;
-		node.evolution = roundCoord(((event.clientX - rect.left) / rect.width) * 100);
-		node.visibility = roundCoord((1 - (event.clientY - rect.top) / rect.height) * 100);
-		setNodePosition(node, state.element);
-		paintLinks();
-		host.markChanged({ focusNode: node.id });
-	};
-
-	const onPointerUp = (): void => {
-		const state = dragging;
-		if (!state) return;
-		const moved = state.moved;
-		cleanupDrag();
-		if (moved) {
-			host.markChanged({ history: true, focusNode: state.nodeId });
-			announce(t("坐标已更新；松手记为一个撤销步。"));
-		} else {
-			state.element.focus({ preventScroll: true });
-		}
-	};
-
-	const onPointerCancel = (): void => {
-		cancelDrag();
-	};
-
-	const onBlur = (): void => {
-		cancelDrag();
-	};
-
-	const onDragKey = (event: KeyboardEvent): void => {
-		if (event.key === "Escape" || ((event.ctrlKey || event.metaKey) && (event.key === "z" || event.key === "Z" || event.key === "y" || event.key === "Y"))) {
+			this.actions.removeNode(node.id);
+		} else if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
 			event.preventDefault();
-			event.stopPropagation();
-			event.stopImmediatePropagation();
-			cancelDrag();
+			const step = event.shiftKey ? 5 : 1;
+			const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+			const dy = event.key === "ArrowDown" ? -step : event.key === "ArrowUp" ? step : 0;
+			this.actions.commit(node.id, dx ? round(node.evolution + dx) : node.evolution, dy ? round(node.visibility + dy) : node.visibility);
 		}
-	};
-
-	const startDrag = (event: PointerEvent, nodeId: string, element: HTMLButtonElement): void => {
-		if (event.button !== 0 || dragging) return;
-		event.preventDefault();
-		selected = nodeId;
-		nodesLayer.querySelectorAll(".pg-wardley-node").forEach((item) => item.classList.remove("is-selected"));
-		element.classList.add("is-selected");
-		element.focus({ preventScroll: true });
-		dragging = {
-			nodeId,
-			element,
-			startDraft: cloneWardleyDraft(host.draft()),
-			startX: event.clientX,
-			startY: event.clientY,
-			moved: false,
-		};
-		win.addEventListener("pointermove", onPointerMove);
-		win.addEventListener("pointerup", onPointerUp);
-		win.addEventListener("pointercancel", onPointerCancel);
-		win.addEventListener("blur", onBlur);
-		win.addEventListener("keydown", onDragKey, true);
-	};
-
-	linkModeButton.addEventListener("click", () => setLinkMode(!linkMode));
-
-	const onResize = (): void => {
-		if (!disposed) paintLinks();
-	};
-
-	let observer: ResizeObserver | null = null;
-	if (typeof ResizeObserver === "function") {
-		observer = new ResizeObserver(onResize);
-		observer.observe(plot);
 	}
-
-	render();
-
-	return {
-		refresh(focusId?: string | null): void {
-			render(focusId);
-		},
-		cancel(): boolean {
-			if (cancelDrag()) return true;
-			if (cancelLinkDrag()) return true;
-			if (!linkMode) return false;
-			setLinkMode(false);
-			return true;
-		},
-		destroy(): void {
-			disposed = true;
-			cleanupDrag();
-			cleanupLinkDrag();
-			observer?.disconnect();
-			observer = null;
-			root.remove();
-		},
-	};
 }

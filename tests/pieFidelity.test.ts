@@ -18,8 +18,25 @@ const SOURCE = [
 ].join(String.fromCharCode(10));
 
 describe("pie line fidelity", () => {
+	it.each([
+		'pie\r\n   showData\n  "研发" : 01.00\r\n\n',
+		'%% head\npie title  First   \r\n title   Second  \n  "A": 2',
+		'pie\n   title    \n%% no slices\n',
+	])("returns the original bytes for %j", source => {
+		expect(serializePie(parsePie(source))).toBe(source);
+	});
+
 	it("parse -> serialize is byte-identical when nothing changed", () => {
 		expect(serializePie(parsePie(SOURCE))).toBe(SOURCE);
+	});
+
+	it("can add and then clear a title without disturbing slices", () => {
+		const source = 'pie\r\n   "A": 1  %% note\r\n';
+		const doc = parsePie(source);
+		doc.title = "Stats";
+		expect(serializePie(doc)).toBe(source.replace("pie", "pie\r\n    title Stats"));
+		doc.title = "";
+		expect(serializePie(doc)).toBe(source);
 	});
 
 	it("only rewrites the target row when one value changes", () => {

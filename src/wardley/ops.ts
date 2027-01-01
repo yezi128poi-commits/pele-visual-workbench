@@ -13,6 +13,8 @@ export function wardleyDraft(doc: WardleyDoc): WardleyDraft {
 			boundary: stage.boundary,
 		})),
 		nodes: doc.nodes.map((node) => ({
+			readOnly: node.readOnly,
+			nameLocked: node.nameLocked,
 			id: node.id,
 			kind: node.kind,
 			name: node.name,

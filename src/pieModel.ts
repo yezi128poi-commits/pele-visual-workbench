@@ -37,6 +37,8 @@ interface PieSlot {
 }
 
 interface PieLayout {
+	source: string;
+	title: string;
 	eol: string;
 	leading: string[];
 	/** 从 pie 行开始的正文；header 固定是第 0 行 */
@@ -137,8 +139,10 @@ export function parsePie(source: string): PieDoc {
 	doc.title = header.title;
 
 	const layout: PieLayout = {
+		source,
+		title: header.title,
 		eol,
-		leading,
+		leading: leading.slice(),
 		body,
 		headerRaw,
 		showData: header.showData,
@@ -192,6 +196,8 @@ export function parsePie(source: string): PieDoc {
 		doc.trailing.push(trimmed);
 		attached = [];
 	}
+	layout.title = doc.title;
+	layout.showData = doc.showData;
 	layouts.set(doc, layout);
 	return doc;
 }
@@ -264,9 +270,16 @@ export function serializePie(doc: PieDoc): string {
 	}
 
 	const leading = doc.leading ?? layout.leading;
+	if (doc.title === layout.title && doc.showData === layout.showData &&
+		leading.length === layout.leading.length && leading.every((line, i) => line === layout.leading[i]) &&
+		doc.rows.length === layout.slots.length && doc.rows.every((row, i) => {
+			const slot = layout.slots[i];
+			return slotsByRow.get(row) === slot && row.label === slot.label && row.value === slot.value;
+		})) return layout.source;
 	const header = renderHeader(doc, layout);
 	const body = layout.body;
 	const out: string[] = [...leading, header];
+	if (layout.titleLine === null && !layout.inlineTitle && doc.title.trim()) out.push(`    title ${doc.title.trim()}`);
 
 	const emitRows = (): void => {
 		for (const row of doc.rows) {
@@ -276,8 +289,6 @@ export function serializePie(doc: PieDoc): string {
 	};
 	if (layout.slots.length === 0) {
 		if (layout.titleLine === null) {
-			// 行内标题已经在 header 上；零数据图不能再补一行 title。
-			if (!layout.inlineTitle && doc.title.trim()) out.push(`    title ${doc.title.trim()}`);
 			emitRows();
 		}
 		for (let i = 1; i < body.length; i += 1) {

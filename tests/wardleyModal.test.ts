@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import { parse as peleParse, render as peleRender } from "pele";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Pele } from "../src/pele";
 import { WardleyModal } from "../src/wardleyModal";
 import { installDomHelpers } from "./domHelpers";
 
@@ -23,18 +25,18 @@ interface Mounted {
 	onSave: ReturnType<typeof vi.fn>;
 }
 
-function mount(source: string = SOURCE): Mounted {
+function mount(source: string = SOURCE, pele?: Pele): Mounted {
 	const root = document.createElement("div");
 	const content = document.createElement("div");
 	const title = document.createElement("div");
 	root.append(title, content);
 	document.body.append(root);
-	const render = vi.fn(() => ({ svg: '<svg class="pele"></svg>' }));
+	const render = vi.fn(pele?.render ?? (() => ({ svg: '<svg class="pele"></svg>' })));
 	const onSave = vi.fn(async () => ({ ok: true as const }));
 	const modal = new WardleyModal({
 		app: {} as never,
 		source,
-		pele: { render },
+		pele: { render, parse: pele?.parse ?? vi.fn() },
 		onSave,
 	});
 	const anyModal = modal as unknown as Record<string, unknown>;
@@ -197,5 +199,61 @@ describe("WardleyModal", () => {
 		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
 		expect(ok).toBe(false);
 		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it("supports 0.01 stage boundaries on dual-label stages and writes valid Pele syntax", async () => {
+		const dualSource = [
+			"wardley-beta",
+			"evolution Genesis / Concept -> Custom / Build -> Product / Buy -> Commodity / Utility",
+			"component A [0.50, 0.50]",
+		].join(LF);
+		const { modal, content, onSave } = mount(dualSource, {
+			parse: peleParse,
+			render: (source, options) => peleRender(source, {
+				...options,
+				measurer: { width: (text, size) => text.length * size * 0.6 },
+			}),
+		});
+		const boundaries = content.querySelectorAll<HTMLInputElement>(".pg-wardley-stage-boundary");
+		expect(boundaries).toHaveLength(4);
+		change(boundaries[0]!, "0.25");
+		change(boundaries[1]!, "0.5");
+		change(boundaries[2]!, "0.75");
+		change(boundaries[3]!, "1");
+		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
+		expect(ok).toBe(true);
+		const saved = onSave.mock.calls[0]?.[0] as string;
+		expect(saved).toContain(
+			"evolution Genesis@0.25 / Concept -> Custom@0.5 / Build -> Product@0.75 / Buy -> Commodity@1.0 / Utility",
+		);
+		expect(() => peleParse(saved)).not.toThrow();
+		modal.onClose();
+	});
+
+	it("clamps and writes back out-of-range numeric inputs on change", () => {
+		const withStageAndNote = [
+			"wardley-beta",
+			"evolution Genesis@0.3 -> Custom@0.7 -> Product@1.0",
+			"component A [0.50, 0.50]",
+			"evolve A 0.70",
+			'note "memo" [0.20, 0.40]',
+		].join(LF);
+		const { modal, content } = mount(withStageAndNote);
+		const boundary = content.querySelector<HTMLInputElement>(".pg-wardley-stage-boundary")!;
+		change(boundary, "1.5");
+		expect(boundary.value).toBe("1");
+		const coord = content.querySelector<HTMLInputElement>(".pg-wardley-coords input")!;
+		change(coord, "150");
+		expect(coord.value).toBe("100");
+		const evolve = content.querySelector<HTMLInputElement>(".pg-wardley-evolve-target")!;
+		change(evolve, "-5");
+		expect(evolve.value).toBe("0");
+		const noteVis = content.querySelector<HTMLInputElement>(".pg-wardley-note-visibility")!;
+		change(noteVis, "120");
+		expect(noteVis.value).toBe("100");
+		const noteEvo = content.querySelector<HTMLInputElement>(".pg-wardley-note-evolution")!;
+		change(noteEvo, "-2");
+		expect(noteEvo.value).toBe("0");
+		modal.onClose();
 	});
 });

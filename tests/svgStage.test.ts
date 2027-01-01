@@ -71,3 +71,30 @@ it("cancels a pointer gesture and releases its listeners", () => {
 	expect(stage.cancelGesture()).toBe(false);
 	expect(cancel).toHaveBeenCalledOnce();
 });
+
+it("delegates only live SVG hits across remounts and detaches on destruction", () => {
+	const { stage, render } = makeStage();
+	const pointerDown = vi.fn((_event: PointerEvent, _target: Element) => true);
+	const click = vi.fn((_target: Element) => {});
+	stage.interactions = { pointerDown, click };
+	const first = stage.currentSvg!.querySelector("circle")!;
+	const down = new MouseEvent("pointerdown", { bubbles: true });
+	first.dispatchEvent(down);
+	expect(pointerDown).toHaveBeenCalledOnce();
+	expect(pointerDown.mock.calls[0][0]).toBe(down);
+	expect(pointerDown.mock.calls[0][1]).toBe(first);
+	expect(stage.hasActiveGesture).toBe(false);
+	stage.render("next");
+	const second = stage.currentSvg!.querySelector("circle")!;
+	const hit = (element: Element) => element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	hit(first);
+	hit(second);
+	hit(stage.overlay);
+	expect(click.mock.calls[0][0]).toBe(second);
+	stage.markStale(new Error("invalid"));
+	hit(second);
+	stage.destroy();
+	hit(second);
+	expect(click).toHaveBeenCalledOnce();
+	expect(render).toHaveBeenCalledTimes(2);
+});

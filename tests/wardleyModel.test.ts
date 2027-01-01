@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { parse as peleParse } from "pele";
+import { parse as peleParse, render } from "pele";
 import { describe, expect, it } from "vitest";
 import {
 	WardleyUnsupportedError,
@@ -13,32 +13,19 @@ import {
 
 const corpus: string[] = JSON.parse(readFileSync(new URL("./fixtures/wardley-corpus.json", import.meta.url), "utf8"));
 
-function errorOf(source: string): unknown {
-	try { parseWardley(source); } catch (error) { return error; }
-	return null;
-}
-
 describe("Wardley corpus", () => {
-	it("round-trips the 15 supported upstream samples byte for byte", () => {
-		const supported: number[] = [];
-		const rejected: Array<{ index: number; message: string }> = [];
-		corpus.forEach((source, index) => {
-			try {
-				const doc = parseWardley(source);
-				expect(serializeWardley(doc, wardleyDraft(doc))).toBe(source);
-				supported.push(index);
-			} catch (error) {
-				rejected.push({ index, message: error instanceof Error ? error.message : String(error) });
-			}
-		});
-		expect(supported).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 17]);
-		expect(rejected.map((item) => item.index)).toEqual([10, 15, 16, 18]);
+	it("round-trips all 19 upstream samples including advanced syntax byte for byte", () => {
+		expect(corpus).toHaveLength(19);
+		for (const source of corpus) {
+			const doc = parseWardley(source);
+			const result = serializeWardley(doc, wardleyDraft(doc));
+			expect(result).toBe(source);
+			expect(() => peleParse(result)).not.toThrow();
+			expect(render(result).svg).toContain("pele-wardley");
+		}
 	});
 
-	it("keeps every supported sample and edited coordinate parseable by Pele", () => {
-		for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 17]) {
-			expect(() => peleParse(corpus[index])).not.toThrow();
-		}
+	it("keeps edited coordinates parseable by Pele", () => {
 		const source2 = "wardley-beta\ncomponent A [0.50, 0.800]\ncomponent B [0.20, 0.30]\nA -> B\n";
 		const doc = parseWardley(source2);
 		const draft = wardleyDraft(doc);
@@ -47,21 +34,55 @@ describe("Wardley corpus", () => {
 		expect(() => peleParse(out)).not.toThrow();
 	});
 
-	it("rejects the 4 advanced samples with a physical line and original text", () => {
-		const rejected = [10, 15, 16, 18].map((index) => {
-			const error = errorOf(corpus[index]);
-			expect(error).toBeInstanceOf(WardleyUnsupportedError);
-			const unsupported = error as WardleyUnsupportedError;
-			expect(unsupported.line).toBeGreaterThan(0);
-			expect(unsupported.text.length).toBeGreaterThan(0);
-			return { index, line: unsupported.line };
-		});
-		expect(rejected).toEqual([
-			{ index: 10, line: expect.any(Number) },
-			{ index: 15, line: expect.any(Number) },
-			{ index: 16, line: expect.any(Number) },
-			{ index: 18, line: expect.any(Number) },
-		]);
+	it.each([10, 15, 16, 18])("preserves read-only syntax and physical ranges in sample %i", index => {
+		const source = corpus[index].replace(/\n/g, "\r\n");
+		const doc = parseWardley(source);
+		expect(doc.readOnlyBlocks.length).toBeGreaterThan(0);
+		for (const block of doc.readOnlyBlocks) {
+			expect(block.readOnly).toBe(true);
+			expect(block.raw).toBe(source.split("\r\n").slice(block.line - 1, block.endLine).join("\r\n"));
+		}
+		const draft = wardleyDraft(doc);
+		draft.title = "Edited";
+		const edited = serializeWardley(doc, draft);
+		expect(edited).toBe(source.replace(doc.title, "Edited"));
+		expect(render(edited).svg).toContain("pele-wardley");
+	});
+
+	it("locks the pipeline parent and excludes its nested components from the editable draft", () => {
+		const doc = parseWardley(corpus[10]);
+		const draft = wardleyDraft(doc);
+		expect(draft.nodes).toHaveLength(1);
+		expect(draft.nodes[0]).toMatchObject({ name: "Database", readOnly: true });
+		draft.nodes[0].name = "Other";
+		expect(() => serializeWardley(doc, draft)).toThrow(/只读/);
+		draft.nodes = [];
+		expect(() => serializeWardley(doc, draft)).toThrow(/只读/);
+		expect(() => parseWardley(corpus[10].replace("}", ""))).toThrow(WardleyUnsupportedError);
+	});
+
+	it("preserves pipeline references and mixed line endings when editing another node", () => {
+		const source = 'wardley-beta\r\ncomponent DB [0.4, 0.5]\npipeline DB {\r\n  component SQL [0.7]\n} %% end\r\nDB -> SQL\nevolve DB_SQL 0.8\ncomponent API [0.1, 0.2]';
+		const doc = parseWardley(source);
+		expect(doc.readOnlyBlocks.map(block => block.kind)).toEqual(["pipeline", "link", "evolve"]);
+		const draft = wardleyDraft(doc);
+		expect(serializeWardley(doc, draft)).toBe(source);
+		draft.nodes[1].evolution = 30;
+		const result = serializeWardley(doc, draft);
+		expect(result).toBe(source.replace("0.2]", "0.3]"));
+		expect(render(result).svg).toContain("DB_SQL");
+	});
+
+	it("keeps coordinates editable for a normal node referenced by a read-only link", () => {
+		const source = corpus[10] + "component API [0.5, 0.2]\nAPI -> Database_NoSQL\n";
+		const doc = parseWardley(source);
+		const draft = wardleyDraft(doc);
+		const api = draft.nodes[1];
+		expect(api.nameLocked).toBe(true);
+		api.evolution = 40;
+		expect(serializeWardley(doc, draft)).toBe(source.replace("0.2]", "0.4]"));
+		api.name = "Other";
+		expect(() => serializeWardley(doc, draft)).toThrow(/只读/);
 	});
 });
 
@@ -337,5 +358,33 @@ describe("Wardley draft fidelity", () => {
 		copy.nodes[0].name = "Changed";
 		expect(wardleyDraftEqual(original, wardleyDraft(doc))).toBe(true);
 		expect(original.nodes[0].name).not.toBe("Changed");
+	});
+
+	it("serializes dual-label evolution stages with boundary before the second name", () => {
+		const dual = [
+			"wardley-beta",
+			"evolution Genesis@0.25 / Concept -> Custom@0.5 / Build -> Product@0.75 / Buy -> Commodity@1.0 / Utility",
+			"component A [0.50, 0.50]",
+		].join("\n");
+		const doc = parseWardley(dual);
+		expect(serializeWardley(doc, wardleyDraft(doc))).toBe(dual);
+
+		const plain = [
+			"wardley-beta",
+			"evolution Genesis / Concept -> Custom / Build -> Product / Buy -> Commodity / Utility",
+			"component A [0.50, 0.50]",
+		].join("\n");
+		const plainDoc = parseWardley(plain);
+		const draft = wardleyDraft(plainDoc);
+		draft.stages[0].boundary = 0.25;
+		draft.stages[1].boundary = 0.5;
+		draft.stages[2].boundary = 0.75;
+		draft.stages[3].boundary = 1.0;
+		const out = serializeWardley(plainDoc, draft);
+		expect(out).toContain(
+			"evolution Genesis@0.25 / Concept -> Custom@0.5 / Build -> Product@0.75 / Buy -> Commodity@1.0 / Utility",
+		);
+		expect(() => parseWardley(out)).not.toThrow();
+		expect(() => peleParse(out)).not.toThrow();
 	});
 });

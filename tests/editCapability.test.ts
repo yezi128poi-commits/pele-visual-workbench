@@ -274,7 +274,14 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			expect(capabilityFor(ok)).toMatchObject({ editor: "wardley", mode: "form", kind: "wardley", safety: "full" });
 		});
 
-		it("falls back to source with the physical line for advanced syntax", () => {
+		it("opens pipeline maps with read-only ranges and editable siblings", () => {
+			const source = "wardley-beta\ncomponent DB [0.4, 0.5]\npipeline DB {\n component SQL [0.2]\n}\ncomponent API [0.6, 0.5]";
+			expect(capabilityFor(source)).toMatchObject({
+				editor: "wardley", safety: "partial", unknown: [{ line: 3, text: "pipeline DB {" }],
+			});
+		});
+
+		it("falls back to source with the physical line for malformed pipeline syntax", () => {
 			const source = ["wardley-beta", "    pipeline 交付 [0.2, 0.8]", "    component A [0.5, 0.5]"].join(String.fromCharCode(10));
 			const cap = capabilityFor(source);
 			expect(cap).toMatchObject({ editor: "none", mode: "source", kind: "wardley", safety: "partial" });

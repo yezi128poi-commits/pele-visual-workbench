@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { render as renderPele } from "pele";
+import { parse as parsePele, render as renderPele } from "pele";
+import { parsePie } from "../src/dataModel";
 import { DataEditorModal } from "../src/dataEditors";
 import type { Pele } from "../src/pele";
 import { installDomHelpers } from "./domHelpers";
@@ -100,6 +101,7 @@ function mount(source = SOURCE, renderDiagram: Pele["render"] = () => ({ svg: '<
 	content: HTMLElement;
 	title: HTMLElement;
 	render: ReturnType<typeof vi.fn>;
+	parse: ReturnType<typeof vi.fn>;
 	onSave: ReturnType<typeof vi.fn>;
 } {
 	const root = document.createElement("div");
@@ -108,11 +110,12 @@ function mount(source = SOURCE, renderDiagram: Pele["render"] = () => ({ svg: '<
 	root.append(title, content);
 	document.body.append(root);
 	const render = vi.fn(renderDiagram);
+	const parse = vi.fn();
 	const onSave = vi.fn(async () => ({ ok: true as const }));
 	const modal = new DataEditorModal({
 		app: {} as never,
 		source,
-		pele: { render } as never,
+		pele: { render, parse },
 		onSave,
 	});
 	const anyModal = modal as unknown as Record<string, unknown>;
@@ -121,7 +124,7 @@ function mount(source = SOURCE, renderDiagram: Pele["render"] = () => ({ svg: '<
 	anyModal.titleEl = title;
 	anyModal.scope = { register: vi.fn() };
 	modal.onOpen();
-	return { modal, content, title, render, onSave };
+	return { modal, content, title, render, parse, onSave };
 }
 
 function rows(content: HTMLElement): HTMLElement[] {
@@ -147,6 +150,90 @@ function redo(content: HTMLElement): HTMLButtonElement {
 beforeEach(() => document.body.replaceChildren());
 
 describe("Pie editor interactions", () => {
+	it.each(["parse", "render"] as const)("rejects a failed %s gate before writing the stage draft", async gate => {
+		const mounted = mount();
+		const { modal, content, parse, render, onSave } = mounted;
+		const input = content.querySelector<HTMLInputElement>(".pg-pie-number")!;
+		input.value = "42";
+		input.dispatchEvent(new Event("input"));
+		render.mockClear();
+		mounted[gate].mockImplementationOnce(() => { throw new Error("invalid"); });
+		const save = () => (modal as unknown as { save(): Promise<boolean> }).save();
+		expect(await save()).toBe(false);
+		expect(parse).toHaveBeenCalledWith(SOURCE.replace("60", "42"));
+		expect(render).toHaveBeenCalledTimes(gate === "parse" ? 0 : 1);
+		expect(onSave).not.toHaveBeenCalled();
+		expect(content.querySelector(".pg-stage.pg-stale")).toBeTruthy();
+		expect(await save()).toBe(true);
+		expect(onSave).toHaveBeenCalledWith(SOURCE.replace("60", "42"));
+		modal.onClose();
+	});
+
+	it("delegates slice and legend clicks to the first matching row and paints only the overlay", () => {
+		const source = SOURCE + '\n    "B" : 20';
+		const { modal, content, render, onSave } = mount(source, draft => renderPele(draft, {
+			measurer: { width: (label, size) => label.length * size * 0.6 },
+		}));
+		const svg = content.querySelector(".pg-stage .pg-svg-slot svg.pele")!;
+		const original = svg.outerHTML;
+		const overlay = content.querySelector<SVGSVGElement>(".pg-overlay")!;
+		const inputs = content.querySelectorAll(".pg-pie-number");
+		svg.querySelector('.pele-slice[data-id="A"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		expect(document.activeElement).toBe(inputs[0]);
+		svg.querySelector('.pele-legend-item[data-id="B"] text')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		expect(document.activeElement).toBe(inputs[1]);
+		expect(overlay.querySelector("path")!.getAttribute("d")).toBe(svg.querySelector('.pele-slice[data-id="B"]')!.getAttribute("d"));
+		expect(svg.outerHTML).toBe(original);
+		expect(render).toHaveBeenCalledOnce();
+		expect(onSave).not.toHaveBeenCalled();
+		expect(undo(content).disabled).toBe(true);
+		modal.onClose();
+	});
+
+	it("commits a pointer slider gesture once and restores cancelled values without rendering", () => {
+		const { content, modal, render } = mount();
+		const slider = content.querySelector<HTMLInputElement>(".pg-pie-slider")!;
+		const source = () => (modal as unknown as { currentSource(): string }).currentSource();
+		for (const end of ["pointercancel", "pointerup"]) {
+			slider.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+			for (const value of ["52", "40", "30"]) {
+				slider.value = value;
+				slider.dispatchEvent(new Event("input", { bubbles: true }));
+			}
+			expect(numbers(content)[0]).toBe("30");
+			expect(source()).toBe(SOURCE);
+			expect(render).toHaveBeenCalledOnce();
+			window.dispatchEvent(new MouseEvent(end));
+			if (end === "pointercancel") expect(numbers(content)[0]).toBe("60");
+		}
+		expect(source()).toBe(SOURCE.replace("60", "30"));
+		expect(render).toHaveBeenCalledTimes(2);
+		undo(content).click();
+		expect(source()).toBe(SOURCE);
+		expect(undo(content).disabled).toBe(true);
+		modal.onClose();
+	});
+
+	it("blocks stale hits, keeps the last good SVG and recovers on the same stage", () => {
+		const { modal, content, render } = mount();
+		const stage = content.querySelector(".pg-stage")!;
+		const previous = stage.querySelector("svg.pele")!;
+		const input = content.querySelector<HTMLInputElement>(".pg-pie-label")!;
+		render.mockImplementationOnce(() => { throw new Error("bad source"); });
+		input.value = "Updated";
+		input.dispatchEvent(new Event("input"));
+		expect(stage.classList.contains("pg-stale")).toBe(true);
+		expect(stage.querySelector("svg.pele")).toBe(previous);
+		previous.querySelector("path")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		expect(document.activeElement).not.toBe(content.querySelector(".pg-pie-number"));
+		expect(content.querySelector<HTMLButtonElement>(".mod-cta")!.disabled).toBe(true);
+		input.value = "A";
+		input.dispatchEvent(new Event("input"));
+		expect(stage.classList.contains("pg-stale")).toBe(false);
+		expect(stage.querySelector("svg.pele")).not.toBe(previous);
+		modal.onClose();
+	});
+
 	it("renders sliders, exact number fields, percentages and a disabled history", () => {
 		const { content } = mount();
 		expect(rows(content)).toHaveLength(2);
@@ -403,5 +490,72 @@ describe("Pie editor interactions", () => {
 		expect(duplicate.content.querySelectorAll(".pg-pie-merge:not([hidden])")).toHaveLength(2);
 		expect(duplicate.content.querySelector(".pg-pie-note")!.textContent).toContain("同名标签会合并");
 		expect(Array.from(duplicate.content.querySelectorAll(".pg-pie-share")).map((el) => el.textContent)).toEqual(["25%", "75%", "25%"]);
+	});
+
+	it("does not reorder a row above the table header when dragging over .is-head", () => {
+		const { modal, content } = mount();
+		const table = content.querySelector<HTMLElement>(".pg-data-table")!;
+		const header = table.querySelector<HTMLElement>(".pg-data-row.is-head.is-pie")!;
+		const first = rows(content)[0]!;
+		const originalHit = document.elementFromPoint;
+		Object.defineProperty(header, "getBoundingClientRect", { value: () => ({ top: 0, height: 20, left: 0, width: 100, right: 100, bottom: 20, x: 0, y: 0, toJSON() {} }) });
+		document.elementFromPoint = () => header;
+		try {
+			first.querySelector<HTMLButtonElement>(".pg-pie-handle")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: 25 }));
+			window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 10, clientY: 2 }));
+			expect(table.firstElementChild).toBe(header);
+			window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: 10, clientY: 2 }));
+			expect(table.firstElementChild).toBe(header);
+			expect(values(content)).toEqual(["A", "B"]);
+			expect(undo(content).disabled).toBe(true);
+		} finally {
+			document.elementFromPoint = originalHit;
+			modal.onClose();
+		}
+	});
+
+	it("saves an empty pie cleanly after deleting all rows", async () => {
+		const { modal, content, onSave } = mount(SOURCE, (draft) => renderPele(draft, {
+			measurer: { width: (text, size) => text.length * size * 0.6 },
+		}));
+		content.querySelector<HTMLButtonElement>(".pg-data-del")!.click();
+		content.querySelector<HTMLButtonElement>(".pg-data-del")!.click();
+		expect(rows(content)).toHaveLength(0);
+		const saveBtn = content.querySelector<HTMLButtonElement>("button.mod-cta")!;
+		expect(saveBtn.disabled).toBe(false);
+		const ok = await (modal as unknown as { save(): Promise<boolean> }).save();
+		expect(ok).toBe(true);
+		expect(onSave).toHaveBeenCalledWith("pie");
+		expect(parsePie("pie").rows).toHaveLength(0);
+		expect(() => parsePele("pie")).not.toThrow();
+		expect(renderPele("pie", { measurer: { width: (text, size) => text.length * size * 0.6 } }).svg).toContain("pele-pie");
+		modal.onClose();
+	});
+
+	it("promotes the remaining duplicate row when deleting the first occurrence and undoes cleanly", () => {
+		const { modal, content } = mount(["pie", '    "A" : 10', '    "B" : 30', '    "A" : 999'].join(String.fromCharCode(10)));
+		expect(content.querySelectorAll(".pg-pie-merge:not([hidden])")).toHaveLength(2);
+		content.querySelector<HTMLButtonElement>(".pg-data-del")!.click();
+		expect(values(content)).toEqual(["B", "A"]);
+		expect(Array.from(content.querySelectorAll(".pg-pie-share")).map((el) => el.textContent)).toEqual(["3%", "97%"]);
+		expect(content.querySelectorAll(".pg-pie-merge:not([hidden])")).toHaveLength(0);
+		undo(content).click();
+		expect(values(content)).toEqual(["A", "B", "A"]);
+		expect(content.querySelectorAll(".pg-pie-merge:not([hidden])")).toHaveLength(2);
+		modal.onClose();
+	});
+
+	it("keeps overflow hidden on .pg-data-modal.pg-workbench .modal-content with both stylesheets loaded", () => {
+		const styles = document.createElement("style");
+		styles.textContent = readFileSync("src/styles/data-forms.css", "utf8") + "\n" + readFileSync("src/styles/workbench.css", "utf8");
+		document.head.append(styles);
+		const { modal, content } = mount();
+		content.classList.add("modal-content");
+		try {
+			expect(getComputedStyle(content).overflow).toBe("hidden");
+		} finally {
+			modal.onClose();
+			styles.remove();
+		}
 	});
 });

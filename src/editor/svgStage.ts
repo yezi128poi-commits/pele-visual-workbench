@@ -6,9 +6,19 @@ export interface SvgStageOptions {
 	container: HTMLElement;
 	runtime: EditorRuntime;
 	pele: Pele;
-	source: string;
+	source?: string;
+	idPrefix?: string;
+	onZoom?: (scale: number) => void;
 	onGestureCancel?: () => void;
 	onBlankClick?: (event: PointerEvent) => void;
+}
+
+export interface SvgStageInteractions {
+	/** Return true to claim a hit before background panning begins. */
+	pointerDown?(event: PointerEvent, target: Element): boolean;
+	click?(target: Element): void;
+	doubleClick?(target: Element): void;
+	keyDown?(event: KeyboardEvent): void;
 }
 
 export interface SvgUserRect {
@@ -26,6 +36,10 @@ export interface SvgGestureHandlers {
 
 /** Mounts the original Pele SVG and keeps a transparent, transformed overlay aligned to it. */
 export class SvgStage {
+	interactions: SvgStageInteractions = {};
+	renderError: unknown = null;
+	private release?: () => void;
+	private dragged = false;
 	readonly root: HTMLDivElement;
 	readonly svgSlot: HTMLDivElement;
 	readonly overlay: SVGSVGElement;
@@ -53,15 +67,19 @@ export class SvgStage {
 		this.overlay.setAttribute("preserveAspectRatio", "xMidYMid meet");
 		this.root.append(this.svgSlot, this.overlay);
 		container.append(this.root);
-		this.render(options.source);
+		if (options.source !== undefined) this.render(options.source);
 		this.fitWhenSized();
 		const onWheel = (event: WheelEvent): void => {
-			if (this.gestureCleanup) return;
+			if (this.gestureCleanup || this.disposed) return;
 			event.preventDefault();
 			this.zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX, event.clientY);
 		};
 		const onPointerDown = (event: PointerEvent): void => {
-			if (event.button !== 0 || this.gestureCleanup || this.isInteractiveTarget(event.target)) return;
+			if (this.disposed || event.button !== 0 || this.gestureCleanup) return;
+			this.dragged = false;
+			const target = this.eventTarget(event);
+			if (target && this.interactions.pointerDown?.(event, target)) return;
+			if (this.isInteractiveTarget(event.target)) return;
 			const startX = event.clientX;
 			const startY = event.clientY;
 			const baseX = this.translateX;
@@ -82,13 +100,33 @@ export class SvgStage {
 				},
 			});
 		};
+		const onClick = (event: MouseEvent): void => {
+			const target = this.eventTarget(event);
+			if (!target || this.dragged || this.hasActiveGesture) return;
+			if (event.type === "dblclick") this.interactions.doubleClick?.(target);
+			else this.interactions.click?.(target);
+		};
+		const onKey = (event: KeyboardEvent): void => {
+			if (this.currentSvg && !event.defaultPrevented && !event.isComposing) this.interactions.keyDown?.(event);
+		};
+		this.root.addEventListener("click", onClick);
+		this.root.addEventListener("dblclick", onClick);
+		this.root.addEventListener("keydown", onKey);
 		this.root.addEventListener("wheel", onWheel, { passive: false });
 		this.root.addEventListener("pointerdown", onPointerDown);
-		runtime.onDispose(() => {
+		this.release = runtime.onDispose(() => {
+			this.root.removeEventListener("click", onClick);
+			this.root.removeEventListener("dblclick", onClick);
+			this.root.removeEventListener("keydown", onKey);
 			this.root.removeEventListener("wheel", onWheel);
 			this.root.removeEventListener("pointerdown", onPointerDown);
 			this.destroy();
 		});
+	}
+
+	private eventTarget(event: MouseEvent): Element | null {
+		const target = event.target;
+		return target instanceof this.root.ownerDocument.defaultView!.Element && this.currentSvg?.contains(target) ? target : null;
 	}
 
 	get currentSvg(): SVGSVGElement | null {
@@ -101,19 +139,42 @@ export class SvgStage {
 
 	render(source: string): boolean {
 		if (this.disposed) return false;
+		this.cancelGesture();
 		try {
-			const output = this.options.pele.render(source);
+			const { pele, idPrefix } = this.options;
+			const output = idPrefix ? pele.render(source, { idPrefix }) : pele.render(source);
 			const next = mountSvg(this.svgSlot, output.svg);
 			// Pele supplies inline height:auto. Both roots must use the same viewport.
 			next.style.width = "100%";
 			next.style.height = "100%";
 			this.svg = next;
+			this.renderError = null;
 			this.root.classList.remove("pg-stale");
 			this.syncOverlay();
 			return true;
-		} catch {
-			this.root.classList.add("pg-stale");
+		} catch (error) {
+			this.markStale(error);
 			return false;
+		}
+	}
+
+	markStale(error: unknown): void {
+		this.cancelGesture();
+		this.renderError = error;
+		this.root.classList.add("pg-stale");
+		this.overlay.replaceChildren();
+	}
+
+	/** Size and offset both roots together while zooming about the stage origin. */
+	setLayerBounds(width: string, height: string, left: string, top: string): void {
+		if (!this.currentSvg) return;
+		for (const layer of [this.currentSvg, this.overlay]) {
+			layer.style.maxWidth = "none";
+			layer.style.maxHeight = "none";
+			layer.style.width = width;
+			layer.style.height = height;
+			layer.style.translate = "calc(" + left + ") calc(" + top + ")";
+			layer.style.transformOrigin = "calc(-1 * (" + left + ")) calc(-1 * (" + top + "))";
 		}
 	}
 
@@ -204,12 +265,14 @@ export class SvgStage {
 			win.removeEventListener("pointerup", onUp);
 			win.removeEventListener("pointercancel", onCancel);
 			win.removeEventListener("blur", onCancel);
+			win.removeEventListener("keydown", onCancelKey, true);
 			try { target.releasePointerCapture?.(event.pointerId); } catch { /* capture may already be released */ }
 			this.gestureCleanup = null;
 			this.gestureCancel = null;
 		};
 		const onMove = (move: PointerEvent): void => {
 			if (move.pointerId !== event.pointerId) return;
+			if (Math.hypot(move.clientX - event.clientX, move.clientY - event.clientY) >= 3) this.dragged = true;
 			handlers.move(move, this.toUser(move.clientX, move.clientY));
 		};
 		const onUp = (up: PointerEvent): void => {
@@ -224,6 +287,14 @@ export class SvgStage {
 			handlers.cancel();
 			this.options.onGestureCancel?.();
 		};
+		const onCancelKey = (key: KeyboardEvent): void => {
+			if (key.isComposing || key.defaultPrevented) return;
+			if (key.key !== "Escape" && !((key.ctrlKey || key.metaKey) && /^[zy]$/i.test(key.key))) return;
+			key.preventDefault();
+			key.stopPropagation();
+			onCancel();
+		};
+		win.addEventListener("keydown", onCancelKey, true);
 		this.gestureCleanup = cleanup;
 		this.gestureCancel = onCancel;
 		win.addEventListener("pointermove", onMove);
@@ -244,6 +315,8 @@ export class SvgStage {
 		if (this.disposed) return;
 		this.cancelGesture();
 		this.disposed = true;
+		this.release?.();
+		this.interactions = {};
 		this.options.runtime.win.clearTimeout(this.fitTimer);
 		this.svg = null;
 		this.root.remove();
@@ -262,6 +335,7 @@ export class SvgStage {
 		const transform = `translate(${this.translateX}px, ${this.translateY}px) scale(${this.scale})`;
 		if (this.svg) this.svg.style.transform = transform;
 		this.overlay.style.transform = transform;
+		this.options.onZoom?.(this.scale);
 	}
 
 	private isInteractiveTarget(target: EventTarget | null): boolean {

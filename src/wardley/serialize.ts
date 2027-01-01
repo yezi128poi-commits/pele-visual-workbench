@@ -79,8 +79,8 @@ function noteLine(note: WardleyDraftNote, original: WardleyNote | undefined, ind
 
 function stageText(stage: WardleyDraftStage): string {
 	let text = quoteName(stage.name);
-	if (stage.secondName) text += " / " + quoteName(stage.secondName);
 	if (stage.boundary !== undefined) text += "@" + formatBoundary(stage.boundary);
+	if (stage.secondName) text += " / " + quoteName(stage.secondName);
 	return text;
 }
 
@@ -94,12 +94,18 @@ function accDescrLines(indent: string, value: string): string[] {
 export function serializeWardley(doc: WardleyDoc, draft: WardleyDraft): string {
 	const layout = layouts.get(doc);
 	if (!layout) return doc.source;
-	if (wardleyDraftEqual(draft, wardleyDraft(doc))) return doc.source;
+	const initial = wardleyDraft(doc);
+	if (wardleyDraftEqual(draft, initial)) return doc.source;
+	const draftNodes = new Map(draft.nodes.map((node) => [node.id, node]));
+	for (const node of initial.nodes) {
+		const next = draftNodes.get(node.id);
+		if (node.readOnly && JSON.stringify(next) !== JSON.stringify(node)) throw new Error(t("管线父组件为只读。"));
+		if (node.nameLocked && next?.name !== node.name) throw new Error(t("只读连线引用了此节点，无法改名或删除。"));
+	}
 	const issues = validateWardleyDraft(draft);
 	if (issues.length > 0) throw new Error(issues[0].message);
 
 	const originalNodes = new Map(doc.nodes.map((node) => [node.id, node]));
-	const draftNodes = new Map(draft.nodes.map((node) => [node.id, node]));
 	const originalLinks = new Map(doc.links.map((link) => [link.id, link]));
 	const originalEvolves = new Map(doc.evolves.map((evolve) => [evolve.id, evolve]));
 	const originalNotes = new Map(doc.notes.map((note) => [note.id, note]));
@@ -184,8 +190,8 @@ export function serializeWardley(doc: WardleyDoc, draft: WardleyDraft): string {
 			for (let i = link.attachedStart; i <= link.bodyIndex; i += 1) deleted.add(i);
 			continue;
 		}
-		const from = rename.get(link.from) ?? link.from;
-		const to = rename.get(link.to) ?? link.to;
+		const from = next.from === link.from ? rename.get(link.from) ?? link.from : next.from;
+		const to = next.to === link.to ? rename.get(link.to) ?? link.to : next.to;
 		const changed = from !== link.from || to !== link.to || next.dashed !== link.dashed
 			|| next.flow !== link.flow || next.label !== (link.label ?? "");
 		if (!changed) continue;
@@ -210,7 +216,7 @@ export function serializeWardley(doc: WardleyDoc, draft: WardleyDraft): string {
 			for (let i = evolve.attachedStart; i <= evolve.bodyIndex; i += 1) deleted.add(i);
 			continue;
 		}
-		const component = rename.get(evolve.component) ?? evolve.component;
+		const component = next.component === evolve.component ? rename.get(evolve.component) ?? evolve.component : next.component;
 		const changed = component !== evolve.component || next.target !== evolve.target || next.targetStyle !== evolve.targetStyle;
 		if (!changed) continue;
 		if (component !== evolve.component && next.target === evolve.target && next.targetStyle === evolve.targetStyle) {
@@ -244,17 +250,19 @@ export function serializeWardley(doc: WardleyDoc, draft: WardleyDraft): string {
 		}
 	}
 
-	const out: string[] = [];
+	// Carry the physical line endings with unchanged lines, including mixed-EOL pipelines.
+	const endings = doc.source.match(/\r?\n/g) ?? [];
+	const out = [...doc.leading, doc.keywordRaw].map((line, i) => line + (endings[i] ?? doc.eol));
 	for (let i = 0; i <= layout.body.length; i += 1) {
 		const before = insertBefore.get(i);
-		if (before) out.push(...before);
+		if (before) for (const line of before) out.push(line + doc.eol);
 		if (i < layout.body.length && !deleted.has(i)) {
 			const replacement = replacements.get(i);
-			if (replacement) out.push(...replacement);
-			else out.push(layout.body[i]);
+			const ending = endings[doc.leading.length + 1 + i] ?? doc.eol;
+			out.push((replacement?.join(doc.eol) ?? layout.body[i]) + ending);
 		}
 	}
-	out.push(...append);
-	const joined = [...doc.leading, doc.keywordRaw, ...out].join(doc.eol);
-	return joined + (doc.finalNewline && !joined.endsWith(doc.eol) ? doc.eol : "");
+	for (const line of append) out.push(line + doc.eol);
+	const joined = out.join("");
+	return doc.finalNewline ? joined : joined.replace(/\r?\n$/, "");
 }

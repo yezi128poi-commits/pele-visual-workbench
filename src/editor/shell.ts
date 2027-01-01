@@ -93,18 +93,7 @@ export interface PreviewViewportController {
 	fit(): void;
 	reset(): void;
 	zoomBy(factor: number): void;
-	preserveScale(svg: SVGSVGElement, anchor?: { x: number; y: number }): void;
 	readonly zoom: number;
-}
-
-function svgFrame(svg: SVGSVGElement, anchor?: { x: number; y: number }) {
-	const [x, y, width, height] = (svg.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
-	if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return null;
-	return {
-		width, height,
-		offsetX: anchor ? anchor.x - x - width / 2 : 0,
-		offsetY: anchor ? anchor.y - y - height / 2 : 0,
-	};
 }
 
 export function createPreviewPanel(
@@ -132,8 +121,6 @@ export function createPreviewPanel(
 	let zoom = 1;
 	let panX = 0;
 	let panY = 0;
-	let reference: NonNullable<ReturnType<typeof svgFrame>> | null = null;
-	let current: { svg: SVGSVGElement; geometry: NonNullable<ReturnType<typeof svgFrame>> } | null = null;
 	let drag: { pointerId: number; x: number; y: number; panX: number; panY: number } | null = null;
 	let releaseDrag: (() => void) | null = null;
 	const update = (): void => {
@@ -156,36 +143,7 @@ export function createPreviewPanel(
 		zoom = next;
 		update();
 	};
-	const positionStableSvg = (): void => {
-		if (!current || !reference) return;
-		const { svg, geometry } = current;
-		const unit = "var(--pg-preview-unit)";
-		svg.style.width = `calc(${geometry.width} * ${unit})`;
-		svg.style.height = `calc(${geometry.height} * ${unit})`;
-		svg.style.maxWidth = "none";
-		svg.style.maxHeight = "none";
-		svg.style.translate = `calc(${reference.offsetX - geometry.offsetX} * ${unit}) calc(${reference.offsetY - geometry.offsetY} * ${unit})`;
-	};
-	const setReference = (geometry: NonNullable<ReturnType<typeof svgFrame>>): void => {
-		reference = geometry;
-		frame.style.setProperty("--pg-preview-reference-width", String(geometry.width));
-		frame.style.setProperty("--pg-preview-reference-height", String(geometry.height));
-	};
-	const preserveScale: PreviewViewportController["preserveScale"] = (svg, anchor) => {
-		const geometry = svgFrame(svg, anchor);
-		if (!geometry) return;
-		current = { svg, geometry };
-		frame.classList.add("is-scale-stable");
-		if (!reference) setReference(geometry);
-		positionStableSvg();
-	};
 	const fit = (): void => {
-		if (current?.svg.parentElement === body) {
-			setReference(current.geometry);
-			positionStableSvg();
-			reset();
-			return;
-		}
 		const svg = body.querySelector("svg");
 		const bounds = svg?.getBoundingClientRect();
 		const size = runtime.win.getComputedStyle(body);
@@ -243,8 +201,7 @@ export function createPreviewPanel(
 		fitButton.removeEventListener("click", fit);
 		resetButton.removeEventListener("click", reset);
 		finishDrag();
-		current = null;
 	});
 	update();
-	return { panel, body, viewport: { fit, reset, zoomBy, preserveScale, get zoom() { return zoom; } } };
+	return { panel, body, viewport: { fit, reset, zoomBy, get zoom() { return zoom; } } };
 }

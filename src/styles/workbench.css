@@ -4,6 +4,8 @@
 	overflow: auto;
 }
 
+.pg-data-modal.pg-workbench .modal-content { overflow: hidden; }
+
 .pg-workbench,
 .pg-quad-workbench {
 	min-width: 0;

@@ -18,6 +18,8 @@ export interface WardleyStage {
 }
 
 export interface WardleyNode {
+	readonly readOnly?: boolean;
+	readonly nameLocked?: boolean;
 	id: string;
 	kind: WardleyKind;
 	name: string;
@@ -102,7 +104,17 @@ export interface WardleyNote {
 	attachedStart: number;
 }
 
+export interface WardleyReadOnlyBlock {
+	readonly readOnly: true;
+	readonly kind: string;
+	readonly line: number;
+	readonly endLine: number;
+	readonly raw: string;
+	readonly parent?: string;
+}
+
 export interface WardleyDoc {
+	readonly readOnlyBlocks: WardleyReadOnlyBlock[];
 	source: string;
 	eol: string;
 	finalNewline: boolean;
@@ -127,6 +139,8 @@ export interface WardleyDraftStage {
 }
 
 export interface WardleyDraftNode {
+	readonly readOnly?: boolean;
+	readonly nameLocked?: boolean;
 	id: string;
 	kind: WardleyKind;
 	name: string;
