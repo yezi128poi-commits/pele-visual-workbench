@@ -6,7 +6,7 @@
  * - 非点行（注释、空行、未识别的指令）原样保留；
  * - 只重写用户实际修改过的指令/点。
  *
- * classDef、:::class 和未知点样式键不在表单能力内，由 editCapability 退回源码。
+ * classDef、:::class 和未知点样式键由结构编辑器原样保留并提示。
  */
 import { NEWLINE } from "./text";
 import { leadingEnd } from "./dataModel";
@@ -29,7 +29,7 @@ export interface QuadrantPointLine extends QuadrantPointStyle {
 	className: string;
 	x: string;
 	y: string;
-	/** 点样式之后无法归类的片段；有值时不进表单。 */
+	/** 无法归类的样式片段由序列化器原样保留。 */
 	unsupported: string[];
 }
 
@@ -42,6 +42,7 @@ export interface QuadrantRow extends QuadrantPointStyle {
 	__raw: string;
 	__labelToken: string;
 	__className: string;
+	__unsupported: string[];
 	__o: string;
 }
 
@@ -126,7 +127,8 @@ export function parseQuadrantPointLine(line: string): QuadrantPointLine | null {
 	const unsupported: string[] = [];
 	const rest = suffix[3].trim();
 	if (rest) {
-		for (const part of rest.split(",")) {
+		// Separate keys without splitting the arguments of an unknown function value.
+		for (const part of rest.split(/,(?=\s*[\w-]+\s*:)/)) {
 			const token = part.trim();
 			if (!token) continue;
 			const colon = token.indexOf(":");
@@ -222,6 +224,7 @@ function makeRow(key: string, point: QuadrantPointLine, raw: string): QuadrantRo
 		__raw: raw.slice(point.indent).replace(/\s+$/, ""),
 		__labelToken: point.labelToken,
 		__className: point.className,
+		__unsupported: [...point.unsupported],
 		__o: JSON.stringify(original),
 		label: point.label,
 		x: point.x,
@@ -239,7 +242,13 @@ export function parseQuadrantTemplate(source: string): QuadrantParseResult {
 	const leading = lines.slice(0, start);
 	const keywordRaw = lines[start] ?? "quadrantChart";
 	const newline: "\n" | "\r\n" = source.includes("\r\n") ? "\r\n" : "\n";
-	const template: QuadrantTemplate = { leading, keywordRaw, newline, header: emptyHeader(), entries: [] };
+	const template: QuadrantTemplate = {
+		leading,
+		keywordRaw,
+		newline,
+		header: emptyHeader(),
+		entries: [],
+	};
 	const rows: QuadrantRow[] = [];
 	const issues: QuadrantParseResult["issues"] = [];
 	let pointCount = 0;
@@ -248,8 +257,11 @@ export function parseQuadrantTemplate(source: string): QuadrantParseResult {
 		const indent = indentOf(line);
 		const text = line.trim();
 		if (text && !text.startsWith("%%")) {
-			const classDefinition = /^classDef\b/i.test(text);
-			if (classDefinition) issues.push({ text, line: index + 1 });
+			if (/^classDef\b/i.test(text)) {
+				issues.push({ text, line: index + 1 });
+				template.entries.push({ kind: "other", raw: line, indent });
+				continue;
+			}
 			const directive = parseDirective(line, indent);
 			if (directive) {
 				template.entries.push(directive);
@@ -258,13 +270,14 @@ export function parseQuadrantTemplate(source: string): QuadrantParseResult {
 			}
 			const point = parseQuadrantPointLine(line);
 			if (point) {
-				if (!classDefinition && (point.className || point.unsupported.length)) issues.push({ text, line: index + 1 });
+				if (point.className || point.unsupported.length) issues.push({ text, line: index + 1 });
 				const key = "p" + pointCount;
 				pointCount += 1;
 				template.entries.push({ kind: "point", raw: line, indent, key });
 				rows.push(makeRow(key, point, line));
 				continue;
 			}
+			issues.push({ text, line: index + 1 });
 		}
 		template.entries.push({ kind: "other", raw: line, indent });
 	}
@@ -281,7 +294,7 @@ function rowMap(rows: QuadrantRow[]): Map<string, QuadrantRow> {
 }
 
 function rowChanged(row: QuadrantRow, original: Record<string, string>): boolean {
-	const keys: (keyof QuadrantRow)[] = ["label", "x", "y", "radius", "color", "strokeColor", "strokeWidth"];
+	const keys: Array<"label" | "x" | "y" | "radius" | "color" | "strokeColor" | "strokeWidth"> = ["label", "x", "y", "radius", "color", "strokeColor", "strokeWidth"];
 	for (const key of keys) {
 		if ((row[key] ?? "").trim() !== (original[key] ?? "").trim()) return true;
 	}
@@ -322,39 +335,26 @@ function styleSuffix(row: QuadrantRow): string {
 		if (/^\d+$/.test(strokeWidth)) strokeWidth += "px";
 		parts.push("stroke-width: " + strokeWidth);
 	}
+	parts.push(...(row.__unsupported ?? []));
 	return parts.join(", ");
 }
 
 function pointLine(row: QuadrantRow, original: Record<string, string>, raw: string): string {
-	const indent = " ".repeat(Number(row.__indent) || 4);
 	const labelChanged = (row.label ?? "").trim() !== (original.label ?? "").trim();
 	const label = labelChanged
-		? formatPointLabel((row.label ?? "").trim(), /^".*"$/.test(row.__labelToken ?? ""))
-		: row.__labelToken || formatPointLabel((row.label ?? "").trim(), false);
-	const className = row.__className ? ":::" + row.__className : "";
-	if (["radius", "color", "strokeColor", "strokeWidth"].every((key) =>
-		(row[key as keyof QuadrantPointStyle] ?? "").trim() === (original[key] ?? "").trim(),
-	)) {
-		const tokens = /^(\s*)(.*?)(\s*:\s*\[\s*)(-?\d+(?:\.\d+)?)(\s*,\s*)(-?\d+(?:\.\d+)?)(\s*\].*)$/.exec(raw);
-		if (tokens) {
-			const [, spacing, prefix, beforeX, , beforeY, , suffix] = tokens;
-			const classToken = className ? /\s*:::\s*[^\s:]+$/.exec(prefix)?.[0] ?? className : "";
-			return spacing + (labelChanged ? label + classToken : prefix) + beforeX + coordinate(row.x, original.x ?? "") +
-				beforeY + coordinate(row.y, original.y ?? "") + suffix;
-		}
-	}
-	const suffix = styleSuffix(row);
-	return (
-		indent +
-		label +
-		className +
-		": [" +
-		coordinate(row.x, original.x ?? "") +
-		", " +
-		coordinate(row.y, original.y ?? "") +
-		"]" +
-		(suffix ? " " + suffix : "")
+		? formatPointLabel(row.label.trim(), /^".*"$/.test(row.__labelToken))
+		: row.__labelToken;
+	const styleChanged = (["radius", "color", "strokeColor", "strokeWidth"] as const).some(
+		(key) => (row[key] ?? "").trim() !== (original[key] ?? "").trim(),
 	);
+	const tokens = /^(\s*)(.*?)(\s*:\s*\[\s*)(-?\d+(?:\.\d+)?)(\s*,\s*)(-?\d+(?:\.\d+)?)(\s*\])(.*)$/.exec(raw);
+	if (!tokens) return raw;
+	const [, spacing, prefix, beforeX, , beforeY, , close, tail] = tokens;
+	const classToken = row.__className ? /\s*:::\s*[^\s:]+$/.exec(prefix)?.[0] ?? ":::" + row.__className : "";
+	const suffix = styleChanged ? styleSuffix(row) : "";
+	const after = styleChanged ? (suffix ? " " + suffix : "") + tail.slice(tail.trimEnd().length) : tail;
+	return spacing + (labelChanged ? label + classToken : prefix) + beforeX + coordinate(row.x, original.x ?? "") +
+		beforeY + coordinate(row.y, original.y ?? "") + close + after;
 }
 
 function headerLine(key: QuadrantHeaderKey, value: string, indent: number): string {

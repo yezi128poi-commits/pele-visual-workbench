@@ -21,6 +21,7 @@ import * as timeline from "../src/timelineModel";
 import { TimelineModal } from "../src/timelineModal";
 import * as wardley from "../src/wardleyModel";
 import { WardleyModal } from "../src/wardleyModal";
+import { QuadrantWorkbenchModal } from "../src/quadrantWorkbenchModal";
 import * as xychart from "../src/xychartModel";
 import { installDomHelpers } from "./domHelpers";
 
@@ -49,7 +50,7 @@ function options(source: string) {
 it.each([
 	["flowchart LR\n A --> B", FlowEditorModal, () => vi.spyOn(appearance, "prepareFlowchart")],
 	["mindmap\n  root\n    child", MindmapModal, () => vi.spyOn(mindmap, "parseMindmap")],
-	["quadrantChart\n  A: [0.1, 0.5]", BuilderModal, () => vi.spyOn(quadrant, "parseQuadrantTemplate")],
+	["quadrantChart\n  A: [0.1, 0.5]", QuadrantWorkbenchModal, () => vi.spyOn(quadrant, "parseQuadrantTemplate")],
 	["xychart\n  bar [1, 2]", BuilderModal, () => vi.spyOn(xychart, "parseXychartTemplate")],
 	['pie\n  "A": 1', DataEditorModal, () => vi.spyOn(pie, "parsePie")],
 	["journey\n  section Plan\n    Work: 3", JourneyModal, () => vi.spyOn(journey, "parseJourney")],
@@ -108,7 +109,7 @@ it("falls back to original source when the registered editor cannot open", () =>
 it.each([
 	["flowchart LR\n A --> B", FlowEditorModal],
 	["mindmap\n  root\n    child", MindmapModal],
-	["quadrantChart\n  A: [0.1, 0.5]", BuilderModal],
+	["quadrantChart\n  A: [0.1, 0.5]", QuadrantWorkbenchModal],
 	['pie\n  "A": 1', DataEditorModal],
 	["journey\n  section Plan\n    Work: 3", JourneyModal],
 	["wardley-beta\n  component Work [0.5, 0.5]", WardleyModal],

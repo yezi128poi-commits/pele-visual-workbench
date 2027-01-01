@@ -107,6 +107,32 @@ describe("quadrant template", () => {
 		expect(out.replace(/\r\n/g, "")).not.toContain(NL);
 	});
 
+	it("keeps unknown point styles when an editable style or coordinate changes", () => {
+		const source = [
+			"quadrantChart",
+			"    A: [0.125, 0.876] color: #ff0000, opacity: 0.5",
+			"    classDef hot fill:#f00",
+			"    B:::hot: [0.2, 0.8]",
+			"    pluginDirective preserve this",
+		].join(NL);
+		const parsed = parseQuadrantTemplate(source);
+		const rows = parsed.rows;
+		rows[0].color = "#00ff00";
+		rows[1].x = "0.25";
+		const output = serializeQuadrant(parsed.template, headerOf(parsed.values), rows);
+		expect(output).toContain("A: [0.125, 0.876] color: #00ff00, opacity: 0.5");
+		expect(output).toContain("B:::hot: [0.25, 0.8]");
+		expect(output).toContain("classDef hot fill:#f00");
+		expect(output).toContain("pluginDirective preserve this");
+	});
+
+	it("preserves the final newline and reports non-empty unknown rows with physical lines", () => {
+		const source = ["quadrantChart", "    A: [0.2, 0.8]", "    extensionRow keep me", ""].join(NL);
+		const parsed = parseQuadrantTemplate(source);
+		expect(unsupportedQuadrantSyntax(source)).toEqual([{ text: "extensionRow keep me", line: 3 }]);
+		expect(serializeQuadrant(parsed.template, headerOf(parsed.values), parsed.rows)).toBe(source);
+	});
+
 	it("only rewrites the changed point, preserving other lines and style order", () => {
 		const parsed = QUADRANT_SPEC.parse?.(SAMPLE) ?? {};
 		const rows = editableRows(parsed, "rows");

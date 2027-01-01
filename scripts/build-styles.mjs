@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { transform } from "esbuild";
 
 // Keep the original cascade order, including the late layout and skin overrides.
@@ -27,6 +28,7 @@ const styleFiles = [
   "kanban.css",
   "timeline.css",
   "gantt.css",
+  "workbench.css",
 ];
 
 export const stylesOutput = new URL("../styles.css", import.meta.url);
@@ -42,4 +44,8 @@ export async function buildStyles() {
     logLevel: "warning",
   });
   return Buffer.from(code);
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  await writeFile(stylesOutput, await buildStyles());
 }

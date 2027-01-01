@@ -26,6 +26,7 @@ import { parseWardley, WardleyUnsupportedError, type WardleyDoc } from "./wardle
 import { KanbanUnsupportedError, parseKanban, type KanbanDoc } from "./kanbanModel";
 import { parseTimeline, TimelineUnsupportedError, type TimelineDoc } from "./timelineModel";
 import { parseGantt, GanttUnsupportedError, type GanttDoc } from "./ganttModel";
+import { parseQuadrantTemplate, type QuadrantParseResult } from "./quadrantModel";
 
 /** 点击铅笔后实际会打开的编辑器。 */
 type EditorInput = {
@@ -38,6 +39,7 @@ type EditorInput = {
 	kanban: KanbanDoc;
 	timeline: TimelineDoc;
 	gantt: GanttDoc;
+	quadrant: QuadrantParseResult;
 	none: null;
 };
 
@@ -159,6 +161,18 @@ export function capabilityFor(source: string): Capability {
 			const unknown = issue ? [{ text: issue.text, line: issue.line }] : [];
 			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown, reason };
 		}
+	}
+	if (kind === "quadrantchart") {
+		const initial = parseQuadrantTemplate(source);
+		return {
+			editor: "quadrant",
+			initial,
+			mode: "structure",
+			kind,
+			safety: initial.issues.length > 0 ? "partial" : "full",
+			unknown: initial.issues,
+			reason: "",
+		};
 	}
 	if (kind === "timeline") {
 		try {

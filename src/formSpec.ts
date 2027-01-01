@@ -235,7 +235,7 @@ export const QUADRANT_SPEC: FormSpec = {
 			type: "rows",
 			get label() { return t("点位列表"); },
 			get addLabel() { return t("添加点"); },
-			get help() { return t("点颜色 / 描边颜色写 #rrggbb；描边粗细写 3px（只写 3 会自动补 px）。描边颜色要配合描边粗细才会显示。带 classDef、::: 或未识别样式键的图会改用源码编辑。"); },
+			get help() { return t("点颜色 / 描边颜色写 #rrggbb；描边粗细写 3px（只写 3 会自动补 px）。描边颜色要配合描边粗细才会显示。带 classDef、::: 或未识别样式键的图会在结构编辑中原样保留。"); },
 			columns: [
 				{ key: "label", get label() { return t("点名称"); }, type: "text", get placeholder() { return t("离线导出"); } },
 				{ key: "x", get label() { return t("X 位置"); }, type: "number", placeholder: "0.3" },

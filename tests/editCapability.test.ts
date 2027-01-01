@@ -3,8 +3,8 @@ import { GALLERY2 } from "../src/gallery2";
 import { capabilityFor, editModeOf } from "../src/editCapability";
 import { detectKind } from "../src/dataModel";
 
-const FORM_TYPES = new Set(["pie", "quadrantChart", "xychart", "journey", "wardley-beta"]);
-const STRUCTURE_TYPES = new Set(["flowchart", "gantt", "mindmap", "kanban", "timeline"]);
+const FORM_TYPES = new Set(["pie", "xychart", "journey", "wardley-beta"]);
+const STRUCTURE_TYPES = new Set(["flowchart", "gantt", "mindmap", "kanban", "timeline", "quadrantChart"]);
 
 describe("editCapability（模板标记与真实编辑入口共用一处判定）", () => {
 	it("每个画廊模板都能判出编辑方式，且覆盖结构/表单/源码三类", () => {
@@ -13,17 +13,17 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			const cap = capabilityFor(item.source);
 			seen.add(cap.mode);
 			expect(cap.mode, item.type).toMatch(/^(structure|form|source)$/);
-			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|gantt|none)$/);
+			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|gantt|quadrant|none)$/);
 		}
 		expect(seen).toEqual(new Set(["structure", "form", "source"]));
 	});
 
-	it("flowchart / mindmap / kanban / timeline 使用结构编辑器", () => {
+	it("flowchart / mindmap / kanban / timeline / quadrantChart 使用结构编辑器", () => {
 		const structure = GALLERY2.filter((item) => editModeOf(item.source) === "structure");
-		expect(structure.map((item) => item.type).sort()).toEqual(["flowchart", "gantt", "kanban", "mindmap", "timeline"]);
+		expect(structure.map((item) => item.type).sort()).toEqual(["flowchart", "gantt", "kanban", "mindmap", "quadrantChart", "timeline"]);
 	});
 
-	it("pie / quadrantChart 走表单编辑", () => {
+	it("quadrantChart 走结构编辑，pie / xychart 等走表单编辑", () => {
 		const form = GALLERY2.filter((item) => editModeOf(item.source) === "form");
 		expect(form.map((item) => item.type).sort()).toEqual([...FORM_TYPES].sort());
 		for (const item of form) {
@@ -151,14 +151,14 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 		expect(cap).toMatchObject({ editor: "flowchart", initial: { appearance: { issue: null } } });
 	});
 
-	it("象限图的点样式现在进表单，只有未覆盖的 class/未知样式退回源码", () => {
+	it("象限图的已知点样式完整结构编辑，高级行进入 partial 安全编辑", () => {
 		const styled = [
 			"quadrantChart",
 			"    title 风险",
 			"    x-axis 低 --> 高",
 			"    项目A: [0.7, 0.8] radius: 8, color: #ff0000, stroke-width: 3px",
 		].join("\n");
-		expect(capabilityFor(styled)).toMatchObject({ editor: "builder", mode: "form", kind: "quadrantchart" });
+		expect(capabilityFor(styled)).toMatchObject({ editor: "quadrant", mode: "structure", kind: "quadrantchart", safety: "full" });
 
 		const classDef = [
 			"quadrantChart",
@@ -166,9 +166,9 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			"    项目A:::hot: [0.7, 0.8]",
 		].join("\n");
 		const cap = capabilityFor(classDef);
-		expect(cap).toMatchObject({ editor: "none", mode: "source", kind: "quadrantchart", safety: "partial" });
+		expect(cap).toMatchObject({ editor: "quadrant", mode: "structure", kind: "quadrantchart", safety: "partial" });
 		expect(cap.unknown.map((item) => item.line)).toEqual([2, 3]);
-		expect(cap.reason).toContain("源码编辑");
+		expect(cap.reason).toBe("");
 	});
 
 	it("普通 xychart 走表单，点标签和未识别指令退回源码", () => {
@@ -225,7 +225,7 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 		expect(capabilityFor(["timeline", "    2026 : 事件"].join("\n"))).toMatchObject({ editor: "timeline", mode: "structure" });
 		expect(capabilityFor(["timeline TD", "    2026 : 事件"].join("\n"))).toMatchObject({ editor: "timeline", mode: "structure" });
 		expect(capabilityFor(["kanban", "    待办", "        [卡片]"].join("\n"))).toMatchObject({ editor: "kanban", mode: "structure" });
-		expect(capabilityFor(["quadrantChart", "    title 风险", "    项目A: [0.7, 0.8]"].join("\n"))).toMatchObject({ editor: "builder", mode: "form" });
+		expect(capabilityFor(["quadrantChart", "    title 风险", "    项目A: [0.7, 0.8]"].join("\n"))).toMatchObject({ editor: "quadrant", mode: "structure", safety: "full" });
 	});
 
 	it("象限图的注释和标签里的样式词不会误判为高级语法", () => {
@@ -236,7 +236,7 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			"    color: red: [0.3, 0.6]",
 			"    项目B: [0.7, 0.8] RADIUS: 8, color: #ff0000",
 		].join("\n");
-		expect(capabilityFor(source)).toMatchObject({ editor: "builder", mode: "form", kind: "quadrantchart" });
+		expect(capabilityFor(source)).toMatchObject({ editor: "quadrant", mode: "structure", kind: "quadrantchart", safety: "full" });
 	});
 
 	it("缺少 quadrantChart 类型行时退回源码，不误判成象限表单", () => {
@@ -252,10 +252,10 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 		expect(capabilityFor(source)).toMatchObject({ editor: "none", mode: "source" });
 	});
 
-	it("象限图的未知点样式按物理行号退回源码", () => {
+	it("象限图的未知点样式按物理行号进入 partial 结构编辑", () => {
 		const source = ["quadrantChart", "    %% 注释", "    项目A: [0.7, 0.8] foo: bar"].join("\n");
 		const cap = capabilityFor(source);
-		expect(cap).toMatchObject({ editor: "none", mode: "source", safety: "partial" });
+		expect(cap).toMatchObject({ editor: "quadrant", mode: "structure", safety: "partial" });
 		expect(cap.unknown.map((item) => item.line)).toEqual([3]);
 	});
 });

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "build:styles": "node scripts/build-styles.mjs",
     "check:cycles": "node scripts/check-cycles.mjs",
     "check:styles": "node scripts/check-styles.mjs",
     "lint": "biome lint .",

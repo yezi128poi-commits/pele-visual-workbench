@@ -1,0 +1,227 @@
+/* New native-SVG workbenches only. Keep the stage rules out of legacy modals. */
+.pg-workbench .modal-content {
+	container-type: inline-size;
+	overflow: auto;
+}
+
+.pg-workbench,
+.pg-quad-workbench {
+	min-width: 0;
+	min-height: 0;
+}
+
+.pg-quad-workbench .pg-quad-workbench-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(250px, 310px);
+	gap: 12px;
+	min-width: 0;
+	flex: 1 1 0;
+	grid-template-rows: minmax(0, 1fr);
+	min-height: 160px;
+	margin: 0 16px;
+}
+
+.pg-quad-workbench .pg-quad-stage-wrap {
+	position: relative;
+	min-width: 0;
+	min-height: 0;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-surface);
+	overflow: hidden;
+}
+
+.pg-workbench .pg-stage {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	touch-action: none;
+	user-select: none;
+	cursor: grab;
+}
+
+.pg-workbench .pg-svg-slot,
+.pg-workbench .pg-stage svg.pele,
+.pg-workbench .pg-stage svg.pg-overlay {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	transform-origin: 0 0;
+}
+
+.pg-workbench .pg-stage svg.pele {
+	display: block;
+}
+
+.pg-workbench .pg-stage svg.pg-overlay {
+	z-index: 2;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.pg-workbench .pg-stage.pg-stale .pg-svg-slot {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+.pg-quad-workbench .pg-quad-status:not(:empty) {
+	margin: 4px 16px;
+	font-size: var(--font-ui-small);
+	color: var(--pg-color-warning-text);
+	overflow-wrap: anywhere;
+}
+
+.pg-quad-workbench .pg-quad-toolbar-hint {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-quad-workbench .pg-quad-banner-host {
+	max-height: 14vh;
+	overflow: auto;
+}
+
+.pg-quad-workbench .pg-footer {
+	flex-wrap: wrap;
+}
+
+.pg-quad-workbench .pg-quad-toolbar,
+.pg-quad-workbench .pg-quad-toolbar-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.pg-quad-workbench .pg-quad-toolbar {
+	justify-content: space-between;
+	padding: 8px 16px;
+}
+
+.pg-quad-workbench .pg-title-slot {
+	margin: 0;
+	flex: 1 1 200px;
+}
+
+.pg-quad-workbench .pg-quad-inspector {
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	padding: 12px;
+	border: 1px solid var(--pg-border);
+	border-radius: var(--pg-radius);
+	background: var(--pg-surface);
+}
+
+.pg-quad-workbench .pg-quad-inspector-fields {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.pg-quad-workbench .pg-quad-inspector-fields .is-wide {
+	grid-column: 1 / -1;
+}
+
+.pg-quad-workbench .pg-quad-inspector-field {
+	min-width: 0;
+}
+
+.pg-quad-workbench .pg-quad-inspector-field .pg-input {
+	width: 100%;
+}
+
+.pg-quad-workbench .pg-quad-source-drawer:not([hidden]) {
+	display: flex;
+	flex-direction: column;
+	flex: 0 1 clamp(96px, 23vh, 220px);
+	min-height: 80px;
+	margin: 6px 16px;
+}
+
+.pg-quad-workbench h3 {
+	margin: 0 0 6px;
+	font-size: var(--font-ui-small);
+}
+
+.pg-quad-workbench .pg-quad-source-drawer textarea {
+	width: 100%;
+	flex: 1 1 auto;
+	min-height: 0;
+	resize: none;
+	font-family: var(--font-monospace);
+	line-height: 1.5;
+}
+
+.pg-quad-workbench .pg-quad-list {
+	display: grid;
+	gap: 4px;
+	margin: 0 0 10px;
+	padding: 0;
+	list-style: none;
+}
+
+.pg-quad-workbench .pg-quad-list button {
+	width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	height: auto;
+	text-align: left;
+}
+
+.pg-quad-workbench .pg-quad-point-preview {
+	fill: var(--interactive-accent);
+	stroke: var(--background-primary);
+	stroke-width: 2px;
+}
+
+.pg-quad-workbench .pg-quad-crosshair {
+	stroke: var(--interactive-accent);
+	stroke-dasharray: 3 3;
+	stroke-width: 1px;
+}
+
+.pg-quad-workbench .pg-quad-coordinate-badge {
+	fill: var(--background-primary);
+	stroke: var(--interactive-accent);
+	stroke-width: 1px;
+}
+
+.pg-quad-workbench .pg-quad-coordinate-text {
+	fill: var(--text-normal);
+	font-size: 12px;
+	stroke: none;
+}
+
+.pg-quad-workbench .pele-point {
+	cursor: move;
+}
+
+.pg-quad-workbench :is(.pele-axis-labels, .pele-title, .pele-quadrant) text {
+	cursor: text;
+}
+
+.pg-quad-workbench .pele-point.is-workbench-dragging {
+	opacity: 0.4;
+}
+
+@container (max-width: 900px) {
+	.pg-quad-workbench .pg-quad-workbench-body {
+		grid-template-columns: minmax(0, 1fr) minmax(200px, 35%);
+		gap: 6px;
+	}
+
+	.pg-quad-workbench .pg-quad-toolbar-hint {
+		display: none;
+	}
+}
+
+@container (max-width: 560px) {
+	.pg-quad-workbench .pg-quad-workbench-body {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: 3fr 2fr;
+		min-height: 280px;
+	}
+}

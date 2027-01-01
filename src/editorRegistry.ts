@@ -14,6 +14,7 @@ import { SourceModal } from "./sourceModal";
 import { NEWLINE } from "./text";
 import { TimelineModal } from "./timelineModal";
 import { WardleyModal } from "./wardleyModal";
+import { QuadrantWorkbenchModal } from "./quadrantWorkbenchModal";
 
 interface BlockEditorOptions extends EditorModalOptions {
 	source: string;
@@ -39,6 +40,7 @@ const editors: EditorRoutes = {
 	kanban: ({ initial }, options) => new KanbanModal({ ...options, initial }),
 	timeline: ({ initial }, options) => new TimelineModal({ ...options, initial }),
 	gantt: ({ initial }, options) => new GanttModal({ ...options, initial }),
+	quadrant: ({ initial }, options) => new QuadrantWorkbenchModal({ ...options, initial }),
 };
 
 function createEditor<K extends Exclude<EditorKind, "none">>(
