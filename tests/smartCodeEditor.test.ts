@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
+import { EditorView } from "@codemirror/view";
 import { testRuntime } from "./cm6Fixture";
 import { createSmartCodeEditor } from "../src/editor/smartCodeEditor";
 import { guideFor } from "../src/syntaxGuides";
@@ -90,4 +91,64 @@ it("keeps ghost hints off nonempty lines", () => {
 		editor.scrollToLine(2);
 		expect(document.querySelector(".pg-code-ghost")).toBeNull();
 	} finally { editor.dispose(); }
+});
+
+it.each([true, false])("coalesces physical line changes, preserves errors, and disposes subscriptions (CM6 %s)", async cm => {
+	const original = "eventmodeling\r\ndata Save {\r\n    \r\n}";
+	const onChange = vi.fn();
+	const editor = createSmartCodeEditor(document.body, {
+		value: original, guide: guideFor(original), runtime: cm ? testRuntime() : null, onChange,
+	});
+	const listener = vi.fn();
+	const off = editor.onCursorLineChange(listener);
+	const tick = () => new Promise(resolve => window.requestAnimationFrame(resolve));
+	try {
+		expect(editor.isCm6Active()).toBe(cm);
+		editor.scrollToLine(2);
+		editor.scrollToLine(3, { caretOnly: true });
+		editor.setFocusLine(3);
+		editor.setErrorLine(3);
+		await tick();
+		expect(listener.mock.calls).toEqual([[3]]);
+		expect(document.querySelector(".pg-smart-focus-line")).toBeTruthy();
+		if (cm) {
+			expect(document.querySelector(".pg-smart-focus-line.pg-code-error .pg-code-ghost")?.textContent).toContain("price: number");
+		} else expect(document.querySelector("textarea")?.getAttribute("aria-invalid")).toBe("true");
+		editor.setFocusLine(null);
+		expect(document.querySelector(".pg-smart-focus-line")).toBeNull();
+		if (cm) {
+			expect(document.querySelector(".pg-code-error")).toBeTruthy();
+			const view = EditorView.findFromDOM(document.querySelector(".cm-content")!)!;
+			view.dispatch({ selection: { anchor: view.state.doc.line(2).from } });
+		} else {
+			const area = document.querySelector("textarea")!;
+			area.setSelectionRange(15, 15);
+			area.dispatchEvent(new Event("selectionchange"));
+		}
+		await tick();
+		expect(listener.mock.calls).toEqual([[3], [2]]);
+		editor.setFocusLine(2);
+		if (cm) {
+			const view = EditorView.findFromDOM(document.querySelector(".cm-content")!)!;
+			view.dispatch({ selection: { anchor: view.state.doc.line(2).from + 1 } });
+		} else {
+			const area = document.querySelector("textarea")!;
+			area.setSelectionRange(16, 16);
+			area.dispatchEvent(new Event("selectionchange"));
+		}
+		expect(document.querySelector(".pg-smart-focus-line")).toBeNull();
+		editor.scrollToLine(2);
+		await tick();
+		expect(listener).toHaveBeenCalledTimes(2);
+		expect(onChange).not.toHaveBeenCalled();
+		expect(editor.getValue()).toBe(original);
+		off();
+		editor.scrollToLine(1);
+		await tick();
+		expect(listener).toHaveBeenCalledTimes(2);
+		editor.onCursorLineChange(listener);
+		editor.scrollToLine(4);
+	} finally { editor.dispose(); }
+	await tick();
+	expect(listener).toHaveBeenCalledTimes(2);
 });

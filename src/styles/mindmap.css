@@ -13,7 +13,7 @@
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 4px;
-	padding: 2px 2px 6px;
+	padding: 2px 16px 6px;
 	border-bottom: 1px solid var(--background-modifier-border);
 }
 
@@ -45,6 +45,7 @@
 }
 
 .pg-mm-help {
+	margin-inline: 16px;
 	flex: 0 1 auto;
 	max-height: 24vh;
 	overflow: auto;
@@ -64,6 +65,7 @@
 }
 
 .pg-mm-split {
+	margin-inline: 16px;
 	display: flex;
 	flex: 1 1 auto;
 	min-height: 0;

@@ -7,6 +7,7 @@ import { SourceSession, type SourceCheck } from "./sourceSession";
 import { decideCommit, saveFailureMessage, type SaveOutcome } from "./editSession";
 import { applySequenceAction, sequenceActions, type AssistAction } from "./sourceAssist";
 import { createSmartCodeEditor, type SmartCodeEditor } from "./editor/smartCodeEditor";
+import { bindSourceFocusSync } from "./editor/sourceFocusSync";
 import { guideFor, type SyntaxGuide } from "./syntaxGuides";
 import { wizardExample } from "./syntaxWizards";
 import { AssistModal } from "./assistModal";
@@ -40,6 +41,7 @@ export class SourceModal extends Modal {
 	private guide?: SyntaxGuide | null;
 	private status!: StatusBar;
 	private previewBody!: HTMLElement;
+	private focusSync!: ReturnType<typeof bindSourceFocusSync>;
 	private saveBtn: HTMLButtonElement | null = null;
 	private host: EditorModalHost | null = null;
 
@@ -67,7 +69,8 @@ export class SourceModal extends Modal {
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
 			size: { width: "min(1120px, 94vw)", height: "min(760px, 88vh)" },
-			getExport: () => ({ source: this.editor.getValue(), svgEl: this.previewBody.classList.contains("pg-stale") ? null : this.previewBody.querySelector<SVGSVGElement>("svg.pele") }),
+			// EditorRuntime supplies the skin scope. Snapshots use a fresh render of the draft.
+			getExport: () => ({ source: this.editor.getValue(), svgEl: null }),
 		});
 		this.host = host;
 		const runtime = host.runtime;
@@ -85,7 +88,10 @@ export class SourceModal extends Modal {
 		left.createDiv({ cls: "pg-source-hint", text: t("左侧是原文，右侧是 Pele 实时预览；保存只写这一段 Mermaid。") });
 		this.editor = createSmartCodeEditor(left, {
 			value: this.session.text,
-			onChange: () => runtime.schedulePreview(240, () => this.refresh()),
+			onChange: () => {
+				this.focusSync.invalidate();
+				runtime.schedulePreview(240, () => this.refresh());
+			},
 		});
 		if (guideFor(this.session.text)?.kind === "packet") {
 			this.editor.setValue(this.session.text, { cursorAtEnd: true });
@@ -94,6 +100,8 @@ export class SourceModal extends Modal {
 
 		const right = split.createDiv({ cls: "pg-source-preview-col" });
 		this.previewBody = createPreviewPanel(right, undefined, runtime).body;
+		this.focusSync = bindSourceFocusSync(this.previewBody, this.editor);
+		runtime.onDispose(() => this.focusSync.dispose());
 
 		createFooter(contentEl, [
 			host.exportAction(),
@@ -141,7 +149,7 @@ export class SourceModal extends Modal {
 			if (!result.ok) return result.error ?? t("插入失败");
 			this.insertLine(result.code, true);
 			return null;
-		}).open();
+		}, this.editor.getCursorLine()).open();
 	}
 
 	/** 校验 + 预览 + 状态条 + 脏标记一起刷新。 */
@@ -176,7 +184,7 @@ export class SourceModal extends Modal {
 			button.addEventListener("click", () => {
 				const { keyword, label, description, fields, build, code } = snippet;
 				if (fields && build) {
-					const hint = wizardExample(snippet, this.editor.getValue()).trim() || description;
+					const hint = wizardExample(snippet, this.editor.getValue(), this.editor.getCursorLine()).trim() || description;
 					this.openAssist({ id: keyword, label, hint, fields, build });
 				} else this.insertLine(code);
 			});
@@ -213,8 +221,9 @@ export class SourceModal extends Modal {
 	private render(text: string, lines: number): boolean {
 		try {
 			const out = this.opts.pele.render(text);
-			mountSvg(this.previewBody, out.svg);
+			const svg = mountSvg(this.previewBody, out.svg);
 			this.previewBody.classList.remove("pg-stale");
+			this.focusSync.mount(svg, text, this.guide?.kind ?? "");
 			this.status.set("ok", t("源码有效 · %s 行").replace("%s", String(lines)));
 			this.setSaveEnabled(true);
 			return true;
@@ -231,6 +240,7 @@ export class SourceModal extends Modal {
 	}
 
 	private showPreviewError(message: string): void {
+		this.focusSync.invalidate();
 		if (this.previewBody.querySelector("svg.pele")) {
 			this.previewBody.classList.add("pg-stale");
 			return;

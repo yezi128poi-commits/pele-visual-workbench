@@ -85,6 +85,10 @@
 
 .pg-source-modal .pg-source-guide pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pg-source-modal .pg-preview-body.pg-stale { opacity: 0.4; }
+.pg-source-modal .pg-preview-body svg.pele .pg-svg-focus {
+	filter: drop-shadow(0 0 2px var(--interactive-accent))
+		drop-shadow(0 0 5px color-mix(in srgb, var(--interactive-accent) 40%, transparent));
+}
 
 .pg-source-preview-col {
 	min-width: 0;
@@ -152,9 +156,32 @@
 .pg-assist-title { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .pg-assist-btn { font-size: var(--font-ui-smaller); padding: 4px 10px; border-radius: var(--pg-radius); background: var(--background-secondary); border: 1px solid var(--background-modifier-border); color: var(--text-normal); cursor: pointer; }
 .pg-assist-btn:hover { background: var(--background-modifier-hover); border-color: var(--interactive-accent); }
-.pg-assist-modal .pg-assist-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); margin: 2px 0 12px; }
-.pg-assist-form { display: flex; flex-direction: column; gap: 10px; }
-.pg-assist-field { display: flex; flex-direction: column; gap: 4px; }
+.pg-assist-modal .modal-content { height: auto; }
+.pg-assist-body {
+	min-height: 0;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	padding: 14px 20px 18px;
+}
+.pg-assist-hint {
+	margin-bottom: 14px;
+	padding: 9px 12px;
+	border-radius: var(--pg-radius);
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	line-height: 1.5;
+	white-space: pre-wrap;
+}
+.pg-assist-form { display: flex; flex-direction: column; gap: 12px; }
+.pg-assist-field { display: flex; flex-direction: column; gap: 6px; }
 .pg-assist-label { font-size: var(--font-ui-smaller); color: var(--text-muted); }
-.pg-assist-input { width: 100%; box-sizing: border-box; }
+.pg-assist-field .pg-assist-input {
+	width: 100%;
+	min-width: 0;
+	min-height: 34px;
+	box-sizing: border-box;
+	padding: 6px 10px;
+}
+.pg-assist-field select.pg-assist-input { padding-inline-end: 30px; }
 .pg-assist-error { margin-top: 10px; color: var(--text-error); font-size: var(--font-ui-smaller); }

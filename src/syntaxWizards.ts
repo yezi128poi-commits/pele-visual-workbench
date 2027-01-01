@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { dataCards } from "./editor/sourceContext";
 
 export type AssistFieldKind = "text" | "select" | "number";
 export interface AssistField {
@@ -8,7 +9,7 @@ export interface AssistField {
 	placeholder?: string;
 	options?: Array<{ value: string; label: string }>;
 	default?: string;
-	defaultValue?: (source: string) => string;
+	defaultValue?: (source: string, cursorLine?: number) => string;
 	required?: boolean;
 	validate?: (value: string) => string | null;
 	encode?: (value: string) => string;
@@ -40,11 +41,11 @@ function id(key: string, label: string, example: string) {
 	});
 }
 
-export function wizardExample(entry: SyntaxSnippet, source: string): string {
+export function wizardExample(entry: SyntaxSnippet, source: string, cursorLine?: number): string {
 	if (!entry.fields || !entry.build) return entry.code;
 	const values: Values = {};
 	for (const f of entry.fields) {
-		values[f.key] = f.defaultValue?.(source) ?? f.default ?? f.options?.[0]?.value ?? f.placeholder ?? "";
+		values[f.key] = f.defaultValue?.(source, cursorLine) ?? f.default ?? f.options?.[0]?.value ?? f.placeholder ?? "";
 	}
 	const result = entry.build(values, source);
 	return result.ok ? result.code : "";
@@ -113,6 +114,23 @@ function frame(keyword: string, label: string, detail: string) {
 		const entity = named ? name : "Step" + id;
 		return [keyword, id, type, entity, view && "[[" + view + "]]", !named && '"' + name + '"'].filter(Boolean).join(" ");
 	}, "timeframe 03 event Created", detail);
+}
+
+function dataCard() {
+	return wizard("data", t("新增数据卡"), [
+		field("name", t("数据卡名"), "AddItem01", {
+			defaultValue: (source, cursorLine) => dataCards(source, cursorLine).next ?? "",
+			validate: name => /^[A-Za-z]\w*$/.test(name) ? null : t("标识请用英文字母开头，后面可加数字或下划线。"),
+		}),
+		field("field", t("字段名"), "description", {
+			validate: key => /[:{}]/.test(key) ? t("字段名不能包含冒号或花括号。") : null,
+		}),
+		field("value", t("字段值或类型"), t("'订单说明'")),
+	], ({ name, field, value }, source) => {
+		if (dataCards(source).defined.has(name)) return { ok: false, error: t("数据卡已存在，请换一个名称。") };
+		// Pele 1.13 requires the closing brace to start at column one.
+		return { ok: true, code: "data " + name + " {\n    " + field + ": " + value + "\n}" };
+	}, "eventmodeling\ntimeframe 01 command AddItem [[AddItem01]]");
 }
 
 function requirementIds(source: string) {
@@ -195,6 +213,7 @@ export function syntaxWizards(): Record<string, SyntaxSnippet[]> {
 		eventmodeling: [
 			frame("timeframe", t("新增时间框"), t("时间框步骤")),
 			frame("resetframe", t("重置时间框"), t("重置时间框")),
+			dataCard(),
 		],
 		packet: [packet()],
 		sankey: [sankey()],

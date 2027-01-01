@@ -299,7 +299,7 @@
 
 .pg-inspector {
 	flex: 0 0 272px;
-	padding: 10px 10px 24px;
+	padding: 10px 12px 24px;
 	border-left: 1px solid var(--pg-border);
 	background: var(--pg-panel);
 	overflow-y: auto;

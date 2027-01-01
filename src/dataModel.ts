@@ -13,7 +13,7 @@ export type DataKind = "pie" | "gantt" | "timeline" | "kanban" | "quadrantchart"
  * 找到图表关键字所在行：先跳过空行与 `%%` 注释，再把一段完整 frontmatter 当作头部。
  * 没有闭合 `---` 时不当作 frontmatter，避免把损坏的源码整段吞掉。
  */
-export function leadingEnd(lines: string[]): number {
+export function leadingEnd(lines: readonly string[]): number {
 	let i = 0;
 	const skipBlankAndComments = (): void => {
 		while (i < lines.length && (lines[i].trim() === "" || lines[i].trim().startsWith("%%"))) i += 1;

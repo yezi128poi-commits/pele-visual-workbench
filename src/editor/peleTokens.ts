@@ -4,7 +4,7 @@ const keywords = new Set((
 	"requirementDiagram classDiagram classDiagram-v2 erDiagram gitGraph C4Context C4Container C4Component C4Dynamic C4Deployment " +
 	"architecture block cynefin ishikawa swimlane railroad railroad-ebnf venn radar sankey quadrantChart xychart " +
 	"pie gantt timeline journey mindmap packet kanban eventmodeling wardley usecase agentflow treemap " +
-	"timeframe resetframe tf title direction config section subgraph end classDef class requirement participant " +
+	"timeframe resetframe tf data title direction config section subgraph end classDef class requirement participant " +
 	"note loop alt else par critical opt break rect style state axis bar line task commit branch checkout merge " +
 	"activate deactivate autonumber person system system_db container component rel curve rule flow junction icon " +
 	"accTitle accDescr x-axis y-axis dateFormat showData columns anchor evolve as over click linkStyle " +

@@ -1,6 +1,7 @@
 import type { EditorState, Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { createPeleStreamToken, peleTokens } from "./peleTokens";
+import { resolveContextGhostHint, sourceRows, type SourceRow } from "./sourceContext";
 import { wizardExample } from "../syntaxWizards";
 import { t } from "../i18n";
 import type { SyntaxGuide } from "../syntaxGuides";
@@ -9,9 +10,11 @@ import { loadCm6Runtime, type Cm6Runtime } from "./cm6Runtime";
 export interface SmartCodeEditor {
 	getValue(): string;
 	getCursorLine(): number;
+	onCursorLineChange(listener: (line: number) => void): () => void;
+	setFocusLine(line: number | null): void;
 	setValue(text: string, options?: { cursorAtEnd?: boolean }): void;
 	insertSnippet(snippet: string, options?: { asLine?: boolean; literal?: boolean }): void;
-	scrollToLine(line: number): void;
+	scrollToLine(line: number, options?: { caretOnly?: boolean }): void;
 	setErrorLine(line: number | null): void;
 	setGuide(guide: SyntaxGuide | null): void;
 	focus(): void;
@@ -46,7 +49,7 @@ function lineAt(text: string, number: number) {
 }
 
 // Both editors expose LF offsets. getValue restores the original file's line endings.
-function insertLine(source: string, head: number, snippet: string) {
+function insertLine(source: string, head: number, snippet: string, columnOne: boolean) {
 	const start = head === 0 ? 0 : source.lastIndexOf("\n", head - 1) + 1;
 	const next = source.indexOf("\n", head);
 	const end = next < 0 ? source.length : next;
@@ -58,7 +61,7 @@ function insertLine(source: string, head: number, snippet: string) {
 	const current = indentOf(line);
 	const neighbor = source.slice(0, start).trimEnd().split("\n").pop() ?? "";
 	const body = source.slice(end).match(/^\n(?:[ \t]*\n)*([ \t]+)\S/);
-	const indent = current || (blank && indentOf(neighbor)) || body?.[1] || base;
+	const indent = columnOne ? "" : current || (blank && indentOf(neighbor)) || body?.[1] || base;
 	const inserted = lines.map(part => {
 		const relative = part.startsWith(base) ? part.slice(base.length) : part;
 		return indent + relative;
@@ -66,11 +69,26 @@ function insertLine(source: string, head: number, snippet: string) {
 	return { from: blank ? start : end, to: end, text: blank ? inserted : "\n" + inserted };
 }
 
-function codeExtensions(cm: Cm6Runtime, guide: () => SyntaxGuide | null, onChange: () => void) {
+function codeExtensions(cm: Cm6Runtime, guide: () => SyntaxGuide | null, onChange: () => void, onCursor: () => void) {
 	const { EditorView, Decoration, WidgetType, keymap, lineNumbers } = cm.view;
 	const { StateEffect, StateField } = cm.state;
 	const error = StateEffect.define<number | null>();
+	const focusLine = StateEffect.define<number | null>();
+	const focusField = StateField.define<ReturnType<typeof Decoration.set>>({
+		create: () => Decoration.none,
+		update(previous, tr) {
+			for (const effect of tr.effects) {
+				if (!effect.is(focusLine)) continue;
+				const n = effect.value;
+				if (!n || n < 1 || n > tr.newDoc.lines) return Decoration.none;
+				return Decoration.set([Decoration.line({ class: "pg-smart-focus-line" }).range(tr.newDoc.line(n).from)]);
+			}
+			return tr.docChanged || tr.selection ? Decoration.none : previous;
+		},
+		provide: field => EditorView.decorations.from(field),
+	});
 	const refreshGuide = StateEffect.define<null>();
+	let context: { doc: EditorState["doc"]; kind: string; lines: string[]; rows: SourceRow[] } | undefined;
 	const errorField = StateField.define<number | null>({
 		create: () => null,
 		update(value, transaction) {
@@ -104,10 +122,15 @@ function codeExtensions(cm: Cm6Runtime, guide: () => SyntaxGuide | null, onChang
 			ranges.push(Decoration.line({ class: "pg-code-error" }).range(state.doc.line(invalid).from));
 		}
 		const line = state.doc.lineAt(state.selection.main.head);
-		const hint = state.doc.length > 0 && state.selection.main.empty && !line.text.trim()
-			? guide()?.lineHints.find(item => item.pattern.test(line.text))?.text
-			: undefined;
-		if (hint) ranges.push(Decoration.widget({ widget: new Ghost(hint), side: 1 }).range(line.to));
+		const current = guide();
+		if (current && state.doc.length && state.selection.main.empty && !line.text.trim()) {
+			if (context?.doc !== state.doc || context.kind !== current.kind) {
+				const lines = state.doc.toJSON();
+				context = { doc: state.doc, kind: current.kind, lines, rows: sourceRows(current.kind, lines) };
+			}
+			const hint = resolveContextGhostHint(current, context.lines, line.number - 1, context.rows);
+			if (hint) ranges.push(Decoration.widget({ widget: new Ghost(hint), side: 1 }).range(line.to));
+		}
 		return Decoration.set(ranges, true);
 	}
 	const language = cm.language.StreamLanguage.define({ token: createPeleStreamToken() });
@@ -146,15 +169,20 @@ function codeExtensions(cm: Cm6Runtime, guide: () => SyntaxGuide | null, onChang
 					label: entry.keyword,
 					detail: entry.detail ?? entry.label,
 					apply: (view, choice, from, to) => {
-						const code = entry.build ? wizardExample(entry, view.state.doc.toString()) : entry.code;
-						if (code) cm.autocomplete.snippet(code.trimStart())(view, choice, from, to);
+						const line = view.state.doc.lineAt(from);
+						const code = entry.build ? wizardExample(entry, view.state.doc.toString(), line.number) : entry.code;
+						if (current.kind === "eventmodeling" && entry.keyword === "data") {
+							if (!code || view.state.sliceDoc(line.from, from).trim()) return;
+							// The wizard supplies a column-one closing brace and indented fields.
+							view.dispatch({ changes: { from: line.from, to, insert: code }, selection: { anchor: line.from + code.length } });
+						} else if (code) cm.autocomplete.snippet(code.trimStart())(view, choice, from, to);
 					},
 				})),
 			};
 		}],
 	});
 	const extensions: Extension[] = [
-		lineNumbers(), EditorView.lineWrapping, language, highlights, errorField, decorations, completion,
+		lineNumbers(), EditorView.lineWrapping, language, highlights, errorField, decorations, focusField, completion,
 		cm.commands.history(),
 		keymap.of([
 			{ key: "Mod-z", run: cm.commands.undo, shift: cm.commands.redo, preventDefault: true },
@@ -162,9 +190,12 @@ function codeExtensions(cm: Cm6Runtime, guide: () => SyntaxGuide | null, onChang
 			...cm.commands.defaultKeymap.filter(binding => !/^(Mod|Ctrl|Cmd)-(s|\/)$/i.test(binding.key ?? "")),
 		]),
 		EditorView.contentAttributes.of({ "aria-label": t("Mermaid 源码"), spellcheck: "false" }),
-		EditorView.updateListener.of(update => { if (update.docChanged) onChange(); }),
+		EditorView.updateListener.of(update => {
+			if (update.docChanged) onChange();
+			else if (update.selectionSet) onCursor();
+		}),
 	];
-	return { extensions, error, refreshGuide };
+	return { extensions, error, focusLine, refreshGuide };
 }
 
 export function createSmartCodeEditor(parent: HTMLElement, options: Options): SmartCodeEditor {
@@ -180,10 +211,42 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 	let syncing = false;
 	let original = options.value;
 	const normalize = (text: string) => text.replace(/\r\n?/g, "\n");
-	const changed = () => { if (!syncing) options.onChange(); };
+	const win = doc.defaultView!;
+	const listeners = new Set<(line: number) => void>();
+	let frame: number | undefined;
+	let previousLine: number | undefined;
+	let programmaticCursorLine: number | null = null;
+	const cursorLine = () => view ? view.state.doc.lineAt(caret()).number : read().slice(0, caret()).split("\n").length;
+	function queueCursor() {
+		if (syncing || !listeners.size || frame !== undefined) return;
+		frame = win.requestAnimationFrame(() => {
+			frame = undefined;
+			const line = cursorLine();
+			if (programmaticCursorLine === line) programmaticCursorLine = null;
+			if (line === previousLine) return;
+			previousLine = line;
+			for (const listener of listeners) listener(line);
+		});
+	}
+	function changed() {
+		if (syncing) return;
+		area?.classList.remove("pg-smart-focus-line");
+		options.onChange();
+		queueCursor();
+	}
+	const areaEvents = ["select", "selectionchange", "click", "keyup", "pointerup"];
+	function areaCursor() {
+		if (doc.activeElement !== area) return;
+		if (programmaticCursorLine === cursorLine()) {
+			queueCursor();
+			return;
+		}
+		area?.classList.remove("pg-smart-focus-line");
+		queueCursor();
+	}
 	if (cm) {
 		try {
-			config = codeExtensions(cm, () => guide, changed);
+			config = codeExtensions(cm, () => guide, changed, queueCursor);
 			view = new cm.view.EditorView({
 				parent: root, root: doc, doc: normalize(original), extensions: config.extensions,
 			});
@@ -198,6 +261,8 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 		area.setAttribute("aria-label", t("Mermaid 源码"));
 		area.value = original;
 		area.addEventListener("input", changed);
+		for (const event of areaEvents) area.addEventListener(event, areaCursor);
+		doc.addEventListener("selectionchange", areaCursor);
 		root.append(area);
 	}
 	const read = () => view?.state.doc.toString() ?? area?.value ?? "";
@@ -219,8 +284,20 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 		if (hasFocus()) (doc.activeElement as HTMLElement).blur();
 	}
 	return {
-		getCursorLine() {
-			return view ? view.state.doc.lineAt(caret()).number : read().slice(0, caret()).split("\n").length;
+		getCursorLine: cursorLine,
+		onCursorLineChange(listener) {
+			listeners.add(listener);
+			return () => { listeners.delete(listener); };
+		},
+		setFocusLine(line) {
+			if (view && config) view.dispatch({ effects: config.focusLine.of(line) });
+			if (area) {
+				area.classList.toggle("pg-smart-focus-line", line !== null);
+				if (line !== null) {
+					area.dataset.focusLine = String(line);
+					area.style.setProperty("--pg-focus-index", String(line - 1));
+				}
+			}
 		},
 		getValue() {
 			const text = read();
@@ -228,6 +305,8 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 			return original.includes("\r\n") ? text.replace(/\n/g, "\r\n") : text;
 		},
 		setValue(text, opts) {
+			previousLine = undefined;
+			this.setFocusLine(null);
 			original = text;
 			const next = normalize(text);
 			const end = next.length;
@@ -256,7 +335,7 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 				? { text: code, selection: { from: code.length, to: code.length } }
 				: expandSnippet(code);
 			const { from, to, text } = opts?.asLine
-				? insertLine(read(), caret(), expanded.text)
+				? insertLine(read(), caret(), expanded.text, guide?.kind === "eventmodeling" && /^data\s/.test(code))
 				: { from: start, to: end, text: expanded.text };
 			const anchor = from + (opts?.asLine ? text.length : expanded.selection.from);
 			const head = from + (opts?.asLine ? text.length : expanded.selection.to);
@@ -269,13 +348,18 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 			}
 			this.focus();
 		},
-		scrollToLine(number) {
-			const { index, from, to } = lineAt(read(), number);
+		scrollToLine(number, opts) {
+			programmaticCursorLine = Math.max(1, Math.min(number, read().split("\n").length));
 			this.focus();
-			if (view) view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+			if (view) {
+				const { from, to } = view.state.doc.line(Math.max(1, Math.min(number, view.state.doc.lines)));
+				view.dispatch({ selection: { anchor: from, head: opts?.caretOnly ? from : to }, scrollIntoView: true });
+			}
 			if (area) {
-				area.setSelectionRange(from, to);
+				const { index, from, to } = lineAt(area.value, number);
+				area.setSelectionRange(from, opts?.caretOnly ? from : to);
 				area.scrollTop = Math.max(0, index * 18 - area.clientHeight / 2);
+				queueCursor();
 			}
 		},
 		setErrorLine(line) {
@@ -290,6 +374,10 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 		blur, hasFocus, consumeEscape,
 		isCm6Active: () => !!view,
 		dispose() {
+			if (frame !== undefined) win.cancelAnimationFrame(frame);
+			listeners.clear();
+			for (const event of areaEvents) area?.removeEventListener(event, areaCursor);
+			doc.removeEventListener("selectionchange", areaCursor);
 			area?.removeEventListener("input", changed);
 			view?.destroy();
 			root.remove();

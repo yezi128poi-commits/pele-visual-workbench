@@ -4,6 +4,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SaveOutcome } from "../src/editSession";
 import { SourceModal } from "../src/sourceModal";
 import { AssistModal } from "../src/assistModal";
+import * as exporter from "../src/export";
+import { captureFromSource } from "../src/snapshot";
 import * as bridge from "../src/editor/cm6Runtime";
 import { testRuntime } from "./cm6Fixture";
 import * as cmView from "@codemirror/view";
@@ -70,6 +72,11 @@ describe("SourceModal save gate", () => {
 			const view = cmView.EditorView.findFromDOM(content.querySelector(".cm-content")!)!;
 			view.dispatch({ selection: { anchor: view.state.doc.line(2).from + 4 } });
 			content.querySelector<HTMLButtonElement>(".pg-assist-btn")!.click();
+			const body = host.querySelector(".pg-assist-body")!;
+			expect(body.querySelector(".pg-assist-hint")).toBeTruthy();
+			expect(body.querySelector(".pg-assist-form")).toBeTruthy();
+			expect(body.querySelector(".pg-assist-error")).toBeTruthy();
+			expect(body.nextElementSibling?.classList.contains("pg-footer")).toBe(true);
 			const fields = host.querySelectorAll<HTMLInputElement>(".pg-assist-input");
 			const set = (index: number, value: string) => {
 				fields[index].value = value;
@@ -167,6 +174,70 @@ describe("SourceModal save gate", () => {
 			expect(preview.classList.contains("pg-stale")).toBe(false);
 			expect(preview.querySelector("svg.pele")).not.toBe(originalSvg);
 			expect(save.disabled).toBe(false);
+		} finally { modal.onClose(); }
+	});
+
+	it.each([true, false])("cycles references without focus echo or rerender and exports a clean snapshot (CM6 %s)", async cm => {
+		vi.spyOn(bridge, "loadCm6Runtime").mockReturnValue(cm ? testRuntime() : null);
+		const menu = vi.spyOn(exporter, "showExportMenu").mockImplementation(() => {});
+		const sample = "eventmodeling\n\ntimeframe 01 ui CartUI\ntimeframe 02 command AddItem [[AddItem01]]\ntimeframe 03 event ItemAdded [[ItemAdded]]\n\ndata AddItem01 {\n    description: 'item'\n    price: number\n}\n\ndata ItemAdded {\n    description: 'done'\n}";
+		const pele = {
+			parse: vi.fn(() => ({ type: "eventmodeling" })),
+			render: vi.fn(() => ({
+				svg: '<svg xmlns="http://www.w3.org/2000/svg" class="pele"><g class="pele-node" data-id="01"><text class="pele-label">CartUI</text></g><g class="pele-node" data-id="02"><text class="pele-label">AddItem</text></g><g class="pele-node" data-id="03"><text class="pele-label">ItemAdded</text></g></svg>',
+			})),
+		};
+		const modal = new SourceModal({
+			app: {} as App, source: sample, pele,
+			onSave: vi.fn(async (): Promise<SaveOutcome> => ({ ok: true })),
+		});
+		const host = document.body.createDiv();
+		Object.assign(modal, { modalEl: host, titleEl: host.createDiv(), contentEl: host.createDiv() });
+		const ticks = () => new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+		modal.onOpen();
+		try {
+			const editor = (modal as unknown as { editor: import("../src/editor/smartCodeEditor").SmartCodeEditor }).editor;
+			expect(editor.isCm6Active()).toBe(cm);
+			const svg = host.querySelector("svg.pele")!;
+			const nodes = Array.from(svg.querySelectorAll("g.pele-node"));
+			editor.scrollToLine(8);
+			await ticks();
+			expect(nodes[1].classList.contains("pg-svg-focus")).toBe(true);
+			expect(pele.render).toHaveBeenCalledTimes(1);
+			const click = () => nodes[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+			click();
+			await ticks();
+			expect(editor.getCursorLine()).toBe(4);
+			expect(host.querySelector(".pg-smart-focus-line")).toBeTruthy();
+			expect(nodes[1].classList.contains("pg-svg-focus")).toBe(true);
+			expect(editor.getValue()).toBe(sample);
+			expect(pele.render).toHaveBeenCalledTimes(1);
+			click();
+			await ticks();
+			expect(editor.getCursorLine()).toBe(7);
+			expect(nodes[1].classList.contains("pg-svg-focus")).toBe(true);
+			click();
+			await ticks();
+			expect(editor.getCursorLine()).toBe(4);
+			expect(nodes[1].classList.contains("pg-svg-focus")).toBe(true);
+			expect(pele.render).toHaveBeenCalledTimes(1);
+			expect(host.querySelector(".pg-title")?.textContent).not.toContain("●");
+			host.querySelector<HTMLButtonElement>(".pg-footer .pg-export")!.click();
+			const ctx = menu.mock.calls[0][1];
+			expect(ctx.svgEl).toBeNull();
+			expect(ctx.scopeEl).toBe(host);
+			expect(ctx.source).toBe(sample);
+			// SVG output and the PNG rasterizer share this snapshot.
+			const snapshot = captureFromSource(ctx.pele, ctx.source, ctx.scopeEl);
+			expect(snapshot.svg).toContain("AddItem");
+			expect(snapshot.svg).not.toMatch(/pg-svg-focus|drop-shadow/);
+			expect(nodes[1].classList.contains("pg-svg-focus")).toBe(true);
+			editor.scrollToLine(1);
+			await ticks();
+			expect(host.querySelector(".pg-smart-focus-line, .pg-svg-focus")).toBeNull();
+			click();
+			await ticks();
+			expect(editor.getCursorLine()).toBe(4);
 		} finally { modal.onClose(); }
 	});
 	it("keeps the last successful SVG when Pele rendering fails", async () => {

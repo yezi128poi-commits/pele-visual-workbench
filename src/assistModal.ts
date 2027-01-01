@@ -18,11 +18,12 @@ export class AssistModal extends Modal {
 		private readonly chip: string,
 		private readonly source: string,
 		/** 返回错误文案表示拒绝插入；返回 null 表示成功 */
-		private readonly onSubmit: (values: Record<string, string>) => string | null
+		private readonly onSubmit: (values: Record<string, string>) => string | null,
+		cursorLine?: number,
 	) {
 		super(app);
 		for (const field of action.fields) {
-			this.values[field.key] = field.defaultValue?.(source) ?? field.default ?? field.options?.[0]?.value ?? "";
+			this.values[field.key] = field.defaultValue?.(source, cursorLine) ?? field.default ?? field.options?.[0]?.value ?? "";
 		}
 	}
 
@@ -33,9 +34,10 @@ export class AssistModal extends Modal {
 		decorateEditorSkin(modalEl);
 		modalEl.style.width = "min(460px, 92vw)";
 		setEditorTitle(this, this.chip + " · " + this.action.label);
-		contentEl.createDiv({ cls: "pg-assist-hint", text: this.action.hint });
+		const body = contentEl.createDiv({ cls: "pg-assist-body" });
+		body.createDiv({ cls: "pg-assist-hint", text: this.action.hint });
 
-		const form = contentEl.createDiv({ cls: "pg-assist-form" });
+		const form = body.createDiv({ cls: "pg-assist-form" });
 		for (const field of this.action.fields) {
 			const row = form.createEl("label", { cls: "pg-assist-field" });
 			row.createSpan({ cls: "pg-assist-label", text: field.label });
@@ -69,7 +71,7 @@ export class AssistModal extends Modal {
 			}
 		}
 
-		this.errorEl = contentEl.createDiv({ cls: "pg-assist-error is-hidden" });
+		this.errorEl = body.createDiv({ cls: "pg-assist-error is-hidden", attr: { role: "alert" } });
 
 		createFooter(contentEl, [
 			{ label: t("取消"), cls: "pg-cancel", onClick: () => this.close() },

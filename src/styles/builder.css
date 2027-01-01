@@ -135,10 +135,10 @@
 }
 .pg-builder-settings {
 	display: grid;
-	gap: 8px;
+	gap: 12px;
 	min-width: 0;
 	margin: 0;
-	padding: 8px;
+	padding: 12px;
 	border: 1px solid var(--pg-border);
 	border-radius: var(--pg-radius);
 }

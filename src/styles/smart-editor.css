@@ -18,6 +18,7 @@
 	--pg-syntax-comment: #6f6e69;
 }
 .pg-smart-editor {
+	--pg-focus-fill: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
 	flex: 1 1 0;
 	max-width: 100%;
 	min-width: 0;
@@ -46,9 +47,23 @@
 .pg-smart-editor .cm-content { caret-color: var(--text-normal); }
 .pg-smart-editor .cm-line { overflow-wrap: anywhere; }
 .pg-smart-editor .cm-editor.cm-focused { outline: 1px solid var(--interactive-accent); outline-offset: -1px; }
-.pg-smart-editor .pg-code-error {
+.pg-smart-editor .cm-line.pg-smart-focus-line {
+	background-color: var(--pg-focus-fill);
+	box-shadow: inset 3px 0 var(--interactive-accent);
+}
+.pg-smart-editor textarea.pg-smart-focus-line {
+	background-image: linear-gradient(var(--pg-focus-fill), var(--pg-focus-fill));
+	background-repeat: no-repeat;
+	background-attachment: local;
+	background-position: 0 calc(10px + var(--pg-focus-index) * 1lh);
+	background-size: 100% 1lh;
+}
+.pg-smart-editor .cm-line.pg-code-error {
 	background: color-mix(in srgb, var(--text-error) 14%, transparent);
 	box-shadow: inset 3px 0 var(--text-error);
+}
+.pg-smart-editor .pg-smart-focus-line.pg-code-error {
+	box-shadow: inset 3px 0 var(--text-error), inset -3px 0 var(--interactive-accent);
 }
 .pg-smart-editor .pg-code-ghost {
 	color: var(--text-muted);
