@@ -127,7 +127,7 @@
 | sankey / radar / venn / ishikawa / wardley / cynefin / treeview / C4 / eventmodeling / gitGraph / journey / xychart … | 🟡 模板 + 源码面板 | 铅笔同样打开统一源码面板；画廊提供 32 个可渲染骨架 |
 | ZenUML | ⛔ | Pele 不支持 |
 
-> Obsidian 内嵌 Pele 的 sankey 只接受 ASCII 字段名（`NON_ESCAPED_TEXT`），与 pele.run playground 的行为不同；模板注释里已标注。
+> Obsidian 1.16.2 的 Pele 支持中文及其他 Unicode 桑基图节点名。每行按 `广告,访问,100` 填写，名称中含英文逗号时用双引号括起来，如 `"广告,投放",访问,100`。
 
 ## 3. 五项验证怎么跑
 

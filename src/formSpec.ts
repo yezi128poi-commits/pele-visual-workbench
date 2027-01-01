@@ -173,7 +173,7 @@ export function quoteLabel(label: string): string {
 	return `"${escaped}"`;
 }
 
-/** 一些图类型（sankey 等）的字段名必须 ASCII，这里给出可读提示用的判定。 */
+/** 判断文本是否只含 ASCII 字符。 */
 export function isAscii(text: string): boolean {
 	return /^[\x20-\x7E]*$/.test(text);
 }

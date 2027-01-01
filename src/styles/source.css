@@ -21,6 +21,7 @@
 }
 
 .pg-source-pane {
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
@@ -57,7 +58,36 @@
 	box-shadow: 0 0 0 1px var(--interactive-accent);
 }
 
+.pg-source-modal .pg-source-tools {
+	flex: 0 0 auto;
+	max-height: 45%;
+	overflow: auto;
+	font-size: var(--font-ui-small);
+	padding-block: 2px;
+}
+
+.pg-source-modal .pg-source-guide,
+.pg-source-modal .pg-source-guide summary {
+	flex-shrink: 0;
+	height: auto;
+	min-height: 1.6em;
+	line-height: 1.6;
+	overflow: visible;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.pg-source-modal .pg-source-guide summary {
+	padding-block: 2px;
+	cursor: pointer;
+	color: var(--text-accent);
+}
+
+.pg-source-modal .pg-source-guide pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pg-source-modal .pg-preview-body.pg-stale { opacity: 0.4; }
+
 .pg-source-preview-col {
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
@@ -80,17 +110,22 @@
 
 .pg-source-preview-col .pg-preview-body svg {
 	max-width: 100%;
+	max-height: 100%;
 	height: auto;
 }
 
 .pg-source-modal .pg-preview-error {
 	max-width: 92%;
+	max-height: 100%;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	text-align: center;
 }
 
 @media (max-width: 860px) {
 	.pg-source-split {
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: minmax(160px, 1fr) minmax(160px, 1fr);
+		grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
 	}
 }
 
@@ -112,7 +147,7 @@
 	background: var(--background-modifier-hover);
 }
 
-/* ---------- 源码辅助插入（sequenceDiagram 首版） ---------- */
+/* ---------- 源码辅助插入 ---------- */
 .pg-source-assist { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 2px 8px; }
 .pg-assist-title { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .pg-assist-btn { font-size: var(--font-ui-smaller); padding: 4px 10px; border-radius: var(--pg-radius); background: var(--background-secondary); border: 1px solid var(--background-modifier-border); color: var(--text-normal); cursor: pointer; }

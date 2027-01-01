@@ -2,8 +2,8 @@ import type { Extension } from "@codemirror/state";
 import type { Command, EditorView, KeyBinding } from "@codemirror/view";
 
 interface StringStream {
-	match(pattern: RegExp): RegExpMatchArray | null;
-	next(): string | undefined;
+	readonly string: string;
+	pos: number;
 }
 
 interface LanguageModule {

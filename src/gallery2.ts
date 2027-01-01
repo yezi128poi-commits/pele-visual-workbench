@@ -476,6 +476,13 @@ const TREEMAP_EN = `treemap-beta
         "Licenses": 25`;
 
 const SANKEY = `sankey
+    预算,人力,40
+    预算,设备,25
+    人力,研发,30
+    人力,运营,10
+    设备,研发,25`;
+
+const SANKEY_EN = `sankey
     Budget,Staff,40
     Budget,Equipment,25
     Staff,R&D,30
@@ -839,7 +846,7 @@ export const GALLERY2: GalleryItem[] = [
 	item("venn-team", "review", "venn-beta", () => t("团队能力重叠"), () => t("看交集与空白，判断谁该补位。"), () => t("交集"), VENN, VENN_EN),
 	item("radar-candidate", "review", "radar-beta", () => t("能力差距、候选人评估"), () => t("多维打分，形状比数字更直观。"), () => t("多维画像"), RADAR, RADAR_EN),
 	item("treemap-budget", "review", "treemap-beta", () => t("时间分配、预算占比"), () => t("面积即占比，适合层级化的构成。"), () => t("面积占比"), TREEMAP, TREEMAP_EN),
-	item("sankey-flow", "review", "sankey", () => t("预算、能耗、流量去向"), () => t("看流向与流失，节点名用英文（Pele 限制）。"), () => t("流向分配"), SANKEY, SANKEY),
+	item("sankey-flow", "review", "sankey", () => t("预算、能耗、流量去向"), () => t("用连线的宽度对比各项预算的分配与去向。"), () => t("流向分配"), SANKEY, SANKEY_EN),
 	item("journey-buy", "review", "journey", () => t("从看到到复购"), () => t("用户旅程的情绪曲线，找体验低谷。"), () => t("用户旅程"), JOURNEY, JOURNEY_EN, [
 		{ id: "journey-work", get name() { return t("工作日角色体验"); }, get desc() { return t("含多参与者协作步骤，对比不同环节满意度。"); }, get tag() { return t("多角色"); }, source: JOURNEY_WORK, sourceEn: JOURNEY_WORK_EN },
 	]),

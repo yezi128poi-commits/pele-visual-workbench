@@ -1,13 +1,16 @@
 import type { EditorState, Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import { createPeleStreamToken, peleTokens } from "./peleTokens";
+import { wizardExample } from "../syntaxWizards";
 import { t } from "../i18n";
 import type { SyntaxGuide } from "../syntaxGuides";
 import { loadCm6Runtime, type Cm6Runtime } from "./cm6Runtime";
 
 export interface SmartCodeEditor {
 	getValue(): string;
+	getCursorLine(): number;
 	setValue(text: string, options?: { cursorAtEnd?: boolean }): void;
-	insertSnippet(snippet: string, options?: { asLine?: boolean }): void;
+	insertSnippet(snippet: string, options?: { asLine?: boolean; literal?: boolean }): void;
 	scrollToLine(line: number): void;
 	setErrorLine(line: number | null): void;
 	setGuide(guide: SyntaxGuide | null): void;
@@ -42,14 +45,26 @@ function lineAt(text: string, number: number) {
 	return { index, from, to: from + lines[index].length };
 }
 
-const tokens: [string, RegExp][] = [
-	["meta", /^%%\{.*$/],
-	["comment", /^%%.*$/],
-	["string", /^"(?:[^"\\]|\\.)*"/],
-	["operator", /^(?:[-=.]+>>?|<[-=.]+|:::+)/],
-	["number", /^-?\d+(?:\.\d+)?/],
-	["keyword", /^(?:flowchart|graph|sequenceDiagram|treeView-beta|title|section|participant|actor|subgraph|end|classDef|direction|note|loop|alt|else|style|state|class|component|axis|bar|line|task|service|commit)\b/i],
-];
+// Both editors expose LF offsets. getValue restores the original file's line endings.
+function insertLine(source: string, head: number, snippet: string) {
+	const start = head === 0 ? 0 : source.lastIndexOf("\n", head - 1) + 1;
+	const next = source.indexOf("\n", head);
+	const end = next < 0 ? source.length : next;
+	const line = source.slice(start, end);
+	const blank = !line.trim();
+	const lines = snippet.replace(/\r\n?/g, "\n").split("\n");
+	const indentOf = (text: string) => /^[ \t]*/.exec(text)![0];
+	const base = indentOf(lines[0]);
+	const current = indentOf(line);
+	const neighbor = source.slice(0, start).trimEnd().split("\n").pop() ?? "";
+	const body = source.slice(end).match(/^\n(?:[ \t]*\n)*([ \t]+)\S/);
+	const indent = current || (blank && indentOf(neighbor)) || body?.[1] || base;
+	const inserted = lines.map(part => {
+		const relative = part.startsWith(base) ? part.slice(base.length) : part;
+		return indent + relative;
+	}).join("\n");
+	return { from: blank ? start : end, to: end, text: blank ? inserted : "\n" + inserted };
+}
 
 function codeExtensions(cm: Cm6Runtime, guide: () => SyntaxGuide | null, onChange: () => void) {
 	const { EditorView, Decoration, WidgetType, keymap, lineNumbers } = cm.view;
@@ -89,17 +104,13 @@ function codeExtensions(cm: Cm6Runtime, guide: () => SyntaxGuide | null, onChang
 			ranges.push(Decoration.line({ class: "pg-code-error" }).range(state.doc.line(invalid).from));
 		}
 		const line = state.doc.lineAt(state.selection.main.head);
-		const hint = guide()?.lineHints.find(item => item.pattern.test(line.text))?.text;
+		const hint = state.doc.length > 0 && state.selection.main.empty && !line.text.trim()
+			? guide()?.lineHints.find(item => item.pattern.test(line.text))?.text
+			: undefined;
 		if (hint) ranges.push(Decoration.widget({ widget: new Ghost(hint), side: 1 }).range(line.to));
 		return Decoration.set(ranges, true);
 	}
-	const language = cm.language.StreamLanguage.define({
-		token(stream) {
-			for (const [name, pattern] of tokens) if (stream.match(pattern)) return name;
-			stream.next();
-			return null;
-		},
-	});
+	const language = cm.language.StreamLanguage.define({ token: createPeleStreamToken() });
 	// The host may not install its syntax highlighter in a standalone view.
 	const highlights = cm.view.ViewPlugin.define(view => ({
 		marks: visibleMarks(view),
@@ -110,16 +121,19 @@ function codeExtensions(cm: Cm6Runtime, guide: () => SyntaxGuide | null, onChang
 	function visibleMarks(view: EditorView) {
 		const marks = [];
 		for (const { from, to } of view.visibleRanges) {
-			const text = view.state.sliceDoc(from, to);
-			for (const match of text.matchAll(tokenPattern)) {
-				const name = tokens.find(([, pattern]) => pattern.test(match[0]))?.[0];
-				const start = from + (match.index ?? 0);
-				marks.push(Decoration.mark({ class: "pg-code-" + name }).range(start, start + match[0].length));
+			let line = view.state.doc.lineAt(from);
+			while (line.from < to) {
+				for (const { from: start, to: end, color } of peleTokens(line.text)) {
+					const left = Math.max(from, line.from + start);
+					const right = Math.min(to, line.from + end);
+					if (left < right) marks.push(Decoration.mark({ class: "pg-code-" + color }).range(left, right));
+				}
+				if (line.to >= to) break;
+				line = view.state.doc.line(line.number + 1);
 			}
 		}
 		return Decoration.set(marks);
 	}
-	const tokenPattern = new RegExp(tokens.map(([, re]) => re.source.slice(1)).join("|"), "gim");
 	const completion = cm.autocomplete.autocompletion({
 		override: [context => {
 			const word = context.matchBefore(/[\w-]*/);
@@ -129,13 +143,18 @@ function codeExtensions(cm: Cm6Runtime, guide: () => SyntaxGuide | null, onChang
 			return {
 				from: word?.from ?? context.pos,
 				options: current.snippets.map(entry => ({
-					label: entry.keyword, detail: entry.label, apply: cm.autocomplete.snippet(entry.code.trimStart()),
+					label: entry.keyword,
+					detail: entry.detail ?? entry.label,
+					apply: (view, choice, from, to) => {
+						const code = entry.build ? wizardExample(entry, view.state.doc.toString()) : entry.code;
+						if (code) cm.autocomplete.snippet(code.trimStart())(view, choice, from, to);
+					},
 				})),
 			};
 		}],
 	});
 	const extensions: Extension[] = [
-		lineNumbers(), language, highlights, errorField, decorations, completion,
+		lineNumbers(), EditorView.lineWrapping, language, highlights, errorField, decorations, completion,
 		cm.commands.history(),
 		keymap.of([
 			{ key: "Mod-z", run: cm.commands.undo, shift: cm.commands.redo, preventDefault: true },
@@ -182,6 +201,8 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 		root.append(area);
 	}
 	const read = () => view?.state.doc.toString() ?? area?.value ?? "";
+	const caret = () => view?.state.selection.main.head ??
+		(area?.selectionDirection === "backward" ? area.selectionStart : area?.selectionEnd ?? 0);
 	const hasFocus = () => root.contains(doc.activeElement);
 	function consumeEscape() {
 		if (!hasFocus()) return false;
@@ -198,6 +219,9 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 		if (hasFocus()) (doc.activeElement as HTMLElement).blur();
 	}
 	return {
+		getCursorLine() {
+			return view ? view.state.doc.lineAt(caret()).number : read().slice(0, caret()).split("\n").length;
+		},
 		getValue() {
 			const text = read();
 			if (text === normalize(original)) return original;
@@ -224,18 +248,18 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 			} finally { syncing = false; }
 		},
 		insertSnippet(code, opts) {
-			let from = view?.state.selection.main.from ?? area?.selectionStart ?? 0;
-			let to = view?.state.selection.main.to ?? area?.selectionEnd ?? from;
-			if (opts?.asLine && from === to) {
-				const source = read();
-				// An untouched CM view starts at offset zero. Don't insert above the diagram header.
-				if (from === 0 && source.trim()) from = to = source.length;
-				if (from > 0 && source[from - 1] !== "\n") code = "\n" + code;
-				if (to < source.length && source[to] !== "\n") code += "\n";
-			}
-			const { text, selection } = expandSnippet(code);
-			const anchor = from + selection.from;
-			const head = from + selection.to;
+			const selection = view?.state.selection.main;
+			const start = selection?.from ?? area?.selectionStart ?? 0;
+			const end = selection?.to ?? area?.selectionEnd ?? start;
+			// A completed form can contain literal text that resembles a CM snippet placeholder.
+			const expanded = opts?.literal
+				? { text: code, selection: { from: code.length, to: code.length } }
+				: expandSnippet(code);
+			const { from, to, text } = opts?.asLine
+				? insertLine(read(), caret(), expanded.text)
+				: { from: start, to: end, text: expanded.text };
+			const anchor = from + (opts?.asLine ? text.length : expanded.selection.from);
+			const head = from + (opts?.asLine ? text.length : expanded.selection.to);
 			if (view) {
 				view.dispatch({ changes: { from, to, insert: text }, selection: { anchor, head }, scrollIntoView: true });
 			} else if (area) {

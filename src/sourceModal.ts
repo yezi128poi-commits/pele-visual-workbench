@@ -5,9 +5,10 @@ import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import { consumeEditorEscape } from "./editor/escape";
 import { SourceSession, type SourceCheck } from "./sourceSession";
 import { decideCommit, saveFailureMessage, type SaveOutcome } from "./editSession";
-import { applySequenceAction, sequenceActions } from "./sourceAssist";
+import { applySequenceAction, sequenceActions, type AssistAction } from "./sourceAssist";
 import { createSmartCodeEditor, type SmartCodeEditor } from "./editor/smartCodeEditor";
 import { guideFor, type SyntaxGuide } from "./syntaxGuides";
+import { wizardExample } from "./syntaxWizards";
 import { AssistModal } from "./assistModal";
 import { friendlyError, validateSource } from "./validate";
 import { t } from "./i18n";
@@ -66,7 +67,7 @@ export class SourceModal extends Modal {
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
 			size: { width: "min(1120px, 94vw)", height: "min(760px, 88vh)" },
-			getExport: () => ({ source: this.editor.getValue(), svgEl: this.previewBody.querySelector<SVGSVGElement>("svg.pele") }),
+			getExport: () => ({ source: this.editor.getValue(), svgEl: this.previewBody.classList.contains("pg-stale") ? null : this.previewBody.querySelector<SVGSVGElement>("svg.pele") }),
 		});
 		this.host = host;
 		const runtime = host.runtime;
@@ -75,17 +76,20 @@ export class SourceModal extends Modal {
 		setEditorTitle(this, this.opts.chip ?? t("源码"));
 
 		this.status = createStatusBar(contentEl);
-		this.assist = contentEl.createDiv({ cls: "pg-source-tools" });
 		this.guide = undefined;
 
 		const split = contentEl.createDiv({ cls: "pg-source-split" });
 
 		const left = split.createDiv({ cls: "pg-source-pane" });
+		this.assist = left.createDiv({ cls: "pg-source-tools" });
 		left.createDiv({ cls: "pg-source-hint", text: t("左侧是原文，右侧是 Pele 实时预览；保存只写这一段 Mermaid。") });
 		this.editor = createSmartCodeEditor(left, {
 			value: this.session.text,
 			onChange: () => runtime.schedulePreview(240, () => this.refresh()),
 		});
+		if (guideFor(this.session.text)?.kind === "packet") {
+			this.editor.setValue(this.session.text, { cursorAtEnd: true });
+		}
 		runtime.onDispose(() => this.editor.dispose());
 
 		const right = split.createDiv({ cls: "pg-source-preview-col" });
@@ -116,34 +120,26 @@ export class SourceModal extends Modal {
 		if (!consumed) this.close();
 	}
 
-	/**
-	 * sequenceDiagram 的源码辅助按钮。
-	 *
-	 * 边界：只**追加**标准片段（参与者 / 消息 / Note），从不重写已有行；
-	 * alt / par / loop / critical / box 等嵌套块与注释保持逐字节不变。
-	 */
-	private buildAssistBar(parent: HTMLElement): void {
-		const bar = parent.createDiv({ cls: "pg-source-assist" });
-		bar.createSpan({ cls: "pg-assist-title", text: t("插入") });
-		for (const action of sequenceActions()) {
-			const btn = bar.createEl("button", {
-				cls: "pg-assist-btn",
-				text: action.label,
-				attr: { title: action.hint, type: "button" },
-			});
-			btn.addEventListener("click", () => this.openAssist(action.id));
-		}
+	private insertLine(code: string, literal = false): void {
+		this.editor.insertSnippet(code, { asLine: true, literal });
+		this.runtime?.cancelPreview();
+		this.refresh();
 	}
 
-	private openAssist(actionId: string): void {
-		const action = sequenceActions().find((a) => a.id === actionId);
-		if (!action) return;
-		new AssistModal(this.app, action, this.opts.chip ?? t("源码"), (values) => {
-			const res = applySequenceAction(this.editor.getValue(), action.id, values);
-			if (!res.ok) return res.error ?? t("插入失败");
-			this.editor.setValue(res.source ?? this.editor.getValue(), { cursorAtEnd: true });
-			this.editor.focus();
-			this.refresh();
+	private openAssist(action: AssistAction): void {
+		if (this.guide?.kind === "packet") {
+			const later = this.editor.getValue().split(/\r?\n/).slice(this.editor.getCursorLine());
+			if (later.some(line => /^\s*\+?\d+(?:\s*-\s*\d+)?\s*:/.test(line))) {
+				new Notice(t("位段必须连续，请把光标移到最后一个位段或其下方的空行。"));
+				this.editor.focus();
+				return;
+			}
+		}
+		new AssistModal(this.app, action, this.opts.chip ?? t("源码"), this.editor.getValue(), values => {
+			const source = this.editor.getValue();
+			const result = action.build ? action.build(values, source) : applySequenceAction(source, action.id, values);
+			if (!result.ok) return result.error ?? t("插入失败");
+			this.insertLine(result.code, true);
 			return null;
 		}).open();
 	}
@@ -161,15 +157,29 @@ export class SourceModal extends Modal {
 		this.assist.empty();
 		this.assist.hidden = !guide;
 		if (!guide) return;
-		if (guide.kind === "sequenceDiagram") this.buildAssistBar(this.assist);
+		if (guide.kind === "sequenceDiagram") {
+			const actions = this.assist.createDiv({ cls: "pg-source-assist" });
+			actions.createSpan({ cls: "pg-assist-title", text: t("插入") });
+			for (const action of sequenceActions()) {
+				const button = actions.createEl("button", { text: action.label, cls: "pg-assist-btn", attr: { title: action.hint } });
+				button.addEventListener("click", () => this.openAssist(action));
+			}
+		}
 		const row = this.assist.createDiv({ cls: "pg-source-assist" });
 		row.createSpan({ cls: "pg-assist-title", text: t("插入片段") });
-		const details = this.assist.createEl("details");
+		const details = this.assist.createEl("details", { cls: "pg-source-guide" });
 		details.createEl("summary", { text: t("语法速查") + " · " + guide.title });
+		details.createEl("p", { text: guide.lineHints[0].text });
 		details.createEl("p", { text: guide.summary });
 		for (const snippet of guide.snippets) {
 			const button = row.createEl("button", { text: snippet.label, cls: "pg-assist-btn", attr: { title: snippet.description } });
-			button.addEventListener("click", () => this.editor.insertSnippet(snippet.code, { asLine: true }));
+			button.addEventListener("click", () => {
+				const { keyword, label, description, fields, build, code } = snippet;
+				if (fields && build) {
+					const hint = wizardExample(snippet, this.editor.getValue()).trim() || description;
+					this.openAssist({ id: keyword, label, hint, fields, build });
+				} else this.insertLine(code);
+			});
 			details.createEl("pre", { text: snippet.description });
 		}
 	}
@@ -204,11 +214,15 @@ export class SourceModal extends Modal {
 		try {
 			const out = this.opts.pele.render(text);
 			mountSvg(this.previewBody, out.svg);
+			this.previewBody.classList.remove("pg-stale");
 			this.status.set("ok", t("源码有效 · %s 行").replace("%s", String(lines)));
 			this.setSaveEnabled(true);
 			return true;
 		} catch (error) {
-			const raw = friendlyError(String((error as Error)?.message ?? error));
+			const message = String((error as Error)?.message ?? error);
+			const line = /line (\d+)/i.exec(message);
+			if (line) this.editor.setErrorLine(Number(line[1]));
+			const raw = friendlyError(message);
 			this.status.set("error", raw);
 			this.showPreviewError(raw);
 			this.setSaveEnabled(false);
@@ -217,6 +231,10 @@ export class SourceModal extends Modal {
 	}
 
 	private showPreviewError(message: string): void {
+		if (this.previewBody.querySelector("svg.pele")) {
+			this.previewBody.classList.add("pg-stale");
+			return;
+		}
 		this.previewBody.empty();
 		const box = this.previewBody.createDiv({ cls: "pg-preview-error" });
 		const icon = box.createSpan({ cls: "pg-preview-error-icon" });

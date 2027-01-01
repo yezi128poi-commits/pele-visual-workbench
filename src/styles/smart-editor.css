@@ -1,5 +1,25 @@
+.pg-smart-editor,
+.theme-light .pg-smart-editor {
+	--pg-syntax-keyword: #66800B;
+	--pg-syntax-constant: #AD8301;
+	--pg-syntax-id: #205EA6;
+	--pg-syntax-string: #24837B;
+	--pg-syntax-punctuation: #6F6E69;
+	--pg-syntax-number: #5E409D;
+	--pg-syntax-comment: #878580;
+}
+.theme-dark .pg-smart-editor {
+	--pg-syntax-keyword: #a0af54;
+	--pg-syntax-constant: #dfb431;
+	--pg-syntax-id: #66a0c8;
+	--pg-syntax-string: #5abdac;
+	--pg-syntax-punctuation: #9f9d96;
+	--pg-syntax-number: #a699d0;
+	--pg-syntax-comment: #6f6e69;
+}
 .pg-smart-editor {
 	flex: 1 1 0;
+	max-width: 100%;
 	min-width: 0;
 	min-height: 0;
 	overflow: hidden;
@@ -24,29 +44,28 @@
 	border-color: var(--background-modifier-border);
 }
 .pg-smart-editor .cm-content { caret-color: var(--text-normal); }
+.pg-smart-editor .cm-line { overflow-wrap: anywhere; }
 .pg-smart-editor .cm-editor.cm-focused { outline: 1px solid var(--interactive-accent); outline-offset: -1px; }
-.pg-smart-editor .pg-code-error { background: var(--background-modifier-error); box-shadow: inset 3px 0 var(--text-error); }
+.pg-smart-editor .pg-code-error {
+	background: color-mix(in srgb, var(--text-error) 14%, transparent);
+	box-shadow: inset 3px 0 var(--text-error);
+}
 .pg-smart-editor .pg-code-ghost {
 	color: var(--text-muted);
-	margin-inline-start: 2em;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	margin-inline-start: 0.4em;
 	font-style: italic;
 	user-select: none;
 	pointer-events: none;
 }
-.pg-smart-editor .pg-code-meta,
-.pg-smart-editor .pg-code-keyword { color: var(--code-keyword, var(--text-accent)); }
-.pg-smart-editor .pg-code-string { color: var(--code-string, var(--text-success)); }
-.pg-smart-editor .pg-code-operator { color: var(--code-operator, var(--text-accent)); }
-.pg-smart-editor .pg-code-number { color: var(--code-value, var(--text-accent)); }
-.pg-smart-editor .pg-code-comment { color: var(--text-muted); }
-.pg-source-modal .pg-source-tools {
-	flex: 0 1 auto;
-	max-height: 28%;
-	overflow: auto;
-	font-size: var(--font-ui-small);
-}
-.pg-source-modal .pg-source-tools summary { cursor: pointer; color: var(--text-accent); }
-.pg-source-modal .pg-source-tools pre { white-space: pre-wrap; }
+.pg-smart-editor .pg-code-keyword { color: var(--pg-syntax-keyword); }
+.pg-smart-editor .pg-code-constant { color: var(--pg-syntax-constant); }
+.pg-smart-editor .pg-code-id { color: var(--pg-syntax-id); }
+.pg-smart-editor .pg-code-string { color: var(--pg-syntax-string); }
+.pg-smart-editor .pg-code-punctuation { color: var(--pg-syntax-punctuation); }
+.pg-smart-editor .pg-code-number { color: var(--pg-syntax-number); }
+.pg-smart-editor .pg-code-comment { color: var(--pg-syntax-comment); }
 .pg-tpl-modal .pg-template-comments {
 	display: flex;
 	align-items: center;

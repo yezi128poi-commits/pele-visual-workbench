@@ -16,16 +16,13 @@ export class AssistModal extends Modal {
 		app: App,
 		private readonly action: AssistAction,
 		private readonly chip: string,
+		private readonly source: string,
 		/** 返回错误文案表示拒绝插入；返回 null 表示成功 */
 		private readonly onSubmit: (values: Record<string, string>) => string | null
 	) {
 		super(app);
 		for (const field of action.fields) {
-			if (field.kind === "select" && field.options?.length) {
-				this.values[field.key] = field.options[0].value;
-			} else {
-				this.values[field.key] = "";
-			}
+			this.values[field.key] = field.defaultValue?.(source) ?? field.default ?? field.options?.[0]?.value ?? "";
 		}
 	}
 
@@ -35,32 +32,36 @@ export class AssistModal extends Modal {
 		modalEl.addClass("pg-assist-modal");
 		decorateEditorSkin(modalEl);
 		modalEl.style.width = "min(460px, 92vw)";
-		setEditorTitle(this, this.chip);
+		setEditorTitle(this, this.chip + " · " + this.action.label);
 		contentEl.createDiv({ cls: "pg-assist-hint", text: this.action.hint });
 
 		const form = contentEl.createDiv({ cls: "pg-assist-form" });
 		for (const field of this.action.fields) {
-			const row = form.createDiv({ cls: "pg-assist-field" });
-			row.createEl("label", { cls: "pg-assist-label", text: field.label });
+			const row = form.createEl("label", { cls: "pg-assist-field" });
+			row.createSpan({ cls: "pg-assist-label", text: field.label });
 			if (field.kind === "select") {
 				const sel = row.createEl("select", { cls: "pg-assist-input" });
 				for (const opt of field.options ?? []) {
-					const o = sel.createEl("option", { text: opt.label, value: opt.value });
+					const o = sel.createEl("option", { text: opt.label, attr: { value: opt.value } });
 					if (opt.value === this.values[field.key]) o.selected = true;
 				}
 				sel.addEventListener("change", () => {
 					this.values[field.key] = sel.value;
+					this.validate();
 				});
 			} else {
 				const input = row.createEl("input", {
 					cls: "pg-assist-input",
-					attr: { type: "text", placeholder: field.placeholder ?? "" },
+					attr: { type: field.kind === "number" ? "number" : "text", placeholder: field.placeholder ?? "" },
 				});
+				input.value = this.values[field.key];
+				if (field.required) input.required = true;
 				input.addEventListener("input", () => {
 					this.values[field.key] = input.value;
+					this.validate();
 				});
 				input.addEventListener("keydown", (e) => {
-					if (e.key === "Enter") {
+					if (e.key === "Enter" && !e.isComposing) {
 						e.preventDefault();
 						this.submit();
 					}
@@ -82,6 +83,13 @@ export class AssistModal extends Modal {
 	onClose(): void {
 		clearEditorAppearance(this.modalEl);
 		this.contentEl.empty();
+	}
+
+	private validate(): void {
+		if (!this.action.build || !this.errorEl) return;
+		const result = this.action.build(this.values, this.source);
+		this.errorEl.textContent = result.ok ? "" : result.error;
+		this.errorEl.classList.toggle("is-hidden", result.ok);
 	}
 
 	private submit(): void {
