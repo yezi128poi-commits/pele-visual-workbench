@@ -76,8 +76,7 @@ export function friendlyRendererError(error: unknown): string {
 	return friendlyError(String(message ?? error));
 }
 
-export function validateSource(source: string): ParseResult {
-	const pele = parser();
+export function validateSource(source: string, pele: PeleParser | null = parser()): ParseResult {
 	if (!pele?.parse) return { ok: true, type: null };
 	let parsed: unknown;
 	try {

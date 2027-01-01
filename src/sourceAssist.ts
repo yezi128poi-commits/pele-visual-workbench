@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { guideFor } from "./syntaxGuides";
 /**
  * 源码辅助操作（tier 1）：不改模型，只往源码里插入标准片段。
  *
@@ -28,15 +29,9 @@ export interface AssistAction {
 
 export type AssistKind = "sequence" | "none";
 
-/** first non-empty, non-comment line */
+/** Keep the structured sequence actions available after frontmatter and comments. */
 export function detectKind(source: string): AssistKind {
-	for (const raw of source.split(/\r?\n/)) {
-		const line = raw.trim();
-		if (!line || line.startsWith("%%")) continue;
-		if (/^sequenceDiagram\b/i.test(line)) return "sequence";
-		return "none";
-	}
-	return "none";
+	return guideFor(source)?.kind === "sequenceDiagram" ? "sequence" : "none";
 }
 
 export function sequenceActions(): AssistAction[] {

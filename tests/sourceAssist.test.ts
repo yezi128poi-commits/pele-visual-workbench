@@ -8,6 +8,7 @@ const lines = (s: string) => s.split("\n");
 describe("detectKind", () => {
 	it("跳过前导注释与空行识别 sequenceDiagram", () => {
 		expect(detectKind("%% 说明\n\nsequenceDiagram\n  A->>B: hi")).toBe("sequence");
+		expect(detectKind("---\ntitle: API\n---\nsequenceDiagram\n  A->>B: hi")).toBe("sequence");
 	});
 	it("其它类型返回 none", () => {
 		expect(detectKind("flowchart TB\n  A --> B")).toBe("none");

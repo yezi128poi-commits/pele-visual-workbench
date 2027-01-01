@@ -5,9 +5,11 @@ import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import { consumeEditorEscape } from "./editor/escape";
 import { SourceSession, type SourceCheck } from "./sourceSession";
 import { decideCommit, saveFailureMessage, type SaveOutcome } from "./editSession";
-import { applySequenceAction, detectKind, sequenceActions } from "./sourceAssist";
+import { applySequenceAction, sequenceActions } from "./sourceAssist";
+import { createSmartCodeEditor, type SmartCodeEditor } from "./editor/smartCodeEditor";
+import { guideFor, type SyntaxGuide } from "./syntaxGuides";
 import { AssistModal } from "./assistModal";
-import { friendlyError } from "./validate";
+import { friendlyError, validateSource } from "./validate";
 import { t } from "./i18n";
 import { showToast } from "./toast";
 
@@ -32,7 +34,9 @@ export interface SourceModalOptions extends EditorModalOptions {
 
 export class SourceModal extends Modal {
 	private readonly session: SourceSession;
-	private area!: HTMLTextAreaElement;
+	private editor!: SmartCodeEditor;
+	private assist!: HTMLElement;
+	private guide?: SyntaxGuide | null;
 	private status!: StatusBar;
 	private previewBody!: HTMLElement;
 	private saveBtn: HTMLButtonElement | null = null;
@@ -42,7 +46,7 @@ export class SourceModal extends Modal {
 
 	constructor(private readonly opts: SourceModalOptions) {
 		super(opts.app);
-		this.session = new SourceSession(opts.baseline ?? opts.source);
+		this.session = new SourceSession(opts.baseline ?? opts.source, text => validateSource(text, opts.pele));
 		this.session.update(opts.source);
 	}
 
@@ -58,11 +62,11 @@ export class SourceModal extends Modal {
 		const host = new EditorModalHost(this.opts, {
 			modalEl,
 			closeNative: () => super.close(),
-			isDirty: () => this.area.value !== this.session.originalText,
+			isDirty: () => this.editor.getValue() !== this.session.originalText,
 			save: () => this.save(),
 			skin: { decorateOnOpen: true, clearOnClose: true },
 			size: { width: "min(1120px, 94vw)", height: "min(760px, 88vh)" },
-			getExport: () => ({ source: this.area.value, svgEl: this.previewBody.querySelector<SVGSVGElement>("svg.pele") }),
+			getExport: () => ({ source: this.editor.getValue(), svgEl: this.previewBody.querySelector<SVGSVGElement>("svg.pele") }),
 		});
 		this.host = host;
 		const runtime = host.runtime;
@@ -71,21 +75,18 @@ export class SourceModal extends Modal {
 		setEditorTitle(this, this.opts.chip ?? t("源码"));
 
 		this.status = createStatusBar(contentEl);
-		if (detectKind(this.session.text) === "sequence") this.buildAssistBar(contentEl);
+		this.assist = contentEl.createDiv({ cls: "pg-source-tools" });
+		this.guide = undefined;
 
 		const split = contentEl.createDiv({ cls: "pg-source-split" });
 
 		const left = split.createDiv({ cls: "pg-source-pane" });
 		left.createDiv({ cls: "pg-source-hint", text: t("左侧是原文，右侧是 Pele 实时预览；保存只写这一段 Mermaid。") });
-		this.area = left.createEl("textarea", {
-			cls: "pg-source-input",
-			attr: { spellcheck: "false", "aria-label": t("Mermaid 源码") },
+		this.editor = createSmartCodeEditor(left, {
+			value: this.session.text,
+			onChange: () => runtime.schedulePreview(240, () => this.refresh()),
 		});
-		this.area.value = this.session.text;
-		const area = this.area;
-		const onInput = (): void => runtime.schedulePreview(240, () => this.refresh());
-		area.addEventListener("input", onInput);
-		runtime.onDispose(() => area.removeEventListener("input", onInput));
+		runtime.onDispose(() => this.editor.dispose());
 
 		const right = split.createDiv({ cls: "pg-source-preview-col" });
 		this.previewBody = createPreviewPanel(right, undefined, runtime).body;
@@ -109,11 +110,7 @@ export class SourceModal extends Modal {
 
 	onEscapeKey(event: KeyboardEvent): void {
 		const consumed = consumeEditorEscape(event, [
-			() => {
-				if (this.area !== this.modalEl.ownerDocument.activeElement) return false;
-				this.area.blur();
-				return true;
-			},
+			() => event.isComposing || this.editor.consumeEscape(),
 		]);
 		event.preventDefault();
 		if (!consumed) this.close();
@@ -142,13 +139,10 @@ export class SourceModal extends Modal {
 		const action = sequenceActions().find((a) => a.id === actionId);
 		if (!action) return;
 		new AssistModal(this.app, action, this.opts.chip ?? t("源码"), (values) => {
-			const res = applySequenceAction(this.area.value, action.id, values);
+			const res = applySequenceAction(this.editor.getValue(), action.id, values);
 			if (!res.ok) return res.error ?? t("插入失败");
-			this.area.value = res.source ?? this.area.value;
-			this.area.focus();
-			const end = this.area.value.length;
-			this.area.setSelectionRange(end, end);
-			this.area.scrollTop = this.area.scrollHeight;
+			this.editor.setValue(res.source ?? this.editor.getValue(), { cursorAtEnd: true });
+			this.editor.focus();
 			this.refresh();
 			return null;
 		}).open();
@@ -156,17 +150,34 @@ export class SourceModal extends Modal {
 
 	/** 校验 + 预览 + 状态条 + 脏标记一起刷新。 */
 	private refresh(): void {
-		this.applyCheck(this.session.update(this.area.value));
+		this.applyCheck(this.session.update(this.editor.getValue()));
 	}
 
-	/**
-	 * 把一次校验结果落到界面。
-	 *
-	 * 刻意不移动光标：实时校验失败是写源码时的常态，自动选中错误行会在用户继续输入时被整行覆盖。
-	 * 只有用户点「定位第 N 行」时才跳转（`selectLine`）。
-	 */
-	/** 落界面并返回“当前内容是否可渲染”；保存闸门会用到这个返回值。 */
+	private updateGuide(): void {
+		const guide = guideFor(this.session.text);
+		if (guide === this.guide) return;
+		this.guide = guide;
+		this.editor.setGuide(guide);
+		this.assist.empty();
+		this.assist.hidden = !guide;
+		if (!guide) return;
+		if (guide.kind === "sequenceDiagram") this.buildAssistBar(this.assist);
+		const row = this.assist.createDiv({ cls: "pg-source-assist" });
+		row.createSpan({ cls: "pg-assist-title", text: t("插入片段") });
+		const details = this.assist.createEl("details");
+		details.createEl("summary", { text: t("语法速查") + " · " + guide.title });
+		details.createEl("p", { text: guide.summary });
+		for (const snippet of guide.snippets) {
+			const button = row.createEl("button", { text: snippet.label, cls: "pg-assist-btn", attr: { title: snippet.description } });
+			button.addEventListener("click", () => this.editor.insertSnippet(snippet.code, { asLine: true }));
+			details.createEl("pre", { text: snippet.description });
+		}
+	}
+
+	/** Show errors without taking the caret. Only the locate button moves selection. */
 	private applyCheck(check: SourceCheck): boolean {
+		this.updateGuide();
+		this.editor.setErrorLine(check.line);
 		updateEditorTitle(this, this.opts.chip ?? t("源码"), check.dirty);
 		if (!check.valid) {
 			const raw = friendlyError(check.message);
@@ -220,22 +231,18 @@ export class SourceModal extends Modal {
 	}
 
 	private selectLine(line: number): void {
-		const lines = this.area.value.split("\n");
-		const index = Math.min(Math.max(line - 1, 0), lines.length - 1);
-		let start = 0;
-		for (let i = 0; i < index; i++) start += lines[i].length + 1;
-		const end = start + lines[index].length;
-		this.area.focus();
-		this.area.setSelectionRange(start, end);
-		const lineHeight = 18;
-		this.area.scrollTop = Math.max(0, index * lineHeight - this.area.clientHeight / 2);
+		this.editor.scrollToLine(line);
 	}
 
 	private async save(): Promise<boolean> {
-		// 防抖只延迟预览，不决定“保存什么”。保存前必须用当前 textarea 冲刷会话，
+		// 防抖只延迟预览，不决定“保存什么”。保存前必须用当前编辑器冲刷会话，
 		// 否则“输入后立刻点保存”会写入旧文本，甚至误判未修改而直接关窗。
 		this.runtime?.cancelPreview();
-		const { payload, check } = this.session.flush(this.area.value);
+		const { payload, check } = this.session.flush(this.editor.getValue());
+		if (check.dirty && !this.opts.pele.parse) {
+			new Notice(t("Pele 缺少源码解析能力，无法安全保存。"));
+			return false;
+		}
 		// applyCheck 会同步渲染一次；它的返回值就是“能不能画出来”，保存不再重复渲染。
 		const renderable = this.applyCheck(check);
 		const action = decideCommit(check, renderable, payload);
@@ -257,6 +264,10 @@ export class SourceModal extends Modal {
 			return false;
 		}
 		this.session.commitSaved(payload as string);
+		if (this.editor.getValue() !== payload) {
+			this.refresh();
+			return false;
+		}
 		updateEditorTitle(this, this.opts.chip ?? t("源码"), false);
 		if (check.dirty) showToast(t("已保存到笔记"));
 		return true;

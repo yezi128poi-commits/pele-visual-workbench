@@ -26,6 +26,19 @@ function mountModal(onPick: (pick: TemplatePick) => void = () => {}) {
 }
 
 describe("TemplatesModal two-level board & i18n", () => {
+	it("adds comments only on request and leaves gallery sources intact", () => {
+		const pick = vi.fn();
+		const { root, modal } = mountModal(pick);
+		const first = GALLERY2[0].source;
+		root.querySelector<HTMLElement>(".pg-tpl-card")!.click();
+		const checkbox = root.querySelector<HTMLInputElement>(".pg-template-comments input")!;
+		expect(checkbox.checked).toBe(false);
+		checkbox.click();
+		root.querySelector<HTMLElement>(".is-variant")!.click();
+		expect(pick.mock.calls[0][0].source.split("\n")[1]).toMatch(/^%% /);
+		expect(GALLERY2[0].source).toBe(first);
+		modal.onClose();
+	});
 	it("keeps every curated zh/en variant at full edit capability for visualizable syntaxes", () => {
 		for (const item of GALLERY2) {
 			const baseMode = capabilityFor(item.source).mode;
@@ -49,6 +62,9 @@ describe("TemplatesModal two-level board & i18n", () => {
 
 		const flowchartCard = cards().find((el) => el.textContent?.includes("flowchart"))!;
 		expect(flowchartCard.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();
+		const tree = cards().find(el => el.textContent?.includes("treeView-beta"))!;
+		expect(tree.dataset.mode).toBe("structure");
+		expect(tree.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();
 
 		const seqCard = cards().find((el) => el.textContent?.includes("sequenceDiagram"))!;
 		expect(seqCard.querySelector(".pg-tpl-mode.is-source")).not.toBeNull();

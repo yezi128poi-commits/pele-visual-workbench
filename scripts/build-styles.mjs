@@ -21,6 +21,7 @@ const styleFiles = [
   "flowchart-layout.css",
   "mindmap.css",
   "source.css",
+  "smart-editor.css",
   "toast.css",
   "excalidraw.css",
   "editor-skin.css",
@@ -29,6 +30,7 @@ const styleFiles = [
   "timeline.css",
   "gantt.css",
   "workbench.css",
+  "treeview.css",
 ];
 
 export const stylesOutput = new URL("../styles.css", import.meta.url);

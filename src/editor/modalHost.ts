@@ -111,7 +111,7 @@ export class EditorModalHost {
 
 	private flushFocusedField(): void {
 		const active = this.host.modalEl.ownerDocument.activeElement as HTMLElement | null;
-		if (active && this.host.modalEl.contains(active) && active.matches("input, textarea, select, [contenteditable=true]")) active.blur();
+		if (active && this.host.modalEl.contains(active) && active.closest("input, textarea, select, .cm-editor, [contenteditable=true]")) active.blur();
 	}
 
 	dispose(): void {

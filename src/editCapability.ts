@@ -27,6 +27,7 @@ import { KanbanUnsupportedError, parseKanban, type KanbanDoc } from "./kanbanMod
 import { parseTimeline, TimelineUnsupportedError, type TimelineDoc } from "./timelineModel";
 import { parseGantt, GanttUnsupportedError, type GanttDoc } from "./ganttModel";
 import { parseQuadrantTemplate, type QuadrantParseResult } from "./quadrantModel";
+import { parseTreeView, type TreeViewDoc } from "./treeViewModel";
 
 /** 点击铅笔后实际会打开的编辑器。 */
 type EditorInput = {
@@ -40,6 +41,7 @@ type EditorInput = {
 	timeline: TimelineDoc;
 	gantt: GanttDoc;
 	quadrant: QuadrantParseResult;
+	treeview: TreeViewDoc;
 	none: null;
 };
 
@@ -126,6 +128,13 @@ export function capabilityFor(source: string): Capability {
 	if (isFlowchartSource(source)) return flowchartCapability(source);
 	if (isMindmapSource(source)) return mindmapCapability(source);
 	const kind = detectKind(source);
+	if (kind === "treeview") {
+		const initial = parseTreeView(source);
+		return {
+			editor: "treeview", mode: "structure", kind, initial,
+			safety: initial.issues.length ? "partial" : "full", unknown: initial.issues, reason: "",
+		};
+	}
 	if (kind === "journey") {
 		try {
 			return { editor: "journey", initial: parseJourney(source), mode: "form", kind, safety: "full", unknown: [], reason: "" };

@@ -3,6 +3,9 @@ import { Modal, type App } from "obsidian";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SaveOutcome } from "../src/editSession";
 import { SourceModal } from "../src/sourceModal";
+import * as bridge from "../src/editor/cm6Runtime";
+import { testRuntime } from "./cm6Fixture";
+import * as cmView from "@codemirror/view";
 import { clearToasts } from "../src/toast";
 import { installDomHelpers } from "./domHelpers";
 
@@ -53,6 +56,45 @@ function setup({ onSave = vi.fn(async (_text: string): Promise<SaveOutcome> => (
 }
 
 describe("SourceModal save gate", () => {
+	it("saves directly from focused CM content and consumes one Escape layer at a time", async () => {
+		const runtime = testRuntime();
+		vi.spyOn(bridge, "loadCm6Runtime").mockReturnValue(runtime);
+		const { modal, content, close, onSave } = setup();
+		try {
+			const node = content.querySelector<HTMLElement>(".cm-content")!;
+			const view = cmView.EditorView.findFromDOM(node)!;
+			view.focus();
+			view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: latest } });
+			node.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
+			await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(latest));
+			view.focus();
+			const escape = () => modal.onEscapeKey(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+			vi.mocked(runtime.autocomplete.closeCompletion!).mockReturnValueOnce(true);
+			escape();
+			expect(document.activeElement).toBe(node);
+			escape();
+			expect(document.activeElement).not.toBe(node);
+			expect(close).not.toHaveBeenCalled();
+			escape();
+			expect(close).toHaveBeenCalledOnce();
+		} finally { modal.onClose(); }
+	});
+	it("updates the guide on header edits, retains sequence actions and inserts clean snippets", async () => {
+		vi.useFakeTimers();
+		const { modal, area, content, type } = setup();
+		try {
+			type("%% diagram\nsequenceDiagram\n");
+			await vi.advanceTimersByTimeAsync(250);
+			expect(content.querySelectorAll(".pg-source-assist:first-child .pg-assist-btn")).toHaveLength(3);
+			const row = content.querySelectorAll(".pg-source-assist")[1];
+			area.setSelectionRange(area.value.length, area.value.length);
+			row.querySelector<HTMLButtonElement>("button")!.click();
+			expect(area.value).toContain("A->>B: Request");
+			expect(area.value).not.toContain("${");
+			modal.onEscapeKey(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+			expect(document.activeElement).not.toBe(area);
+		} finally { modal.onClose(); }
+	});
 	it("saves the current input before the preview debounce and clears the dirty baseline", async () => {
 		vi.useFakeTimers();
 		const { modal, render, onSave, close, title, type, shortcut } = setup();

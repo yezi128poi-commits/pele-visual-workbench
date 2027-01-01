@@ -14,6 +14,7 @@ import { GALLERY2, GALLERY_CATS, resolveTemplateSource, type GalleryItem, type T
 import { getLang, readLocalizedText, t } from "./i18n";
 import { mountSvg } from "./mountSvg";
 import { supportsSource } from "./validate";
+import { withGuideComments } from "./syntaxGuides";
 
 /** Unique id prefix per thumbnail: many SVGs on one page must not share gradient / marker ids. */
 let thumbSeq = 0;
@@ -165,9 +166,12 @@ export class TemplatesModal extends Modal {
 			text: `${item.desc} (${item.variants.length} ${t("个模板可用")})`,
 		});
 
+		const label = this.contentEl.createEl("label", { cls: "pg-template-comments" });
+		const comments = label.createEl("input", { type: "checkbox" });
+		label.createSpan({ text: t("插入时附带 %% 语法提示注释") });
 		const grid = this.contentEl.createDiv({ cls: "pg-tpl-grid pg-tpl-variants-grid" });
 		for (const variant of item.variants) {
-			this.variantCard(grid, item, variant);
+			this.variantCard(grid, item, variant, comments);
 		}
 	}
 
@@ -200,7 +204,7 @@ export class TemplatesModal extends Modal {
 		return card;
 	}
 
-	private variantCard(grid: HTMLElement, item: GalleryItem, variant: TemplateVariant): HTMLElement {
+	private variantCard(grid: HTMLElement, item: GalleryItem, variant: TemplateVariant, comments: HTMLInputElement): HTMLElement {
 		const source = resolveTemplateSource(variant);
 		const mode = editModeOf(source);
 		const card = grid.createDiv({ cls: "pg-tpl-card is-variant" });
@@ -222,7 +226,7 @@ export class TemplatesModal extends Modal {
 		void this.fill(thumb, card, source);
 		card.addEventListener("click", () => {
 			if (card.hasClass("is-bad")) return;
-			this.onPick({ source, flowchart: item.type.startsWith("flowchart") });
+			this.onPick({ source: comments.checked ? withGuideComments(source) : source, flowchart: item.type.startsWith("flowchart") });
 			this.close();
 		});
 		return card;

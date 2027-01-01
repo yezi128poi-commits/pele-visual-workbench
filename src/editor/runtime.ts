@@ -34,7 +34,7 @@ export class EditorRuntime {
 		);
 		if (options.skin.decorateOnOpen) decorateEditorSkin(options.modalEl);
 		const onKeyDown = (event: KeyboardEvent): void => {
-			if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+			if (event.isComposing || event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
 			event.preventDefault();
 			event.stopPropagation();
 			this.defer(() => {
@@ -44,7 +44,7 @@ export class EditorRuntime {
 					this.options.modalEl.contains(active) &&
 					active.nodeType === 1 &&
 					typeof (active as Element).matches === "function" &&
-					(active as Element).matches("input, textarea, select, [contenteditable=true]") &&
+					(active as Element).closest("input, textarea, select, .cm-editor, [contenteditable=true]") &&
 					typeof (active as HTMLElement).blur === "function"
 				) {
 					(active as HTMLElement).blur();
