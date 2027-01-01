@@ -4,7 +4,7 @@ import { capabilityFor, editModeOf } from "../src/editCapability";
 import { detectKind } from "../src/dataModel";
 
 const FORM_TYPES = new Set(["pie", "xychart", "journey", "wardley-beta"]);
-const STRUCTURE_TYPES = new Set(["flowchart", "gantt", "mindmap", "kanban", "timeline", "quadrantChart", "treeView-beta"]);
+const STRUCTURE_TYPES = new Set(["flowchart", "gantt", "mindmap", "kanban", "timeline", "quadrantChart", "treeView-beta", "ishikawa-beta"]);
 
 describe("editCapability（模板标记与真实编辑入口共用一处判定）", () => {
 	it("每个画廊模板都能判出编辑方式，且覆盖结构/表单/源码三类", () => {
@@ -13,7 +13,7 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			const cap = capabilityFor(item.source);
 			seen.add(cap.mode);
 			expect(cap.mode, item.type).toMatch(/^(structure|form|source)$/);
-			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|gantt|quadrant|treeview|none)$/);
+			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|gantt|quadrant|treeview|ishikawa|none)$/);
 		}
 		expect(seen).toEqual(new Set(["structure", "form", "source"]));
 	});
@@ -21,6 +21,13 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 	it("flowchart / mindmap / kanban / timeline / quadrantChart 使用结构编辑器", () => {
 		const structure = GALLERY2.filter((item) => editModeOf(item.source) === "structure");
 		expect(structure.map((item) => item.type).sort()).toEqual([...STRUCTURE_TYPES].sort());
+	});
+
+	it.each(["ishikawa", "ishikawa-beta"])("routes %s with frontmatter and comments to the outline", header => {
+		const text = "---\ntitle: Root\n---\n%% note\n" + header + "\nR\nA";
+		expect(capabilityFor(text)).toMatchObject({
+			editor: "ishikawa", mode: "structure", safety: "full", initial: { roots: [{ text: "R" }] },
+		});
 	});
 
 	it.each(["treeView-beta", "treeView"])("routes %s with opaque lines to the partial workbench", header => {

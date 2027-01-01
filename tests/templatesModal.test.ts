@@ -65,6 +65,14 @@ describe("TemplatesModal two-level board & i18n", () => {
 		const tree = cards().find(el => el.textContent?.includes("treeView-beta"))!;
 		expect(tree.dataset.mode).toBe("structure");
 		expect(tree.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();
+		const fish = cards().find(el => el.textContent?.includes("ishikawa-beta"))!;
+		expect(fish.dataset.mode).toBe("structure");
+		expect(fish.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();
+		for (const variant of GALLERY2.find(item => item.type === "ishikawa-beta")!.variants) {
+			for (const source of [variant.source, variant.sourceEn]) {
+				expect(capabilityFor(source)).toMatchObject({ editor: "ishikawa", mode: "structure", safety: "full" });
+			}
+		}
 
 		const seqCard = cards().find((el) => el.textContent?.includes("sequenceDiagram"))!;
 		expect(seqCard.querySelector(".pg-tpl-mode.is-source")).not.toBeNull();

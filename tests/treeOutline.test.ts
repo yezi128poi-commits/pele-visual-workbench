@@ -5,6 +5,51 @@ import { installDomHelpers } from "./domHelpers";
 
 beforeAll(installDomHelpers);
 
+it("keeps the legacy trailing slash rule when no extensions are provided", () => {
+	const parent = document.body.createDiv();
+	const outline = new TreeOutline(parent, {
+		roots: () => [{ id: "1", children: [] }], selected: () => "1",
+		label: () => "src/", action: vi.fn(), select: vi.fn(), rename: vi.fn(),
+	});
+	outline.startRename("1");
+	expect(parent.querySelector("input")?.value).toBe("src");
+	expect(parent.querySelector(".pg-tree-badge")).toBeNull();
+	expect(parent.querySelector("button:disabled")).toBeNull();
+	parent.remove();
+});
+
+it("isolates badge text and edit values, blocking disabled actions through keys and toolbar", () => {
+	const parent = document.body.createDiv();
+	const roots = [{ id: "a", children: [] }, { id: "b", children: [] }];
+	let selected = "a";
+	const action = vi.fn();
+	const outline = new TreeOutline(parent, {
+		roots: () => roots, selected: () => selected,
+		label: node => node.id + "/", editValue: () => "literal/",
+		badge: node => node.id === "a" ? "<b>10</b>" : null,
+		canAction: (key, node) => key !== "delete" || node?.id === "b",
+		select: id => { selected = id; outline.highlight(); }, action, rename: vi.fn(),
+	});
+	const button = parent.querySelector<HTMLButtonElement>('[data-action="delete"]')!;
+	expect(button.disabled).toBe(true);
+	expect(button.getAttribute("aria-disabled")).toBe("true");
+	button.dispatchEvent(new MouseEvent("click"));
+	parent.querySelector(".pg-tree-list")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" }));
+	expect(action).not.toHaveBeenCalled();
+	expect(parent.querySelectorAll(".pg-tree-badge")).toHaveLength(1);
+	expect(parent.querySelector(".pg-tree-badge")!.textContent).toBe("<b>10</b>");
+	expect(parent.querySelector("b")).toBeNull();
+	outline.startRename("a");
+	expect(parent.querySelector("input")?.value).toBe("literal/");
+	parent.querySelector("input")!.blur();
+	parent.querySelector<HTMLElement>('[data-id="b"]')!.click();
+	expect(button.disabled).toBe(false);
+	expect(button.getAttribute("aria-disabled")).toBe("false");
+	button.click();
+	expect(action).toHaveBeenCalledWith("delete");
+	parent.remove();
+});
+
 it("navigates a forest, folds, reveals, and respects the inline editing boundary", () => {
 	const parent = document.body.createDiv();
 	const roots = [{ id: "a", children: [{ id: "b", children: [] }] }, { id: "c", children: [] }];

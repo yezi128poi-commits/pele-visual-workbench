@@ -1,0 +1,30 @@
+.pg-outline-workbench .pg-tree-badge {
+	margin-inline-start: 8px;
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pg-outline-workbench .pg-outline-role {
+	margin-bottom: 10px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.pg-outline-workbench .pg-tree-actions button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.pg-outline-workbench .pg-outline-selection {
+	fill: none;
+	stroke: var(--pg-selection-ring);
+	stroke-width: 2;
+	vector-effect: non-scaling-stroke;
+}
+
+.pg-outline-workbench .pg-tree-stage :is(.pele-ishikawa-head, .pele-ishikawa-category, .pele-ishikawa-causes > text) {
+	cursor: pointer;
+}

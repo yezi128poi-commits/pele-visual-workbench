@@ -31,6 +31,7 @@ const styleFiles = [
   "gantt.css",
   "workbench.css",
   "treeview.css",
+  "outline-workbench.css",
 ];
 
 export const stylesOutput = new URL("../styles.css", import.meta.url);

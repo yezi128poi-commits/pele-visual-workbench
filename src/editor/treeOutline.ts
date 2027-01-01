@@ -6,6 +6,10 @@ export type OutlineAction = "child" | "sibling" | "up" | "down" | "indent" | "ou
 export interface OutlineAdapter<T extends { id: string; children: readonly T[] }> {
 	roots(): readonly T[];
 	label(node: T): string;
+	editValue?(node: T): string;
+	validateEmptyRename?: boolean;
+	badge?(node: T): string | null;
+	canAction?(action: OutlineAction, node: T | null): boolean;
 	selected(): string | null;
 	select(id: string): void;
 	rename(id: string, value: string): void;
@@ -28,6 +32,8 @@ export class TreeOutline<T extends { id: string; children: readonly T[] }> {
 	private readonly list: HTMLElement;
 	private readonly collapsed = new Set<string>();
 	private readonly rows = new Map<string, HTMLElement>();
+	private readonly nodes = new Map<string, T>();
+	private readonly buttons = new Map<OutlineAction, HTMLButtonElement>();
 
 	constructor(parent: HTMLElement, private readonly adapter: OutlineAdapter<T>) {
 		const toolbar = parent.createDiv({ cls: "pg-tree-actions" });
@@ -37,6 +43,7 @@ export class TreeOutline<T extends { id: string; children: readonly T[] }> {
 			});
 			setIcon(button, icon);
 			button.dataset.action = action;
+			this.buttons.set(action, button);
 			button.addEventListener("click", () => this.act(action));
 		}
 		this.list = parent.createDiv({ cls: "pg-tree-list", attr: { role: "tree", tabindex: "0" } });
@@ -45,8 +52,15 @@ export class TreeOutline<T extends { id: string; children: readonly T[] }> {
 	}
 
 	private act(action: OutlineAction): void {
+		if (!this.allowed(action)) return;
 		this.list.focus({ preventScroll: true });
 		this.adapter.action(action);
+	}
+
+	private allowed(action: OutlineAction): boolean {
+		if (!this.adapter.canAction) return true;
+		const selected = this.adapter.selected();
+		return this.adapter.canAction(action, selected ? this.nodes.get(selected) ?? null : null);
 	}
 
 	private onKey(event: KeyboardEvent): void {
@@ -74,6 +88,7 @@ export class TreeOutline<T extends { id: string; children: readonly T[] }> {
 
 	render(): void {
 		this.rows.clear();
+		this.nodes.clear();
 		this.list.empty();
 		const append = (nodes: readonly T[], depth: number) => {
 			for (const node of nodes) {
@@ -81,6 +96,7 @@ export class TreeOutline<T extends { id: string; children: readonly T[] }> {
 				row.dataset.id = node.id;
 				row.style.paddingInlineStart = depth * 16 + "px";
 				this.rows.set(node.id, row);
+				this.nodes.set(node.id, node);
 				const folded = this.collapsed.has(node.id);
 				const toggle = row.createSpan({ cls: "pg-tree-toggle" });
 				if (node.children.length) {
@@ -97,6 +113,8 @@ export class TreeOutline<T extends { id: string; children: readonly T[] }> {
 					});
 				}
 				row.createSpan({ cls: "pg-tree-name", text: this.adapter.label(node) });
+				const badge = this.adapter.badge?.(node);
+				if (badge) row.createSpan({ cls: "pg-tree-badge", text: badge });
 				row.addEventListener("click", event => {
 					if ((event.target as Element).closest("input")) return;
 					this.adapter.select(node.id);
@@ -125,13 +143,21 @@ export class TreeOutline<T extends { id: string; children: readonly T[] }> {
 			row.classList.toggle("is-selected", key === id);
 			row.setAttribute("aria-selected", String(key === id));
 		}
+		if (this.adapter.canAction) {
+			for (const [action, button] of this.buttons) {
+				button.disabled = !this.allowed(action);
+				button.setAttribute("aria-disabled", String(button.disabled));
+			}
+		}
 		if (id) this.rows.get(id)?.scrollIntoView?.({ block: "nearest" });
 	}
 
 	startRename(id: string): void {
 		const label = this.rows.get(id)?.querySelector<HTMLElement>(".pg-tree-name");
 		if (!label || label.hidden) return;
-		const initial = (label.textContent ?? "").replace(/\/$/, "");
+		const node = this.nodes.get(id);
+		if (!node) return;
+		const initial = this.adapter.editValue?.(node) ?? (label.textContent ?? "").replace(/\/$/, "");
 		label.hidden = true;
 		const input = label.parentElement!.createEl("input", { cls: "pg-input", type: "text" });
 		input.value = initial;
@@ -139,7 +165,7 @@ export class TreeOutline<T extends { id: string; children: readonly T[] }> {
 			const value = input.value.trim();
 			label.hidden = false;
 			input.remove();
-			if (value && value !== initial) this.adapter.rename(id, value);
+			if (value !== initial && (value || this.adapter.validateEmptyRename)) this.adapter.rename(id, value);
 		}, { once: true });
 		input.addEventListener("keydown", event => {
 			if (event.isComposing || !["Enter", "Escape"].includes(event.key)) return;

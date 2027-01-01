@@ -53,11 +53,11 @@ export interface AnchoredEditor {
 /** One local form draft, with lifetime confined to its modal and owner window. */
 export function openAnchoredEditor(
 	parent: HTMLElement,
-	anchor: HTMLElement,
+	anchor: HTMLElement | SVGElement,
 	label: string,
 	build: (form: HTMLFormElement) => () => string | null,
 	onDismiss: () => void,
-	focusTarget: () => HTMLElement | null = () => anchor,
+	focusTarget: () => HTMLElement | SVGElement | null = () => anchor,
 ): AnchoredEditor {
 	const doc = parent.ownerDocument;
 	const win = parent.ownerDocument.defaultView;

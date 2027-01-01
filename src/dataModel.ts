@@ -5,7 +5,7 @@
  */
 
 
-export type DataKind = "pie" | "gantt" | "timeline" | "kanban" | "quadrantchart" | "xychart" | "journey" | "wardley" | "treeview";
+export type DataKind = "pie" | "gantt" | "timeline" | "kanban" | "quadrantchart" | "xychart" | "journey" | "wardley" | "treeview" | "ishikawa";
 
 /**
  * Mermaid 块可以以 frontmatter（`--- ... ---`）开头，Pele 会读取其中的 config / themeCSS。
@@ -48,6 +48,7 @@ export function detectKind(source: string): DataKind | null {
 	if (/^journey\b/i.test(first)) return "journey";
 	if (/^wardley(?:-beta)?\b/i.test(first)) return "wardley";
 	if (/^treeview(?:-beta)?$/i.test(first)) return "treeview";
+	if (/^ishikawa(?:-beta)?$/i.test(first)) return "ishikawa";
 	return null;
 }
 
