@@ -55,6 +55,34 @@ it("replaces a blank whitespace line and keeps multiline snippet indentation con
 	editor.dispose();
 });
 
+it.each([true, false])("scrolls without moving focus or the selection (CM6: %s)", cm => {
+	const runtime = cm ? testRuntime() : null;
+	const changed = vi.fn();
+	const editor = createSmartCodeEditor(document.body, {
+		value: "a\nb\nc", runtime, onChange: changed,
+	});
+	const button = document.createElement("button");
+	document.body.append(button);
+	try {
+		editor.scrollToLine(2);
+		button.focus();
+		const scroll = cm ? vi.spyOn(EditorView, "scrollIntoView") : null;
+		editor.scrollToLine(3, { focus: false });
+		expect(document.activeElement).toBe(button);
+		expect(editor.getCursorLine()).toBe(2);
+		expect(changed).not.toHaveBeenCalled();
+		if (scroll) expect(scroll).toHaveBeenCalledWith(4, { y: "center" });
+		else {
+			const area = document.querySelector("textarea")!;
+			expect([area.selectionStart, area.selectionEnd, area.scrollTop]).toEqual([2, 3, 36]);
+		}
+	} finally {
+		vi.restoreAllMocks();
+		editor.dispose();
+		button.remove();
+	}
+});
+
 it("uses a real CM6 view, decorates without editing, and closes completion before blur", () => {
 	const runtime = testRuntime();
 	const onChange = vi.fn();

@@ -4,6 +4,7 @@ import { Modal, type App } from "obsidian";
 import { parse, render } from "pele";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import * as bridge from "../src/editor/cm6Runtime";
+import { SvgStage } from "../src/editor/svgStage";
 import { TreeViewWorkbenchModal } from "../src/treeViewWorkbenchModal";
 import { testRuntime } from "./cm6Fixture";
 import { installDomHelpers } from "./domHelpers";
@@ -47,9 +48,20 @@ function key(target: Element, key: string, init?: KeyboardEventInit) {
 }
 
 it("selects both ways across duplicate names and commits a single targeted SVG rename", () => {
+	const rect = vi.spyOn(SvgStage.prototype, "userRect").mockImplementation(target => ({
+		x: target.getAttribute("data-id") === "spec.ts" ? 88 : 10, y: 5, width: 60, height: 15,
+	}));
 	const { root, files, click, pele, field } = setup();
+	const selection = () => root.querySelectorAll(".pg-overlay .pg-outline-selection");
+	const svg = root.querySelector("svg.pele")!;
+	const original = svg.outerHTML;
 	click('.pg-tree-row[data-id="2"]');
-	expect(files()[0].classList.contains("pg-tree-selected")).toBe(true);
+	expect(rect.mock.calls.at(-1)?.[0]).toBe(files()[0]);
+	expect(selection()).toHaveLength(1);
+	expect(svg.outerHTML).toBe(original);
+	click('.pg-tree-row[data-id="3"] .pg-tree-toggle');
+	expect(root.querySelector('.pg-tree-row[data-id="4"]')).toBeNull();
+	expect(rect.mock.calls.at(-1)?.[0]).toBe(svg.querySelectorAll(".pele-tree-dir")[1]);
 	files()[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
 	expect(root.querySelector<HTMLElement>(".pg-tree-row.is-selected")?.dataset.id).toBe("4");
 	files()[1].dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -59,10 +71,82 @@ it("selects both ways across duplicate names and commits a single targeted SVG r
 	expect(pele.render).toHaveBeenCalledTimes(2);
 	expect(pele.render).toHaveBeenLastCalledWith(source.replace(/index.ts$/, "spec.ts"));
 	expect(field("name").value).toBe("spec.ts");
+	expect(rect.mock.calls.at(-1)?.[0]).toBe(files()[1]);
+	expect(selection()).toHaveLength(1);
+	expect(selection()[0].getAttribute("x")).toBe("88");
 	key(root, "z", { ctrlKey: true });
 	expect(pele.render).toHaveBeenLastCalledWith(source);
+	expect(selection()).toHaveLength(1);
+	expect(selection()[0].getAttribute("x")).toBe("10");
 	key(root, "z", { ctrlKey: true, shiftKey: true });
 	expect(files()[1].dataset.id).toBe("spec.ts");
+	expect(selection()).toHaveLength(1);
+	expect(rect.mock.calls.at(-1)?.[0]).toBe(root.querySelector(".pele-tree-dir"));
+	rect.mockReturnValue(null);
+	click('.pg-tree-row[data-id="4"]');
+	expect(selection()).toHaveLength(0);
+});
+
+it("edits directory basenames without a slash and supports a forest after deleting all roots", () => {
+	const { root, click, field, modal } = setup("treeView-beta\nsrc/");
+	const list = root.querySelector(".pg-tree-list")!;
+	key(list, "F2");
+	const input = root.querySelector<HTMLInputElement>(".pg-tree-row input")!;
+	expect(input.value).toBe("src");
+	input.value = "app";
+	key(input, "Enter");
+	expect(field("isDir").checked).toBe(true);
+	const directory = root.querySelector(".pele-tree-dir")!;
+	directory.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+	expect(modal["stage"].hasActiveGesture).toBe(false);
+	directory.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+	const popup = root.querySelector<HTMLInputElement>(".pg-anchored-editor input")!;
+	expect(popup.value).toBe("app");
+	popup.value = "bad/";
+	key(popup, "Enter");
+	expect(popup.value).toBe("app");
+	popup.value = "lib";
+	key(popup, "Enter");
+	expect(root.querySelector(".pg-tree-name")?.textContent).toBe("lib/");
+	click('[data-action="delete"]');
+	expect(root.querySelector(".pg-tree-row")).toBeNull();
+	for (const name of ["one", "two"]) {
+		click('[data-action="sibling"]');
+		const edit = root.querySelector<HTMLInputElement>(".pg-tree-row input")!;
+		edit.value = name;
+		key(edit, "Enter");
+	}
+	expect(root.querySelectorAll('.pg-tree-row[aria-level="1"]')).toHaveLength(2);
+});
+
+it("keeps all five inspector controls across Tab, checkbox changes and synchronous blur, one undo each", () => {
+	const { root, field, pele } = setup("treeView-beta\nfile");
+	const fields = ["name", "isDir", "comment", "icon", "className"].map(field);
+	const states = ["file", "doc", "doc/", "doc/ ## note", "doc/ icon(logos:react) ## note", "doc/ :::hot icon(logos:react) ## note"];
+	const area = root.querySelector("textarea")!;
+	for (const [index, value] of ["doc", "", "note", "logos:react", "hot"].entries()) {
+		const input = fields[index];
+		input.focus();
+		pele.render.mockImplementationOnce(s => {
+			input.dispatchEvent(new Event("blur"));
+			return render(s);
+		});
+		if (input.type === "checkbox") input.click();
+		else {
+			input.value = value;
+			input.dispatchEvent(new Event("change"));
+		}
+		expect(document.activeElement).toBe(input);
+		expect(area.value).toBe("treeView-beta\n" + states[index + 1]);
+		key(input, "Tab");
+		fields[index + 1]?.focus();
+		expect(pele.render).toHaveBeenCalledTimes(index + 2);
+	}
+	fields[4].blur();
+	for (const state of states.slice(0, -1).reverse()) {
+		key(root, "z", { ctrlKey: true });
+		expect(area.value).toBe("treeView-beta\n" + state);
+	}
 });
 
 it("commits unsaved properties on source handoff, restores CRLF and protects opaque syntax", () => {

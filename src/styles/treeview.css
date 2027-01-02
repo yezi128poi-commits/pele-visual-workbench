@@ -55,10 +55,6 @@
 .pg-tree-workbench .pg-tree-splitter { cursor: col-resize; touch-action: none; }
 .pg-tree-workbench .pg-tree-splitter:hover { background: var(--background-modifier-hover); }
 .pg-tree-workbench .pg-tree-stage .pele-node { cursor: pointer; }
-.pg-tree-workbench .pg-tree-stage .pg-tree-selected {
-	outline: 2px solid var(--interactive-accent);
-	outline-offset: 2px;
-}
 .pg-tree-workbench .pg-tree-status:not(:empty) {
 	margin: 4px 12px;
 	color: var(--pg-color-warning-text);

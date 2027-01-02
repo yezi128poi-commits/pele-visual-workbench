@@ -148,13 +148,8 @@
 	font-size: var(--font-ui-small);
 }
 
-.pg-quad-workbench .pg-quad-source-drawer textarea {
-	width: 100%;
-	flex: 1 1 auto;
-	min-height: 0;
-	resize: none;
-	font-family: var(--font-monospace);
-	line-height: 1.5;
+.pg-quad-workbench .pg-quad-source-drawer .pg-smart-editor {
+	border: 1px solid var(--pg-border);
 }
 
 .pg-quad-workbench .pg-quad-list {

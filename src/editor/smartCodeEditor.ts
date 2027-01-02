@@ -14,7 +14,7 @@ export interface SmartCodeEditor {
 	setFocusLine(line: number | null): void;
 	setValue(text: string, options?: { cursorAtEnd?: boolean }): void;
 	insertSnippet(snippet: string, options?: { asLine?: boolean; literal?: boolean }): void;
-	scrollToLine(line: number, options?: { caretOnly?: boolean }): void;
+	scrollToLine(line: number, options?: { caretOnly?: boolean; focus?: boolean }): void;
 	setErrorLine(line: number | null): void;
 	setGuide(guide: SyntaxGuide | null): void;
 	focus(): void;
@@ -349,17 +349,23 @@ export function createSmartCodeEditor(parent: HTMLElement, options: Options): Sm
 			this.focus();
 		},
 		scrollToLine(number, opts) {
-			programmaticCursorLine = Math.max(1, Math.min(number, read().split("\n").length));
-			this.focus();
-			if (view) {
+			const focus = opts?.focus !== false;
+			if (focus) {
+				programmaticCursorLine = Math.max(1, Math.min(number, read().split("\n").length));
+				this.focus();
+			}
+			if (view && cm) {
 				const { from, to } = view.state.doc.line(Math.max(1, Math.min(number, view.state.doc.lines)));
-				view.dispatch({ selection: { anchor: from, head: opts?.caretOnly ? from : to }, scrollIntoView: true });
+				if (focus) view.dispatch({ selection: { anchor: from, head: opts?.caretOnly ? from : to }, scrollIntoView: true });
+				else view.dispatch({ effects: cm.view.EditorView.scrollIntoView(from, { y: "center" }) });
 			}
 			if (area) {
 				const { index, from, to } = lineAt(area.value, number);
-				area.setSelectionRange(from, opts?.caretOnly ? from : to);
+				if (focus) {
+					area.setSelectionRange(from, opts?.caretOnly ? from : to);
+					queueCursor();
+				}
 				area.scrollTop = Math.max(0, index * 18 - area.clientHeight / 2);
-				queueCursor();
 			}
 		},
 		setErrorLine(line) {

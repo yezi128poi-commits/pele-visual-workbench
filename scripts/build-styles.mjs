@@ -15,7 +15,6 @@ const styleFiles = [
   "data-forms.css",
   "builder.css",
   "journey-canvas.css",
-  "quadrant.css",
   "journey-form.css",
   "form-layout.css",
   "flowchart-layout.css",

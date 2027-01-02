@@ -30,6 +30,8 @@ interface OutlineDiagram<D, N> {
 	parse(source: string): D;
 	serialize(doc: D): string;
 	label(node: N): string;
+	editValue?(node: N): string;
+	claimNodePress?: boolean;
 	badge?(node: N): string | null;
 	find(doc: D, id: string): N | null;
 	validRename?(node: N, text: string): boolean;
@@ -39,7 +41,7 @@ interface OutlineDiagram<D, N> {
 	bind(svg: SVGSVGElement, roots: readonly N[]): Bindings | null;
 	inspect(
 		panel: HTMLElement, doc: D, node: N, rename: (text: string) => boolean,
-		mutate: (change: () => string | null | undefined) => boolean,
+		mutate: (change: () => string | null | undefined, options?: { keepInspector?: boolean }) => boolean,
 	): void;
 }
 
@@ -101,7 +103,7 @@ export class OutlineWorkbench<
 		this.outline = new TreeOutline<N>(left, {
 			roots: () => this.model.roots,
 			label: node => this.diagram.label(node),
-			editValue: node => this.diagram.label(node),
+			editValue: node => this.editValue(node),
 			badge: node => this.diagram.badge?.(node) ?? null,
 			selected: () => this.selected,
 			select: id => this.select(id),
@@ -113,6 +115,7 @@ export class OutlineWorkbench<
 		this.stage = new SvgStage({ container: center, runtime, pele: this.options.pele });
 		this.stage.root.tabIndex = -1;
 		this.stage.interactions = {
+			pointerDown: (_event, target) => !!this.diagram.claimNodePress && !!this.bindings?.hit(target),
 			click: target => {
 				const id = this.bindings?.hit(target);
 				if (id) this.select(id);
@@ -242,13 +245,13 @@ export class OutlineWorkbench<
 		if (!consumed) this.close();
 	}
 
-	private select(id: string | null): void {
+	private select(id: string | null, retained?: N): void {
 		if (this.body.inert) return;
 		this.selected = id;
 		this.outline.highlight();
 		this.stage.overlay.replaceChildren();
-		this.inspector.empty();
 		const node = id && this.diagram.find(this.model, id);
+		if (!node || node !== retained) this.inspector.empty();
 		if (!node) return;
 		const target = this.bindings?.elementOf(node.id);
 		const rect = target && this.stage.userRect(target);
@@ -258,8 +261,13 @@ export class OutlineWorkbench<
 			for (const [key, value] of Object.entries(rect)) box.setAttribute(key, String(value));
 			this.stage.overlay.append(box);
 		}
+		if (node === retained) return;
 		this.diagram.inspect(this.inspector, this.model, node, text => this.rename(node.id, text),
-			change => !this.body.inert && this.commit(change));
+			(change, options) => !this.body.inert && this.commit(change, options?.keepInspector ? node : undefined));
+	}
+
+	private editValue(node: N): string {
+		return this.diagram.editValue?.(node) ?? this.diagram.label(node);
 	}
 
 	private renameAt(id: string): void {
@@ -270,12 +278,12 @@ export class OutlineWorkbench<
 		this.popup?.dismiss();
 		this.popup = openAnchoredEditor(this.modalEl, anchor, t("重命名"), form => {
 			const input = form.createEl("input", { cls: "pg-input", type: "text" });
-			input.value = this.diagram.label(node);
+			input.value = this.editValue(node);
 			input.select();
 			return () => {
 				if (this.rename(id, input.value.trim(), "inline")) return null;
 				if (input.isConnected) {
-					input.value = this.diagram.label(node);
+					input.value = this.editValue(node);
 					input.select();
 				}
 				return t("请检查节点文本。");
@@ -287,7 +295,7 @@ export class OutlineWorkbench<
 		if (this.body.inert) return false;
 		const node = this.diagram.find(this.model, id);
 		if (!node) return false;
-		if (text === this.diagram.label(node)) return true;
+		if (text === this.editValue(node)) return true;
 		if (this.diagram.validRename && !this.diagram.validRename(node, text)) {
 			if (feedback === "notice") new Notice(t("请检查节点文本。"));
 			return false;
@@ -304,7 +312,7 @@ export class OutlineWorkbench<
 		if (ok && this.selected && (action === "child" || action === "sibling")) this.outline.startRename(this.selected);
 	}
 
-	private commit(change: () => string | null | undefined): boolean {
+	private commit(change: () => string | null | undefined, retained?: N): boolean {
 		const previous = this.editor.getValue();
 		let text: string;
 		let next: string | null | undefined;
@@ -323,8 +331,8 @@ export class OutlineWorkbench<
 		this.selected = next;
 		if (this.history.push(text)) {
 			this.editor.setValue(text);
-			this.preview(text);
-		} else this.refresh();
+			this.preview(text, retained);
+		} else this.refresh(retained);
 		return true;
 	}
 
@@ -357,7 +365,7 @@ export class OutlineWorkbench<
 		return true;
 	}
 
-	private preview(text: string): void {
+	private preview(text: string, retained?: N): void {
 		if (!this.stage.render(text)) {
 			// Keep creation available for diagrams that require a first root to render.
 			if (!this.model.roots.length) this.stage.markStale(null);
@@ -367,7 +375,7 @@ export class OutlineWorkbench<
 			}
 		}
 		this.body.inert = false;
-		this.refresh();
+		this.refresh(retained);
 	}
 
 	private lock(error: unknown): void {
@@ -378,7 +386,7 @@ export class OutlineWorkbench<
 		this.updateTitle();
 	}
 
-	private refresh(): void {
+	private refresh(retained?: N): void {
 		const svg = this.stage.currentSvg;
 		this.bindings = svg && this.diagram.bind(svg, this.model.roots);
 		this.status.textContent = this.bindings ? "" : this.model.roots.length
@@ -388,7 +396,7 @@ export class OutlineWorkbench<
 			unknown: this.model.issues, onOpenSource: () => this.host?.openSource(() => this.editor.getValue()),
 		});
 		this.outline.render();
-		this.select(this.selected);
+		this.select(this.selected, retained);
 		this.updateTitle();
 	}
 

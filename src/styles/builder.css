@@ -38,7 +38,7 @@
 	gap: 8px;
 }
 
-/* 象限直接操作画布：画布与预览并排；字段/点位表是画布下方的可收起抽屉。 */
+/* Shared canvas and collapsible field drawer layout. */
 .pg-builder-body.has-canvas:not(.has-form-drawer) {
 	grid-template-rows: auto minmax(0, 1fr);
 }
@@ -100,17 +100,6 @@
 	border-radius: var(--pg-radius);
 	background: var(--pg-panel);
 	min-width: 0;
-}
-
-.pg-builder-body.has-form-drawer .pg-builder-canvas .pg-quad {
-	flex: 1 1 auto;
-	min-height: 0;
-}
-
-.pg-builder-body.has-form-drawer .pg-builder-canvas .pg-quad-plane {
-	flex: 1 1 auto;
-	height: auto;
-	min-height: 180px;
 }
 
 .pg-builder-canvas-head {

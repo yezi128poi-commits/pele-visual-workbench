@@ -284,7 +284,6 @@ export const EN: Readonly<Record<string, string>> = {
 	"样式类": "Style class",
 	"重命名": "Rename",
 	"请检查目录树节点属性。": "Check the tree node properties.",
-	"请在源码抽屉中恢复 treeView-beta 图种行。": "Restore the treeView-beta header in the source drawer.",
 	"预览无法定位节点，请使用大纲或源码抽屉。": "Cannot match preview nodes. Use the outline or source drawer.",
 	"语法速查": "Syntax reference",
 	"插入时附带 %% 语法提示注释": "Include %% syntax tips on insertion",
@@ -605,9 +604,7 @@ export const EN: Readonly<Record<string, string>> = {
 	"已从旧版 Pele 结构编辑器带入设置。": "Settings migrated from the old Pele Structure Editor.",
 	"已停用旧版 pele-editor，避免两个入口同时生效。": "The old pele-editor plugin was disabled to avoid duplicate entry points.",
 	// gantt tags
-	// quadrant canvas / 0.29.0
-	"象限画布": "Quadrant canvas",
-	"四象限点位画布": "Quadrant point canvas",
+	// quadrant workbench
 	"源码抽屉": "Source drawer",
 	"重置缩放": "Reset zoom",
 	"代码抽屉": "Code drawer",
@@ -624,16 +621,9 @@ export const EN: Readonly<Record<string, string>> = {
 	"部分语法保留": "Some syntax is preserved",
 	"有 {0} 行高级语法将原样保留，例如第 {1} 行：{2}": "{0} advanced syntax lines will be preserved, including line {1}: {2}",
 	"有 {0} 处高级语法将原样保留。": "{0} pieces of advanced syntax will be preserved.",
-	"拖动点位调整坐标；方向键 0.01，Shift 0.1；Delete 删除；Esc 取消本次拖动。": "Drag a point to change its coordinates; arrow keys move by 0.01 (Shift 0.1); Delete removes it; Esc cancels the drag.",
-	"方向键移动；Shift 加速；Delete 删除。": "Arrow keys move; Shift moves faster; Delete removes.",
-	"已取消本次拖动，坐标已恢复。": "Drag cancelled; coordinates restored.",
 	"已移动到": "Moved to",
-	"已删除这个点。": "Point deleted.",
-	"未命名点": "Unnamed point",
-	"还没有点位。点「添加点」开始。": "No points yet. Choose Add point to start.",
 	"添加点": "Add point",
 	"新点": "New point",
-	"已添加一个点。": "Point added.",
 	"低": "Low",
 	"高": "High",
 	// quadrant form drawer / 0.29.x
@@ -670,7 +660,6 @@ export const EN: Readonly<Record<string, string>> = {
 	"编辑点位": "Edit point",
 	"点位名称": "Point name",
 	"所属象限": "Quadrant",
-	"点位名称不能为空，坐标需在 0–1 之间。": "Enter a point name and coordinates between 0 and 1.",
 	"点位名称包含无法安全写入的语法。": "The point name contains unsupported syntax.",
 	"编辑任务": "Edit task",
 	"任务名不能为空，评分需为 1–5 的整数。": "Enter a task name and an integer score from 1 to 5.",

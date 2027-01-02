@@ -146,6 +146,32 @@ it.each([
 	modal.onClose();
 });
 
+it("hands off a TreeView draft relative to the last successful save", async () => {
+	const sourceOpen = vi.spyOn(SourceModal.prototype, "open");
+	const tree = vi.spyOn(TreeViewWorkbenchModal.prototype, "open");
+	const opts = options("treeView-beta\ninitial");
+	openBlockEditor({ ...opts, pele: { ...opts.pele, parse: vi.fn() } });
+	const modal: unknown = tree.mock.instances[0];
+	if (!(modal instanceof TreeViewWorkbenchModal)) throw new Error("Expected TreeView");
+	const root = document.body.createDiv();
+	Object.assign(modal, {
+		modalEl: root, titleEl: root.createDiv(), contentEl: root.createDiv(),
+		scope: { register: vi.fn(), unregister: vi.fn() },
+	});
+	modal.onOpen();
+	const name = () => root.querySelector<HTMLInputElement>('[data-field="name"]')!;
+	name().focus();
+	name().value = "saved";
+	expect(await modal["save"]()).toBe(true);
+	name().focus();
+	name().value = "draft";
+	root.querySelector<HTMLButtonElement>(".pg-source-action")!.click();
+	expect(sourceOpen.mock.instances[0]).toMatchObject({
+		session: { originalText: "treeView-beta\nsaved", text: "treeView-beta\ndraft" },
+	});
+	modal.onClose();
+});
+
 it("opens source with the latest saved baseline and the current unsaved draft", async () => {
 	const source = "gantt\n    title Initial\n    dateFormat YYYY-MM-DD\n    Work : a, 2026-02-01, 2d";
 	const save = vi.fn(async (_draft: string) => ({ ok: true as const }));

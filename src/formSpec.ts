@@ -9,7 +9,6 @@
 import { t } from "./i18n";
 import { NEWLINE } from "./text";
 import type { FormCanvasSpec } from "./editor/formCanvas";
-import { QUADRANT_CANVAS } from "./editor/quadrantCanvas";
 import type { FormValues, Row } from "./formValues";
 import {
 	parseQuadrantTemplate,
@@ -185,12 +184,6 @@ export function indent(level: number): string {
 
 /* ----------------------------- quadrant ----------------------------- */
 
-export interface QuadrantPoint {
-	label: string;
-	x: string;
-	y: string;
-}
-
 function quadrantTemplateFrom(values: FormValues): QuadrantTemplate {
 	const raw = textValue(values, "__template");
 	if (raw) {
@@ -294,7 +287,6 @@ export const QUADRANT_SPEC: FormSpec = {
 		}
 		return null;
 	},
-	canvas: QUADRANT_CANVAS,
 	generate(values) {
 		const template = quadrantTemplateFrom(values);
 		const rows = rowsValue(values, "rows") as unknown as QuadrantRow[];

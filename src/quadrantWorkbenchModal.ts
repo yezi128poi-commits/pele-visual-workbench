@@ -1,6 +1,7 @@
 import { Modal, Notice, setIcon } from "obsidian";
 import { consumeEditorEscape } from "./editor/escape";
 import { openAnchoredEditor, placeFixed, type AnchoredEditor } from "./editor/floating";
+import { createSmartCodeEditor, type SmartCodeEditor } from "./editor/smartCodeEditor";
 import { SnapshotHistory } from "./editor/snapshotHistory";
 import { EditorModalHost, type EditorModalOptions } from "./editor/modalHost";
 import { createFooter, setEditorTitle, updateEditorTitle } from "./editor/shell";
@@ -12,6 +13,7 @@ import { QUADRANT_SPEC } from "./formSpec";
 import { detectKind } from "./dataModel";
 import { saveFailureMessage, type SaveOutcome } from "./editSession";
 import { t } from "./i18n";
+import { guideFor } from "./syntaxGuides";
 import { showToast } from "./toast";
 
 interface QuadrantWorkbenchOptions extends EditorModalOptions {
@@ -56,7 +58,7 @@ export class QuadrantWorkbenchModal extends Modal {
 	private inspector!: HTMLElement;
 	private bannerHost!: HTMLElement;
 	private drawer!: HTMLElement;
-	private drawerInput!: HTMLTextAreaElement;
+	private editor!: SmartCodeEditor;
 	private status!: HTMLElement;
 	private undoButton!: HTMLButtonElement;
 	private redoButton!: HTMLButtonElement;
@@ -108,11 +110,16 @@ export class QuadrantWorkbenchModal extends Modal {
 		this.status = this.contentEl.createDiv({ cls: "pg-quad-status", attr: { role: "status" } });
 		this.drawer = this.contentEl.createDiv({ cls: "pg-quad-source-drawer", attr: { hidden: "" } });
 		this.drawerTitle = this.drawer.createEl("h3", { text: t("源码抽屉") });
-		this.drawerInput = this.drawer.createEl("textarea", { attr: { "aria-label": t("Mermaid 源码") } });
-		this.drawerInput.value = this.draft;
-		this.drawerInput.wrap = "off";
-		this.drawerInput.addEventListener("input", this.onSourceInput);
-		this.drawerInput.addEventListener("blur", () => this.commitSourceInput());
+		this.editor = createSmartCodeEditor(this.drawer, {
+			value: this.draft, guide: guideFor(this.draft),
+			onChange: () => {
+				this.stage?.cancelGesture();
+				this.restoreSnapshot(this.editor.getValue(), true);
+			},
+		});
+		this.drawer.addEventListener("focusout", event => {
+			if (!this.drawer.contains(event.relatedTarget as Node | null)) this.commitSourceInput();
+		});
 		const footer = createFooter(this.contentEl, [
 			...this.host.sourceActions(),
 			{ label: t("还原"), onClick: () => this.revert() },
@@ -128,7 +135,7 @@ export class QuadrantWorkbenchModal extends Modal {
 		this.host.runtime.onDispose(() => {
 			this.stage?.root.removeEventListener("pointerdown", this.onStagePointerDown, true);
 			this.stage?.root.removeEventListener("dblclick", this.onStageDoubleClick);
-			this.drawerInput.removeEventListener("input", this.onSourceInput);
+			this.editor.dispose();
 			this.anchoredEditor?.dismiss();
 			this.clearDragOverlay();
 		});
@@ -143,12 +150,13 @@ export class QuadrantWorkbenchModal extends Modal {
 
 	onEscapeKey(event: KeyboardEvent): void {
 		const consumed = consumeEditorEscape(event, [
-			() => this.stage?.cancelGesture() ?? false,
+			() => event.isComposing || (this.stage?.cancelGesture() ?? false),
 			() => {
 				if (!this.anchoredEditor) return false;
 				this.anchoredEditor.dismiss(true);
 				return true;
 			},
+			() => this.editor.consumeEscape(),
 			() => {
 				const active = this.modalEl.ownerDocument.activeElement as HTMLElement | null;
 				if (!active || !this.modalEl.contains(active) || !active.matches("input, textarea, select, [contenteditable=true]")) return false;
@@ -352,8 +360,8 @@ export class QuadrantWorkbenchModal extends Modal {
 		}, plot);
 		const moved = (e: PointerEvent) => Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) >= 2;
 		event.preventDefault();
-		this.selectPoint(row.__key);
 		stage.root.focus({ preventScroll: true });
+		this.selectPoint(row.__key);
 		this.createDragOverlay(center, plot, row);
 		hit.element.classList.add("is-workbench-dragging");
 		stage.beginGesture(event, {
@@ -577,7 +585,7 @@ export class QuadrantWorkbenchModal extends Modal {
 		this.draft = source;
 		this.dirty = source !== this.baseline;
 		this.titleInput.value = this.titleInput.defaultValue = this.header.title;
-		if (this.drawerInput.value !== source.replace(/\r\n/g, "\n")) this.drawerInput.value = source;
+		if (this.editor.getValue() !== source) this.editor.setValue(source);
 		this.stage?.render(source);
 		this.buildBanner();
 		this.updateHistoryButtons();
@@ -604,11 +612,13 @@ export class QuadrantWorkbenchModal extends Modal {
 		this.status.textContent = error || QUADRANT_SPEC.validate?.({ __template: JSON.stringify(this.template) }) || "";
 	}
 
-	private restoreSnapshot(source: string): void {
+	private restoreSnapshot(source: string, fromEditor = false): void {
 		this.loadModel(parseQuadrantTemplate(source));
 		this.selectedKey = null;
 		this.refreshDraft(source);
-		this.highlightSelection();
+		// CM6 clears the line decoration on document changes. Do not dispatch into its update.
+		if (fromEditor) this.drawerTitle.textContent = t("源码抽屉");
+		else this.highlightSelection();
 		this.renderInspector();
 	}
 
@@ -632,7 +642,7 @@ export class QuadrantWorkbenchModal extends Modal {
 	private toggleDrawer(forceOpen?: boolean): void {
 		const open = forceOpen ?? this.drawer.hidden;
 		this.stage?.cancelGesture();
-		if (!open) this.drawerInput.blur();
+		if (!open) this.editor.blur();
 		this.drawer.hidden = !open;
 		this.sourceButton.setAttribute("aria-expanded", String(open));
 		this.stage?.adjustToViewport();
@@ -647,22 +657,10 @@ export class QuadrantWorkbenchModal extends Modal {
 	private highlightLine(line?: number): void {
 		if (this.drawer.hidden) return;
 		this.drawerTitle.textContent = line ? t("源码抽屉 · 第 {0} 行", line) : t("源码抽屉");
-		const area = this.drawerInput;
-		if (!line || area.ownerDocument.activeElement === area) return;
-		const lines = area.value.split("\n");
-		const start = lines.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
-		area.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0));
-		const style = area.ownerDocument.defaultView?.getComputedStyle(area);
-		const height = parseFloat(style?.lineHeight ?? "") || 20;
-		area.scrollTop = Math.max(0, (line - 1) * height - area.clientHeight / 2);
+		if (this.editor.hasFocus()) return;
+		this.editor.setFocusLine(line ?? null);
+		if (line) this.editor.scrollToLine(line, { focus: false });
 	}
-
-	private onSourceInput = (): void => {
-		// Textareas expose LF even when the note uses CRLF.
-		const source = this.drawerInput.value.replace(/\n/g, this.template.newline ?? "\n");
-		this.stage?.cancelGesture();
-		this.restoreSnapshot(source);
-	};
 
 	private commitSourceInput(): void {
 		this.history.push(this.draft);
@@ -691,13 +689,15 @@ export class QuadrantWorkbenchModal extends Modal {
 
 	private isTyping(): boolean {
 		const active = this.modalEl.ownerDocument.activeElement as HTMLElement | null;
-		return Boolean(active && this.modalEl.contains(active) && active.matches("input, textarea, select, [contenteditable=true]"));
+		return this.editor.hasFocus() || !!(active && this.modalEl.contains(active) &&
+			active.closest("input, textarea, select, .cm-editor, [contenteditable=true]"));
 	}
 
 	private async save(): Promise<boolean> {
 		if (this.saving || this.stage?.hasActiveGesture) return false;
 		if (this.anchoredEditor && !this.anchoredEditor.commit()) return false;
 		if (this.saveButton.disabled) return false;
+		this.commitSourceInput();
 		if (!this.dirty) return true;
 		const source = this.draft;
 		try {
