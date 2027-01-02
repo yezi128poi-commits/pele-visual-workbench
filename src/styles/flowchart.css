@@ -248,6 +248,11 @@
 	}
 }
 
+.pg-stage g.pele-lane > rect:nth-of-type(2) {
+	cursor: pointer;
+}
+
+.pg-stage g.pele-lane text.pele-cluster-label,
 .pg-stage g.pele-cluster-label,
 .pg-stage g.pele-cluster > text {
 	cursor: text;

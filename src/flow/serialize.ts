@@ -11,6 +11,7 @@ import type { GraphDoc, GraphGroup, OutLine, SerializeResult, Snapshot, SourceMa
 /** Does `text` mean the same diagram as `doc`, with edges in `order`? */
 function sameMeaning(text: string, doc: GraphDoc, order: number[]): boolean {
 	const back = parseFlowchart(text);
+	if (back.diagramKind !== doc.diagramKind) return false;
 	const a = snapshot(back);
 	const b = snapshot(doc);
 	if (a.direction !== b.direction) return false;
@@ -79,8 +80,10 @@ function canonicalLines(doc: GraphDoc): OutLine[] {
 	const src = doc.src;
 	const pre = src ? src.lines.slice(0, Math.max(0, src.lines.findIndex((l) => l.kind === "header"))) : [];
 	for (const l of pre) out.push({ text: l.text });
-	const keyword = src?.lines.find((l) => l.kind === "header")?.headerKeyword ?? "flowchart";
-	out.push({ text: `${keyword} ${doc.direction || "TB"}` });
+	const header = src?.lines.find((line) => line.kind === "header");
+	const keyword = doc.diagramKind === "swimlane" ? "swimlane-beta" : header?.headerKeyword ?? "flowchart";
+	const implicitDirection = keyword === "swimlane-beta" && header?.text.trim() === keyword && doc.direction === "TB";
+	out.push({ text: implicitDirection ? header.text : `${keyword} ${doc.direction || "TB"}` });
 
 	// Verbatim lines that are not tied to a subgraph keep their relative order up front.
 	const keeps = src ? src.lines.filter((l) => l.kind === "keep" && src.lines.indexOf(l) > pre.length && l.text.trim()) : [];

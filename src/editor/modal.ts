@@ -4,12 +4,11 @@
  */
 
 import { Modal, Notice, setIcon } from "obsidian";
-import type { EditSafety, UnknownSyntax } from "../editCapability";
 import { saveFailureMessage, type SaveOutcome } from "../editSession";
 import { t } from "../i18n";
-import { normalizeDirection } from "../model";
+import { isSwimlaneDoc, normalizeDirection } from "../model";
 import * as ops from "../flow/ops";
-import type { PreparedFlowchart } from "../flow/appearance";
+import { parseAppearance, unknownOfFlowchart, type PreparedFlowchart } from "../flow/appearance";
 import { HelpModal } from "../helpModal";
 import { EditorStore, type ChangeReason } from "./store";
 import { PeleCanvas, type Hit } from "./canvas";
@@ -17,7 +16,7 @@ import { Inspector } from "./inspector";
 import { CodeDrawer } from "./drawer";
 import { openContextMenu } from "./menus";
 import { placeFixed } from "./floating";
-import { edit, editSubgraph, packSelection, type EditorContext } from "./context";
+import { addLaneNode, edit, editSubgraph, newLane, packSelection, type EditorContext } from "./context";
 import { friendlyError } from "../validate";
 import { EditorModalHost, type EditorModalOptions } from "./modalHost";
 import type { EditorRuntime } from "./runtime";
@@ -32,8 +31,8 @@ export interface FlowEditorOptions extends EditorModalOptions {
 	/** Write the new block body; conflict/failure keeps the window open. */
 	onSave(source: string): Promise<SaveOutcome>;
 	/** 能力判定结果：partial 时在画布上方提示未识别语法。 */
-	safety?: EditSafety;
-	unknown?: UnknownSyntax[];
+	safety?: "full" | "partial";
+	unknown?: ReturnType<typeof unknownOfFlowchart>;
 	reason?: string;
 	/** 把当前草稿转给源码面板；不传则不显示“改用源码编辑”。 */
 	onOpenSource?(draft: string): void;
@@ -50,10 +49,13 @@ export class FlowEditorModal extends Modal {
 	private ctx!: EditorContext;
 	private zoomLabel!: HTMLElement;
 	private dirSelect!: HTMLSelectElement;
+	private laneBtn!: HTMLButtonElement;
+	private packBtn!: HTMLButtonElement;
 	private undoBtn!: HTMLButtonElement;
 	private redoBtn!: HTMLButtonElement;
 	private saveBtn!: HTMLButtonElement;
 	private status!: StatusBar;
+	private safetySlot!: HTMLElement;
 	private inspectorEl!: HTMLElement;
 	private inspectorToggle: HTMLButtonElement | null = null;
 	private layout: "wide" | "narrow" | "tiny" | null = null;
@@ -86,10 +88,10 @@ export class FlowEditorModal extends Modal {
 		this.host = host;
 		const runtime = host.runtime;
 		this.runtime = runtime;
-		setEditorTitle(this, t("流程图"));
+		setEditorTitle(this, isSwimlaneDoc(this.store.doc) ? t("泳道图") : t("流程图"));
 		this.buildToolbar();
 		this.status = createStatusBar(this.contentEl);
-		this.buildSafetyBanner();
+		this.safetySlot = this.contentEl.createDiv();
 
 		const main = this.contentEl.createDiv({ cls: "pg-main" });
 		const left = main.createDiv({ cls: "pg-left" });
@@ -133,7 +135,9 @@ export class FlowEditorModal extends Modal {
 			validateSubgraph: (source) => { this.opts.pele.render(source, { autoDirection: false }); },
 			openSource: this.opts.onOpenSource
 				? () => {
-					host.openSource(() => this.sourceDraft());
+					this.commitFocusedField();
+					const draft = this.sourceDraft();
+					host.openSource(draft);
 				}
 				: undefined,
 		};
@@ -160,8 +164,7 @@ export class FlowEditorModal extends Modal {
 				},
 			},
 		]);
-		const footButtons = foot.querySelectorAll("button");
-		this.saveBtn = footButtons[1] as HTMLButtonElement;
+		this.saveBtn = foot.querySelector<HTMLButtonElement>(".pg-save")!;
 		runtime.win.addEventListener("resize", this.onWindowResize);
 		runtime.onDispose(() => runtime.win.removeEventListener("resize", this.onWindowResize));
 		runtime.onDispose(this.store.subscribe((reason) => this.refresh(reason)));
@@ -199,13 +202,19 @@ export class FlowEditorModal extends Modal {
 
 	private refresh(reason: ChangeReason): void {
 		const { source, edgeOrder } = this.store.output;
+		const swimlane = isSwimlaneDoc(this.store.doc);
 		// Selecting another node while a text field still has focus: the canvas
 		// calls preventDefault() on pointerdown so the field never blurs and the
 		// inspector would keep showing the previous node. Commit and blur first.
 		if (reason === "selection") this.inspector.blurActiveField();
 		if (reason !== "selection") {
+			this.refreshSafetyBanner(source);
 			this.canvas.render(source, this.store.doc, edgeOrder);
 			this.dirSelect.value = normalizeDirection(this.store.doc.direction);
+			if (swimlane && !this.laneBtn.parentElement) this.packBtn.before(this.laneBtn);
+			if (!swimlane) this.laneBtn.remove();
+			this.packBtn.title = swimlane ? t("打包为泳道") : t("打包为子图");
+			this.packBtn.setAttribute("aria-label", this.packBtn.title);
 		}
 		const s = this.store.selection;
 		this.canvas.showSelection(
@@ -224,7 +233,7 @@ export class FlowEditorModal extends Modal {
 		this.redoBtn.disabled = !this.store.canRedo;
 		this.saveBtn.toggleClass("is-dirty", this.store.dirty);
 		this.saveBtn.disabled = Boolean(this.drawer.error) || Boolean(this.store.appearanceIssue);
-		updateEditorTitle(this, t("流程图"), this.store.dirty);
+		updateEditorTitle(this, swimlane ? t("泳道图") : t("流程图"), this.store.dirty);
 		if (this.store.appearanceIssue) {
 			this.status.set("error", this.store.appearanceIssue);
 		} else if (this.drawer.error) {
@@ -299,35 +308,44 @@ export class FlowEditorModal extends Modal {
 	}
 
 	/** 解析器没认出的源码行：明确告知，并提供转到源码编辑的出口。 */
-	private buildSafetyBanner(): void {
-		if (this.opts.safety !== "partial") return;
-		const unknown = this.opts.unknown ?? [];
-		const banner = this.contentEl.createDiv({ cls: "pg-safety-banner" });
-		const text = banner.createDiv({ cls: "pg-safety-text" });
+	private refreshSafetyBanner(source: string): void {
+		const { doc } = this.store;
+		const unknown = doc.unknown.length ? unknownOfFlowchart(doc, parseAppearance(source)) : [];
+		if (!unknown.length) {
+			this.safetySlot.empty();
+			return;
+		}
+		const banner = this.safetySlot.querySelector<HTMLElement>(".pg-safety-banner")
+			?? this.safetySlot.createDiv({ cls: "pg-safety-banner" });
+		const text = banner.querySelector<HTMLElement>(".pg-safety-text") ?? banner.createDiv({ cls: "pg-safety-text" });
+		text.empty();
 		text.createEl("strong", { text: t("部分支持") });
-		const count = unknown.length;
-		const lineMapped = unknown.filter((item) => item.line !== null).length;
-		const detail = count > 0 ? (lineMapped === count ? t("{0} 行", count) : t("{0} 处", count)) : t("部分语法");
+		const lines = new Set(unknown.map(item => item.line));
+		const detail = lines.has(null) ? t("{0} 处", unknown.length) : t("{0} 行", lines.size);
 		text.createSpan({
 			text: ` · ${t("{0}解析器未识别，已原样保留；结构编辑可能影响这些语句。", detail)}`,
 		});
-		if (this.opts.reason) text.createEl("p", { cls: "pg-safety-reason", text: this.opts.reason });
-		if (unknown.length) {
-			const sample = unknown
-				.slice(0, 3)
-				.map((item) => (item.line !== null ? t("第 {0} 行：{1}", item.line, item.text) : item.text))
-				.join(" · ");
-			text.createEl("p", { cls: "pg-safety-sample", text: sample });
-		}
-		if (this.opts.onOpenSource) {
+		if (this.opts.reason && source === this.opts.source) text.createEl("p", { cls: "pg-safety-reason", text: this.opts.reason });
+		const sample = unknown.slice(0, 3)
+			.map(item => item.line !== null ? t("第 {0} 行：{1}", item.line, item.text) : item.text)
+			.join(" · ");
+		text.createEl("p", { cls: "pg-safety-sample", text: sample });
+		if (this.ctx.openSource && !banner.querySelector(".pg-safety-action")) {
 			const btn = banner.createEl("button", { cls: "pg-safety-action", text: t("改用源码编辑") });
-			btn.addEventListener("click", () => {
-				this.host?.openSource(() => this.sourceDraft());
+			// A drawer blur can remove the last warning and its button before click.
+			btn.addEventListener("mousedown", event => {
+				if (event.button === 0) event.preventDefault();
 			});
+			btn.addEventListener("click", this.ctx.openSource);
 		}
 	}
 
 	private addNodeAndEdit(): void {
+		const selection = this.store.selection;
+		if (isSwimlaneDoc(this.store.doc) && selection.kind === "group") {
+			addLaneNode(this.ctx, selection.id);
+			return;
+		}
 		let id = "";
 		edit(this.ctx, (d) => void (id = ops.addRoot(d, t("新节点"))), undefined);
 		this.store.select({ kind: "nodes", ids: [id] });
@@ -349,7 +367,7 @@ export class FlowEditorModal extends Modal {
 		const s = this.store.selection;
 		if (s.kind === "nodes") edit(this.ctx, (d) => ops.removeNodes(d, s.ids), { kind: "none" });
 		else if (s.kind === "edge") edit(this.ctx, (d) => ops.removeEdges(d, [s.key]), { kind: "none" });
-		else if (s.kind === "group") edit(this.ctx, (d) => ops.unpackSubgraph(d, s.id), { kind: "none" });
+		else if (s.kind === "group") editSubgraph(this.ctx, (d) => ops.unpackSubgraph(d, s.id) && { kind: "none" });
 	}
 
 	/**
@@ -361,6 +379,7 @@ export class FlowEditorModal extends Modal {
 		const doc = this.store.doc;
 		let current = "";
 		let rect: DOMRect | null = null;
+		let lane = false;
 		if (target.kind === "node") {
 			current = doc.nodes.find((n) => n.id === target.id)?.label ?? "";
 			this.canvas.reveal(target.id);
@@ -369,10 +388,15 @@ export class FlowEditorModal extends Modal {
 			current = doc.edges.find((e) => e.key === target.key)?.label ?? "";
 			rect = this.canvas.edgeRect(target.key);
 		} else if (target.kind === "group") {
-			current = doc.groups.find((g) => g.id === target.id)?.title ?? "";
+			const group = doc.groups.find((g) => g.id === target.id);
+			if (!group) return;
+			current = group.title;
 			const cluster = Array.from(this.modalEl.querySelectorAll("g.pele-cluster-title[data-id], g.pele-cluster[data-id]"))
 				.find((element) => element.getAttribute("data-id") === target.id);
-			rect = cluster?.getBoundingClientRect() ?? null;
+			if (!cluster) return;
+			lane = cluster.classList.contains("pele-lane");
+			const anchor = lane ? cluster.querySelector("text.pele-cluster-label") ?? cluster.querySelectorAll("rect")[1] ?? cluster : cluster;
+			rect = anchor.getBoundingClientRect();
 		} else return;
 		if (!rect) return;
 
@@ -384,7 +408,7 @@ export class FlowEditorModal extends Modal {
 		// `position: fixed` may be anchored to a transformed ancestor (Obsidian's
 		// modal container animates), so measure the real origin instead of using
 		// client coordinates directly — otherwise the box lands far from the node.
-		placeFixed(input, rect.left + rect.width / 2 - width / 2, target.kind === "group" ? rect.top : rect.top + rect.height / 2 - 16);
+		placeFixed(input, rect.left + rect.width / 2 - width / 2, target.kind === "group" && !lane ? rect.top : rect.top + rect.height / 2 - 16);
 		this.inlineEditor = input;
 		let done = false;
 		const finish = (commit: boolean): void => {
@@ -429,7 +453,8 @@ export class FlowEditorModal extends Modal {
 		bar.createSpan({ cls: "pg-sep" });
 		this.icon(bar, "plus", t("新建节点"), () => this.addNodeAndEdit());
 		this.icon(bar, "git-branch-plus", `${t("添加子节点")} (Tab)`, () => this.addRelative("child"));
-		this.icon(bar, "box-select", t("打包为子图"), () => {
+		this.laneBtn = this.icon(bar, "rows-3", t("新建泳道"), () => newLane(this.ctx));
+		this.packBtn = this.icon(bar, "box-select", t("打包为子图"), () => {
 			const ids = this.store.selectedNodes;
 			if (!ids.length) {
 				new Notice(t("先选中节点（Shift+点击或 Shift+拖框可多选）"));
@@ -449,7 +474,7 @@ export class FlowEditorModal extends Modal {
 			["BT", t("从下到上")],
 			["RL", t("从右到左")],
 		] as const) {
-			this.dirSelect.createEl("option", { text: label, value });
+			this.dirSelect.createEl("option", { text: label, attr: { value } });
 		}
 		this.dirSelect.addEventListener("change", () => edit(this.ctx, (d) => ops.setDirection(d, this.dirSelect.value)));
 

@@ -6,13 +6,29 @@ import { decodeLabel, edgeFromOp, parseStatement, parseSubgraphSpec, splitStatem
 import { linkStroke, mergeStyle, parseStyleProps } from "./styles";
 import type { GraphDoc, GraphGroup, GraphNode, NodeStyle, SrcLine } from "./types";
 
-const HEADER_RE = /^(flowchart-elk|flowchart|graph)(?:[ \t]+([A-Za-z]{2}))?[ \t]*;?[ \t]*(.*)$/i;
+const SWIMLANE_HEADER = /^swimlane-beta(?=$|[\s;])/;
+const HEADER_RE = /^(flowchart-elk|flowchart|graph|swimlane-beta)(?=$|[\s;])(?:[ \t]+([A-Za-z]{2})(?=$|[\s;]))?[ \t]*(;?)[ \t]*(.*)$/i;
+
+export function matchFlowHeader(trimmed: string): RegExpExecArray | null {
+	const match = HEADER_RE.exec(trimmed);
+	if (match?.[1].toLowerCase() === "swimlane-beta" && !SWIMLANE_HEADER.test(trimmed)) return null;
+	return match;
+}
 
 const KEEP_KEYWORDS = /^(classDef|click|accTitle|accDescr|title)\b/;
 
 export function isFlowchartSource(source: string): boolean {
 	const lines = source.split(NL);
 	return /^(flowchart|graph)\b/i.test(lines[diagramPrologue(lines).header]?.trim() ?? "");
+}
+
+export function isSwimlaneSource(source: string): boolean {
+	const lines = source.split(NL);
+	return SWIMLANE_HEADER.test(lines[diagramPrologue(lines).header]?.trim() ?? "");
+}
+
+export function isSwimlaneDoc(doc: GraphDoc): boolean {
+	return doc.diagramKind === "swimlane";
 }
 
 function emptyDoc(): GraphDoc {
@@ -22,6 +38,7 @@ function emptyDoc(): GraphDoc {
 export function parseFlowchart(source: string): GraphDoc {
 	const doc = emptyDoc();
 	const lines: SrcLine[] = [];
+	const unknownRows: number[] = [];
 	const rows = source.split(NL);
 	const { frontmatter, header: headerRow } = diagramPrologue(rows);
 	let row = 0;
@@ -84,7 +101,10 @@ export function parseFlowchart(source: string): GraphDoc {
 		emit({ text: raw, indent, kind: "keep", group: stack[stack.length - 1]?.group.id });
 		if (!raw.trim() || raw.trim().startsWith("%%")) return;
 		doc.raw.push(raw.trim());
-		if (unknown) doc.unknown.push(raw.trim());
+		if (unknown) {
+			doc.unknown.push(raw.trim());
+			unknownRows.push(row);
+		}
 	};
 
 	for (const [index, rawLine] of rows.entries()) {
@@ -108,20 +128,22 @@ export function parseFlowchart(source: string): GraphDoc {
 
 		if (!sawHeader) {
 			if (trimmed === "---") inFrontmatter = !inFrontmatter;
-			const header = !inFrontmatter && trimmed !== "---" ? HEADER_RE.exec(trimmed) : null;
+			const header = !inFrontmatter && trimmed !== "---" ? matchFlowHeader(trimmed) : null;
 			if (!header) {
 				emit({ text: line, indent, kind: "keep" });
 				continue;
 			}
 			sawHeader = true;
-			doc.direction = normalizeDirection(header[2] ?? "TB");
-			const rest = header[3]?.trim();
-			const headerText = rest && header[2] ? `${indent}${header[1]} ${header[2]}` : line;
-			emit({ text: headerText, indent, kind: "header", headerKeyword: header[1] });
+			const [, keyword, direction, separator, tail] = header;
+			doc.diagramKind = keyword === "swimlane-beta" ? "swimlane" : "flowchart";
+			doc.direction = normalizeDirection(direction ?? "TB");
+			const rest = tail.trim();
+			const headerText = rest && (direction || separator) ? indent + keyword + (direction ? " " + direction : "") : line;
+			emit({ text: headerText, indent, kind: "header", headerKeyword: keyword });
 			// One-liners such as `graph TD; A-->B; B-->C` keep working: each statement
 			// becomes its own logical line, emitted after the header.
 			if (rest) {
-				if (!header[2]) {
+				if (!direction && !separator) {
 					keep(line, indent, true);
 					continue;
 				}
@@ -178,6 +200,11 @@ export function parseFlowchart(source: string): GraphDoc {
 		const dir = /^direction\s+(\w+)\s*;?$/i.exec(trimmed);
 		if (dir) {
 			const owner = stack[stack.length - 1]?.group;
+			if (!owner && isSwimlaneDoc(doc)) {
+				// Pele takes the swimlane direction from the header only.
+				keep(line, indent, false);
+				continue;
+			}
 			if (owner) owner.direction = normalizeDirection(dir[1]);
 			else doc.direction = normalizeDirection(dir[1]);
 			emit({ text: line, indent, kind: "dir", group, gid: owner?.id });
@@ -273,6 +300,6 @@ export function parseFlowchart(source: string): GraphDoc {
 	const groupIds = new Set(doc.groups.map((g) => g.id));
 	doc.nodes = doc.nodes.filter((n) => !groupIds.has(n.id) || n.label !== n.id);
 
-	doc.src = { text: source, lines, orig: snapshot(doc), edgeOrder: doc.edges.map((e) => e.key) };
+	doc.src = { text: source, lines, unknownRows, orig: snapshot(doc), edgeOrder: doc.edges.map((e) => e.key) };
 	return doc;
 }

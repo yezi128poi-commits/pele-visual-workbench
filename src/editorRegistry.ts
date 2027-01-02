@@ -32,9 +32,16 @@ type EditorRoutes = {
 	) => Modal;
 };
 
+function flowEditor(
+	{ initial, safety, unknown, reason }: Capability<"flowchart" | "swimlane">,
+	options: BlockEditorOptions, onOpenSource: OpenSource, flowSettings: FlowSettings,
+): Modal {
+	return new FlowEditorModal({ ...options, ...flowSettings, initial, safety, unknown, reason, onOpenSource });
+}
+
 const editors: EditorRoutes = {
-	flowchart: ({ initial, safety, unknown, reason }, options, onOpenSource, flowSettings) =>
-		new FlowEditorModal({ ...options, ...flowSettings, initial, safety, unknown, reason, onOpenSource }),
+	flowchart: flowEditor,
+	swimlane: flowEditor,
 	mindmap: ({ initial }, options) => new MindmapModal({ ...options, initial }),
 	builder: ({ initial }, options) => new BuilderModal({ ...options, spec: initial.spec, initial: initial.values }),
 	data: ({ initial }, options) => new DataEditorModal({ ...options, initial }),

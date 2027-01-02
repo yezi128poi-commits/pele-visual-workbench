@@ -3,8 +3,8 @@
  *
  * 设计边界：
  *  - 只有用户主动应用才写入；打开编辑器不会改源码。
- *  - 区块放在 header 之后、普通节点/连线之前，块内 `style` 行不会覆盖用户
- *    手写的后续样式；显式源码样式仍然优先。
+ *  - 外观块放在 header 后，让后续手写 style 优先。行级填充会覆盖 classDef，
+ *    因此绑定填充类的节点在写入外观状态前就要排除 fill。
  *  - 元数据 JSON 与块内 style 行必须一致。用户手改块内内容时返回 issue，
  *    编辑器拒绝静默保存覆盖（由 FlowEditorModal 兜底）。
  *  - 解析时把整个区块剥离后再交给流程图模型；序列化时再合成回去。
@@ -13,7 +13,7 @@
 import { t } from "../i18n";
 import { normalizeHex, normalizeStops, seriesColors, seriesColorsFromStops } from "../colorSeries";
 import { diagramPrologue } from "../yamlBlock";
-import { parseFlowchart } from "./parse";
+import { matchFlowHeader, parseFlowchart } from "./parse";
 import { styleToMermaid } from "./styles";
 import type { GraphDoc, NodeStyle, SerializeResult } from "./types";
 
@@ -68,7 +68,19 @@ export function prepareFlowchart(source: string): PreparedFlowchart {
 	return { doc: parseFlowchart(appearance.graphSource), appearance };
 }
 
-const HEADER_RE = /^(flowchart-elk|flowchart|graph)\b/i;
+/** Use the physical rows of the current draft, including any managed block. */
+export function unknownOfFlowchart(doc: GraphDoc, appearance: AppearanceParse): { text: string; line: number | null }[] {
+	if (!doc.unknown.length) return [];
+	// Structural patches can move preserved statements without changing the original source map.
+	const live = doc.src?.text === appearance.graphSource ? doc : parseFlowchart(appearance.graphSource);
+	return live.unknown.map((text, index) => {
+		const row = live.src?.unknownRows?.[index];
+		if (row === undefined) return { text, line: null };
+		const offset = appearance.removedAt !== undefined && row >= appearance.removedAt ? appearance.lineCount : 0;
+		return { text, line: row + offset + 1 };
+	});
+}
+
 const ID_RE = /^[^\s,]+$/;
 
 function emptyState(): AppearanceState {
@@ -221,7 +233,7 @@ export function composeAppearance(result: SerializeResult, state: AppearanceStat
 	const lines = blockLines(normalized, doc);
 	const body = result.source.split("\n");
 	const { frontmatter } = diagramPrologue(body);
-	let at = body.findIndex((line, index) => index > (frontmatter?.end ?? -1) && HEADER_RE.test(line.trim()));
+	let at = body.findIndex((line, index) => index > (frontmatter?.end ?? -1) && matchFlowHeader(line.trim()) !== null);
 	if (at === -1) at = 0;
 	const eol = body[at]?.endsWith("\r") ? "\r\n" : "\n";
 	const block = lines.join(eol) + (eol === "\r\n" ? "\r" : "");
@@ -249,11 +261,15 @@ export function managedIds(state: AppearanceState | null): string[] {
 	return state ? Object.keys(state.entries) : [];
 }
 
-export function setManagedStyle(state: AppearanceState | null, ids: string[], patch: ManagedStyle): AppearanceState | null {
-	const next: AppearanceState = state ? { version: VERSION, entries: { ...state.entries } } : emptyState();
+export function setManagedStyle(
+	state: AppearanceState | null, ids: string[], patch: ManagedStyle, lockedFills?: ReadonlySet<string>,
+): AppearanceState | null {
+	const next: AppearanceState = state ? { ...state, entries: { ...state.entries } } : emptyState();
+	const { fill, ...other } = patch;
 	for (const id of ids) {
 		const current = next.entries[id] ?? {};
-		const merged: ManagedStyle = { ...current, ...patch };
+		const changes = fill && lockedFills?.has(id) ? other : patch;
+		const merged: ManagedStyle = { ...current, ...changes };
 		for (const key of Object.keys(merged) as Array<keyof ManagedStyle>) {
 			const value = merged[key];
 			if (value === undefined || value === "" || value === false) delete merged[key];
@@ -262,7 +278,11 @@ export function setManagedStyle(state: AppearanceState | null, ids: string[], pa
 		else delete next.entries[id];
 	}
 	if (!Object.keys(next.entries).length) return null;
-	if (next.series) next.series = { ...next.series, ids: next.series.ids.filter((id) => next.entries[id]) };
+	if (next.series) {
+		const keep = next.series.ids.filter(id => next.entries[id]?.fill && next.entries[id].fill === state?.entries[id]?.fill);
+		if (keep.length) next.series = { ...next.series, ids: keep };
+		else delete next.series;
+	}
 	return next;
 }
 
@@ -278,13 +298,12 @@ export function setSeries(
 	const b = route ? route[route.length - 1] : normalizeHex(last);
 	if (!a || !b || !ids.length) return state;
 	const colors = route ? seriesColorsFromStops(route, ids.length) : seriesColors(a, b, ids.length);
-	let next = state;
+	const entries = { ...state?.entries };
 	ids.forEach((id, index) => {
-		next = setManagedStyle(next, [id], { fill: colors[index] });
+		entries[id] = { ...entries[id], fill: colors[index] };
 	});
-	if (!next) return null;
 	return {
-		...next,
+		version: VERSION, entries,
 		series: { first: a, last: b, ids: [...ids], ...(route && route.length > 2 ? { stops: route } : {}) },
 	};
 }
@@ -303,15 +322,25 @@ export function clearManagedStyles(state: AppearanceState | null, ids?: string[]
 	return next;
 }
 
-/** Remove entries for nodes that no longer exist. */
+/** Keep source-owned fills out of both managed metadata and generated style lines. */
 export function pruneAppearance(state: AppearanceState | null, doc: GraphDoc): AppearanceState | null {
 	if (!state) return null;
 	const ids = new Set(doc.nodes.map((n) => n.id));
-	const entries = Object.fromEntries(Object.entries(state.entries).filter(([id]) => ids.has(id)));
+	const locked = classDefFillIds(doc);
+	const entries: Record<string, ManagedStyle> = {};
+	for (const [id, style] of Object.entries(state.entries)) {
+		if (!ids.has(id)) continue;
+		if (locked.has(id) && style.fill) {
+			const { fill: _fill, ...other } = style;
+			if (Object.keys(other).length) entries[id] = other;
+		} else {
+			entries[id] = style;
+		}
+	}
 	if (!Object.keys(entries).length) return null;
 	const next: AppearanceState = { version: VERSION, entries };
 	if (state.series) {
-		const keep = state.series.ids.filter((id) => entries[id]);
+		const keep = state.series.ids.filter((id) => entries[id]?.fill);
 		if (keep.length) next.series = { ...state.series, ids: keep };
 	}
 	return next;
@@ -398,6 +427,10 @@ export function sourceOverrides(doc: GraphDoc, ids?: string[]): SourceOverride[]
 		result.push(entry);
 	}
 	return result;
+}
+
+export function classDefFillIds(doc: GraphDoc): Set<string> {
+	return new Set(sourceOverrides(doc).filter(item => item.classDefs.length > 0).map(item => item.id));
 }
 
 /** Nodes with managed fill entries whose fill is pinned by explicit source style / classDef. */

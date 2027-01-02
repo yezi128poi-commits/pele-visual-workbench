@@ -8,6 +8,7 @@
 import { serializeWithAnchors, type GraphDoc, type SerializeResult, type SourceMap } from "../model";
 import {
 	appearanceKey,
+	classDefFillIds,
 	clearManagedStyles,
 	composeAppearance,
 	expectedStyleLines,
@@ -84,8 +85,8 @@ export class EditorStore {
 	apply(fn: (doc: GraphDoc) => boolean | void, select?: Selection): boolean {
 		const before = this.stateKey();
 		const result = fn(this.doc);
-		this.pruneAppearance();
 		const changed = result !== false && this.stateKey() !== before;
+		if (changed) this.pruneAppearance();
 		if (select) this.selection = select;
 		this.pruneSelection();
 		if (!changed) {
@@ -113,7 +114,7 @@ export class EditorStore {
 	/** Replace the whole document from source text (code drawer). */
 	loadSource(source: string, selection?: Selection): void {
 		const { appearance, doc } = prepareFlowchart(source);
-		this.appearance = appearance.state;
+		this.appearance = appearance.issue ? appearance.state : pruneAppearanceState(appearance.state, doc);
 		this.appearanceIssue = appearance.issue;
 		this.doc = doc;
 		this.cache = null;
@@ -143,12 +144,17 @@ export class EditorStore {
 
 	/** Apply a managed style patch to nodes (does not touch explicit source styles). */
 	applyManagedStyle(ids: string[], patch: ManagedStyle): boolean {
-		return this.setAppearance(setManagedStyle(this.appearance, ids, patch));
+		const locked = classDefFillIds(this.doc);
+		if (patch.fill && Object.keys(patch).length === 1 && ids.every(id => locked.has(id))) return false;
+		return this.setAppearance(setManagedStyle(this.appearance, ids, patch, locked));
 	}
 
 	/** Apply a first→last or 16-stop route series to the selected nodes, in selection order. */
 	applySeries(ids: string[], first: string, last: string, stops?: readonly string[]): boolean {
-		return this.setAppearance(setSeries(this.appearance, ids, first, last, stops));
+		const locked = classDefFillIds(this.doc);
+		const targets = ids.filter(id => !locked.has(id));
+		if (!targets.length) return false;
+		return this.setAppearance(setSeries(this.appearance, targets, first, last, stops));
 	}
 
 	/** Remove managed styles for selected nodes / the whole chart. */

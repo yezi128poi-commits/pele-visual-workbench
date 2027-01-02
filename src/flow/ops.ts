@@ -244,6 +244,12 @@ function uniqueGroupId(doc: GraphDoc): string {
 	return `sg${i}`;
 }
 
+export function addGroup(doc: GraphDoc, title = t("新泳道")): string {
+	const id = uniqueGroupId(doc);
+	doc.groups.push({ id, title, members: [] });
+	return id;
+}
+
 /**
  * Wrap nodes in a new subgraph. Nodes leave their old group; the new group is
  * nested in the old one when every node came from the same group.

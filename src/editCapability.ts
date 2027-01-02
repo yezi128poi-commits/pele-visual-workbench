@@ -3,7 +3,7 @@
  *
  * 模板画廊的标记、`openBlock()` 的分发都从这里取，避免 UI 另维护一份
  * 类型名单、和真实入口漂移。判定只依赖各模型自己的谓词：
- * `isFlowchartSource` / `isMindmapSource` / `detectKind`。
+ * `isFlowchartSource` / `isSwimlaneSource` / `isMindmapSource` / `detectKind`。
  *
  * `safety` 只描述“结构编辑器能不能理解全部源码”，不描述图是否适合
  * Mermaid，也不替 Pele 的渲染结果背书：
@@ -18,10 +18,10 @@
 import { t } from "./i18n";
 import { detectKind, parsePie, type PieDoc } from "./dataModel";
 import { specForKind, type FormSpec, type FormValues } from "./formSpec";
-import { prepareFlowchart, type PreparedFlowchart } from "./flow/appearance";
+import { prepareFlowchart, unknownOfFlowchart, type PreparedFlowchart } from "./flow/appearance";
 import { JourneyUnsupportedError, parseJourney, type JourneyDoc } from "./journeyModel";
 import { isMindmapSource, MindmapMultiRootError, MindmapUnsupportedError, parseMindmap, type MindDoc } from "./mindmapModel";
-import { isFlowchartSource } from "./model";
+import { isFlowchartSource, isSwimlaneSource } from "./model";
 import { parseWardley, WardleyUnsupportedError, type WardleyDoc } from "./wardleyModel";
 import { KanbanUnsupportedError, parseKanban, type KanbanDoc } from "./kanbanModel";
 import { parseTimeline, TimelineUnsupportedError, type TimelineDoc } from "./timelineModel";
@@ -34,6 +34,7 @@ import { parseTreemap, type TreemapDoc } from "./treemapModel";
 /** 点击铅笔后实际会打开的编辑器。 */
 type EditorInput = {
 	flowchart: PreparedFlowchart;
+	swimlane: PreparedFlowchart;
 	mindmap: MindDoc;
 	builder: { spec: FormSpec; values: FormValues };
 	data: PieDoc;
@@ -81,32 +82,15 @@ export type Capability<K extends EditorKind = EditorKind> = {
 	[Key in K]: CapabilityDetails & { editor: Key; initial: EditorInput[Key] };
 }[K];
 
-/** 把 `GraphDoc.unknown` 映射回源码物理行号；src 缺失或对不上时回退 null。 */
-function unknownOfFlowchart({ doc, appearance }: PreparedFlowchart): UnknownSyntax[] {
-	if (doc.unknown.length === 0) return [];
-	const lines = doc.src?.lines ?? [];
-	let cursor = lines.findIndex((line) => line.kind === "header") + 1;
-	return doc.unknown.map((text) => {
-		while (cursor < lines.length) {
-			const line = lines[cursor++];
-			if (line.kind === "keep" && line.text.trim() === text) {
-				const offset = appearance.removedAt !== undefined && line.row >= appearance.removedAt ? appearance.lineCount : 0;
-				return { text, line: line.row + offset + 1 };
-			}
-		}
-		return { text, line: null };
-	});
-}
-
-function flowchartCapability(source: string): Capability {
+function flowchartCapability(source: string, editor: "flowchart" | "swimlane"): Capability {
 	const initial = prepareFlowchart(source);
-	const unknown = unknownOfFlowchart(initial);
+	const unknown = unknownOfFlowchart(initial.doc, initial.appearance);
 	const partial = unknown.length > 0;
 	return {
-		editor: "flowchart",
+		editor,
 		initial,
 		mode: "structure",
-		kind: null,
+		kind: editor === "swimlane" ? "swimlane-beta" : null,
 		safety: partial ? "partial" : "full",
 		unknown,
 		// banner 已用 unknown 拼出“N 行/N 处 + 样例”，这里不再重复同一句话。
@@ -129,7 +113,8 @@ function mindmapCapability(source: string): Capability {
 }
 
 export function capabilityFor(source: string): Capability {
-	if (isFlowchartSource(source)) return flowchartCapability(source);
+	if (isFlowchartSource(source)) return flowchartCapability(source, "flowchart");
+	if (isSwimlaneSource(source)) return flowchartCapability(source, "swimlane");
 	if (isMindmapSource(source)) return mindmapCapability(source);
 	const kind = detectKind(source);
 	if (kind === "treemap") {

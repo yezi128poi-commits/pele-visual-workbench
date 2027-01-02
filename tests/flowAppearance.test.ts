@@ -1,9 +1,11 @@
+import { render } from "pele";
 import { describe, expect, it } from "vitest";
 import { parseFlowchart, serializeWithAnchors } from "../src/model";
 import {
 	APPEARANCE_BEGIN,
 	APPEARANCE_END,
 	appearanceKey,
+	classDefFillIds,
 	clearManagedStyles,
 	composeAppearance,
 	explicitOverrideIds,
@@ -185,6 +187,90 @@ describe("source overrides shown in the appearance panel", () => {
 	});
 });
 
+const attention = "\n  classDef attention fill:#fff2cc,stroke:#d6a500,color:#111;\n  class A attention;";
+
+function renderedFill(source: string, id: string) {
+	const svg = render(source, { autoDirection: false }).svg;
+	const rect = svg.split('data-id="' + id + '"')[1]?.match(/<rect\b[^>]*>/)?.[0];
+	return rect?.match(/(?:;|style=")fill:([^;"]+)/)?.[1];
+}
+
+describe.each(["swimlane-beta LR", "flowchart TB"])("managed fills on %s", header => {
+	const graph = header + "\n  A[Review] --> B[Ship]";
+	const source = graph + attention;
+
+	it("skips single fills and series on class-controlled nodes without a dirty or undo step", () => {
+		const store = new EditorStore(source);
+		expect(classDefFillIds(store.doc)).toEqual(new Set(["A"]));
+		expect(store.applyManagedStyle(["A"], { fill: "#123456" })).toBe(false);
+		expect(store.applySeries(["A"], "#123456", "#abcdef")).toBe(false);
+		expect(store.appearance).toBeNull();
+		expect(store.canUndo).toBe(false);
+		expect(store.dirty).toBe(false);
+		expect(store.source).toBe(source);
+		expect(renderedFill(store.source, "A")).toBe("#fff2cc");
+	});
+
+	it("samples only eligible nodes, then saves and reopens a consistent managed block", () => {
+		const store = new EditorStore(source);
+		expect(store.applySeries(["A", "B"], "#123456", "#abcdef")).toBe(true);
+		expect(store.appearance?.entries).toEqual({ B: { fill: "#123456" } });
+		expect(store.appearance?.series?.ids).toEqual(["B"]);
+		expect(store.appearanceStyleLines).toEqual(["style B fill:#123456"]);
+		store.markSaved();
+		expect(store.applyManagedStyle(["A"], { fill: "#abcdef" })).toBe(false);
+		expect(store.dirty).toBe(false);
+		const reopened = new EditorStore(store.original);
+		expect(reopened.appearanceIssue).toBeNull();
+		expect(reopened.source).toBe(store.original);
+		expect(reopened.appearance).toEqual(store.appearance);
+		expect(renderedFill(reopened.source, "A")).toBe("#fff2cc");
+		expect(renderedFill(reopened.source, "B")).toBe("#123456");
+		expect(store.undo()).toBe(true);
+		expect(store.source).toBe(source);
+	});
+
+	it("preserves other properties when a class is assigned in the drawer, including undo and redo", () => {
+		const store = new EditorStore(graph);
+		store.applySeries(["A", "B"], "#123456", "#abcdef");
+		store.applyManagedStyle(["A"], { stroke: "#987654", dashed: true });
+		const before = store.source;
+		store.loadSource(before + attention);
+		expect(store.appearance?.entries).toEqual({ A: { stroke: "#987654", dashed: true }, B: { fill: "#abcdef" } });
+		expect(store.appearance?.series?.ids).toEqual(["B"]);
+		expect(store.source).toContain("style A stroke:#987654,stroke-dasharray:4 3");
+		expect(renderedFill(store.source, "A")).toBe("#fff2cc");
+		const after = store.source;
+		expect(parseAppearance(after)).toMatchObject({ state: store.appearance, issue: null, graphSource: source });
+		expect(new EditorStore(after).source).toBe(after);
+		store.undo();
+		expect(store.source).toBe(before);
+		store.redo();
+		expect(store.source).toBe(after);
+	});
+
+	it("prunes the last fill and its series, but still locks genuinely tampered blocks", () => {
+		const store = new EditorStore(graph);
+		store.applySeries(["A"], "#123456", "#abcdef");
+		const before = store.source;
+		store.loadSource(before + attention);
+		expect(store.appearance).toBeNull();
+		expect(store.source).toBe(source);
+		expect(store.appearanceIssue).toBeNull();
+		store.loadSource(before.replace("style A fill:#123456", "style A fill:#abcdef") + attention);
+		expect(store.appearanceIssue).toContain("手动修改");
+	});
+
+	it("applies mixed patches to inline classes and ignores stroke-only classes", () => {
+		const store = new EditorStore(header + "\n  A[Review]:::hot --> B[Ship]:::plain\n  classDef hot fill:#fff2cc;\n  classDef plain stroke:#111;");
+		expect(store.applyManagedStyle(["A", "B"], { fill: "#123456", stroke: "#987654" })).toBe(true);
+		expect(store.appearance?.entries).toEqual({ A: { stroke: "#987654" }, B: { fill: "#123456", stroke: "#987654" } });
+		expect(renderedFill(store.source, "A")).toBe("#fff2cc");
+		expect(renderedFill(store.source, "B")).toBe("#123456");
+		expect(parseAppearance(store.source).issue).toBeNull();
+	});
+});
+
 describe("EditorStore appearance integration", () => {
 	it("writes the block into source, undo removes it, and reopening restores it", () => {
 		const store = new EditorStore(SOURCE);
@@ -211,5 +297,6 @@ describe("EditorStore appearance integration", () => {
 		expect(store.appearance?.entries.C.fill).toBe("#1d90d7");
 		expect(store.appearance?.entries.A.fill).toBe("#c421bf");
 		expect(store.appearanceOverrides).toEqual(["A"]);
+		expect(renderedFill(store.source, "A")).toBe("#ff0000");
 	});
 });

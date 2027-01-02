@@ -92,6 +92,8 @@ export interface SourceMap {
 	lines: SrcLine[];
 	/** Semantic snapshot taken at parse time; changed entities are re-emitted. */
 	orig: Snapshot;
+	/** Zero-based physical rows corresponding to GraphDoc.unknown, before appearance composition. */
+	unknownRows?: number[];
 	/** Original edge order (keys) for `linkStyle` index remapping. */
 	edgeOrder: number[];
 }
@@ -109,6 +111,7 @@ export interface Snapshot {
 }
 
 export interface GraphDoc {
+	diagramKind?: "flowchart" | "swimlane";
 	direction: string;
 	nodes: GraphNode[];
 	groups: GraphGroup[];

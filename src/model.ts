@@ -31,7 +31,7 @@ export type { Direction } from "./flow/direction";
 
 export { styleToMermaid, effectiveEdgeColor } from "./flow/styles";
 
-export { isFlowchartSource, parseFlowchart } from "./flow/parse";
+export { isFlowchartSource, isSwimlaneDoc, isSwimlaneSource, parseFlowchart } from "./flow/parse";
 
 export { escapeLabel } from "./flow/format";
 

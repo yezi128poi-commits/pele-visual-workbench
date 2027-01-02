@@ -1,8 +1,8 @@
 import { Notice, type App } from "obsidian";
 import type { EditorStore, Selection } from "./store";
 import type { PeleCanvas } from "./canvas";
-import { SubgraphSourceError, type GraphDoc } from "../model";
-import { packSubgraph } from "../flow/ops";
+import { isSwimlaneDoc, SubgraphSourceError, type GraphDoc } from "../model";
+import { addGroup, addRoot, packSubgraph } from "../flow/ops";
 import { t } from "../i18n";
 import { friendlyRendererError } from "../validate";
 
@@ -33,10 +33,23 @@ export function editSubgraph(ctx: EditorContext, fn: (doc: GraphDoc) => boolean 
 	}
 }
 
+export function newLane(ctx: EditorContext): void {
+	const changed = editSubgraph(ctx, (doc) => ({ kind: "group", id: addGroup(doc) }));
+	const selection = ctx.store.selection;
+	if (changed && selection.kind === "group") ctx.editText(selection);
+}
+
+export function addLaneNode(ctx: EditorContext, id: string): void {
+	editSubgraph(ctx, (doc) => {
+		if (!doc.groups.some((group) => group.id === id)) return false;
+		return { kind: "nodes", ids: [addRoot(doc, t("新节点"), id)] };
+	});
+}
+
 export function packSelection(ctx: EditorContext, ids: string[]): void {
 	let groupId: string | null = null;
 	const changed = editSubgraph(ctx, (doc) => {
-		groupId = packSubgraph(doc, ids);
+		groupId = packSubgraph(doc, ids, isSwimlaneDoc(doc) ? t("新泳道") : t("子图"));
 		return groupId ? { kind: "group", id: groupId } : false;
 	});
 	if (changed && groupId) ctx.editText({ kind: "group", id: groupId });

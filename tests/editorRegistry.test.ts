@@ -54,6 +54,7 @@ function options(source: string) {
 }
 
 it.each([
+	["swimlane-beta LR\n A --> B", FlowEditorModal, () => vi.spyOn(appearance, "prepareFlowchart")],
 	["flowchart LR\n A --> B", FlowEditorModal, () => vi.spyOn(appearance, "prepareFlowchart")],
 	["mindmap\n  root\n    child", MindmapModal, () => vi.spyOn(mindmap, "parseMindmap")],
 	["treeView-beta\nsrc/\n└── index.ts", TreeViewWorkbenchModal, () => vi.spyOn(tree, "parseTreeView")],
@@ -117,6 +118,7 @@ it("falls back to original source when the registered editor cannot open", () =>
 
 it.each([
 	["flowchart LR\n A --> B", FlowEditorModal],
+	["swimlane-beta\n A --> B", FlowEditorModal],
 	["mindmap\n  root\n    child", MindmapModal],
 	["treeView-beta\nsrc/\n└── index.ts", TreeViewWorkbenchModal],
 	["ishikawa\nRoot\nCategory", IshikawaWorkbenchModal],

@@ -2,10 +2,10 @@
 
 import { Menu } from "obsidian";
 import { t } from "../i18n";
-import { SHAPES } from "../model";
+import { isSwimlaneDoc, SHAPES } from "../model";
 import * as ops from "../flow/ops";
 import type { Hit } from "./canvas";
-import { PALETTES, edit, packSelection, targetNodes, type EditorContext } from "./context";
+import { PALETTES, addLaneNode, edit, editSubgraph, newLane, packSelection, targetNodes, type EditorContext } from "./context";
 
 export function openContextMenu(ctx: EditorContext, hit: Hit, x: number, y: number): void {
 	const menu = new Menu();
@@ -17,6 +17,8 @@ export function openContextMenu(ctx: EditorContext, hit: Hit, x: number, y: numb
 }
 
 function nodeItems(ctx: EditorContext, menu: Menu, id: string): void {
+	const swimlane = isSwimlaneDoc(ctx.store.doc);
+	const packLabel = swimlane ? t("打包为泳道") : t("打包为子图");
 	const ids = targetNodes(ctx, id);
 	const many = ids.length > 1;
 	if (!ctx.store.selectedNodes.includes(id)) ctx.store.select({ kind: "nodes", ids: [id] });
@@ -73,14 +75,15 @@ function nodeItems(ctx: EditorContext, menu: Menu, id: string): void {
 	menu.addSeparator();
 	menu.addItem((i) =>
 		i
-			.setTitle(many ? `${t("打包为子图")}（${ids.length}）` : t("打包为子图"))
+			.setTitle(many ? `${packLabel}（${ids.length}）` : packLabel)
 			.setIcon("box-select")
 			.onClick(() => packSelection(ctx, ids)),
 	);
 	const groups = ops.groupsOf(ctx.store.doc, id);
 	if (groups.length) {
 		menu.addItem((i) =>
-			i.setTitle(t("移出子图")).setIcon("log-out").onClick(() => edit(ctx, (d) => ops.moveOutOfGroup(d, ids))),
+			i.setTitle(swimlane ? t("移出泳道") : t("移出子图")).setIcon("log-out").onClick(() =>
+				edit(ctx, (d) => ops.moveOutOfGroup(d, ids))),
 		);
 	}
 	menu.addSeparator();
@@ -128,9 +131,14 @@ function edgeItems(ctx: EditorContext, menu: Menu, key: number): void {
 }
 
 function groupItems(ctx: EditorContext, menu: Menu, id: string): void {
+	const swimlane = isSwimlaneDoc(ctx.store.doc);
 	ctx.store.select({ kind: "group", id });
-	menu.addItem((i) => i.setTitle(t("重命名子图")).setIcon("type").onClick(() => ctx.editText({ kind: "group", id })));
-	menu.addItem((i) => i.setTitle(t("取消子图")).setIcon("box").onClick(() => edit(ctx, (d) => ops.unpackSubgraph(d, id), { kind: "none" })));
+	if (swimlane) {
+		menu.addItem((i) => i.setTitle(t("在此泳道新建节点")).setIcon("plus").onClick(() => addLaneNode(ctx, id)));
+	}
+	menu.addItem((i) => i.setTitle(swimlane ? t("重命名泳道") : t("重命名子图")).setIcon("type").onClick(() => ctx.editText({ kind: "group", id })));
+	menu.addItem((i) => i.setTitle(swimlane ? t("取消泳道") : t("取消子图")).setIcon("box").onClick(() =>
+		editSubgraph(ctx, (d) => ops.unpackSubgraph(d, id) && { kind: "none" })));
 }
 
 function blankItems(ctx: EditorContext, menu: Menu): void {
@@ -142,5 +150,8 @@ function blankItems(ctx: EditorContext, menu: Menu): void {
 			ctx.editText({ kind: "node", id });
 		}),
 	);
+	if (isSwimlaneDoc(ctx.store.doc)) {
+		menu.addItem((i) => i.setTitle(t("新建泳道")).setIcon("rows-3").onClick(() => newLane(ctx)));
+	}
 	menu.addItem((i) => i.setTitle(t("适配窗口")).setIcon("maximize").onClick(() => ctx.canvas.zoomFit()));
 }

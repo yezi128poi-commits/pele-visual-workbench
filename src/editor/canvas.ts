@@ -103,6 +103,7 @@ class PeleCanvasImpl {
 	private gesture: Gesture | null = null;
 	private pendingClick: Hit | null = null;
 	private edgeIds = new Map<string, number>();
+	private groupIds = new Set<string>();
 	private edgeMenu: HTMLDivElement | null = null;
 	private edgeMenuClose: ((event: PointerEvent) => void) | null = null;
 	private disposed = false;
@@ -370,6 +371,7 @@ class PeleCanvasImpl {
 	 */
 	render(source: string, doc: GraphDoc, edgeOrder: readonly number[]): boolean {
 		if (this.disposed) return false;
+		this.groupIds = new Set(doc.groups.map((group) => group.id));
 		let markup = "";
 		try {
 			markup = this.pele.render(source, {
@@ -655,8 +657,11 @@ class PeleCanvasImpl {
 		const cluster = el?.closest(
 			"g.pele-cluster[data-id], g.pele-cluster-title[data-id]",
 		);
-		if (cluster)
-			return { kind: "group", id: cluster.getAttribute("data-id") ?? "" };
+		if (cluster) {
+			const id = cluster.getAttribute("data-id") ?? "";
+			if (id === "__swimlane_default__" || !this.groupIds.has(id)) return { kind: "blank" };
+			return { kind: "group", id };
+		}
 		return { kind: "blank" };
 	}
 	private edgeAtPoint(clientX: number, clientY: number): number | null {

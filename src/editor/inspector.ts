@@ -2,11 +2,11 @@
 
 import { FuzzySuggestModal, Notice, type App, type TFile } from "obsidian";
 import { t } from "../i18n";
-import { SHAPES, effectiveEdgeColor, type EdgeStyle, type GraphEdge, type GraphNode, type Shape } from "../model";
+import { SHAPES, effectiveEdgeColor, isSwimlaneDoc, type EdgeStyle, type GraphEdge, type GraphNode, type Shape } from "../model";
 import * as ops from "../flow/ops";
 import { BUILTIN_SERIES_PRESETS, reverseSeries, reverseSeriesStops, seriesColors, seriesColorsFromStops, seriesPresetStops, type ColorPreset, type ColorSeriesPreset } from "../colorSeries";
 import { sourceOverrides, type SourceOverride } from "../flow/appearance";
-import { PALETTES, edit, editSubgraph, packSelection, type EditorContext } from "./context";
+import { PALETTES, addLaneNode, edit, editSubgraph, packSelection, type EditorContext } from "./context";
 import { cssColorToHex } from "./color";
 import { edgeSample, type EdgeSampleSpec } from "./edgePreview";
 import { promptName } from "./namePrompt";
@@ -141,24 +141,29 @@ export class Inspector {
 			return;
 		}
 
+		const overrides = sourceOverrides(store.doc, ids);
+		const locked = new Set(overrides.filter(item => item.classDefs.length).map(item => item.id));
+		const fillIds = ids.filter(id => !locked.has(id));
 		const fillOf = (id: string): string | undefined => store.appearance?.entries[id]?.fill;
-		const firstFill = fillOf(ids[0]);
+		const firstFill = fillOf(fillIds[0]);
 
 		this.el.createDiv({ cls: "pg-label", text: t("填充（写回源码，随笔记保存）") });
 		const swatches = this.el.createDiv({ cls: "pg-appearance-swatches" });
 		for (const fill of APPEARANCE_FILLS) {
 			const swatch = swatches.createEl("button", { cls: "pg-appearance-swatch", attr: { "aria-label": fill, title: fill } });
 			swatch.setCssStyles({ background: fill });
-			if (ids.every((id) => fillOf(id) === fill)) swatch.addClass("is-active");
+			swatch.disabled = !fillIds.length;
+			if (fillIds.length && fillIds.every(id => fillOf(id) === fill)) swatch.addClass("is-active");
 			swatch.addEventListener("click", () => store.applyManagedStyle(ids, { fill }));
 		}
 
 		const fillField = this.field(t("自定义填充"));
 		const fillPick = fillField.createEl("input", { type: "color", cls: "pg-appearance-picker" });
+		fillPick.disabled = !fillIds.length;
 		fillPick.value = firstFill ?? "#ffffff";
 		fillPick.addEventListener("change", () => store.applyManagedStyle(ids, { fill: fillPick.value }));
 
-		this.seriesField(ids);
+		this.seriesField(fillIds);
 
 		const actions = this.el.createDiv({ cls: "pg-row" });
 		const clear = this.button(actions, this.appearanceScope === "all" ? t("清除全部外观") : t("清除所选外观"), () => {
@@ -168,13 +173,12 @@ export class Inspector {
 		const reset = this.button(actions, t("恢复默认"), () => store.resetAppearance());
 		reset.disabled = !store.managedStyleCount;
 
-		this.sourceOverrideSection(ids);
+		this.sourceOverrideSection(overrides);
 		this.hint(t("外观写成受管理的 Mermaid 注释块；不选节点时用「全部节点」批量应用。"));
 	}
 
 	/** Read-only report of hand-written style / classDef; never mixed into the editable palette. */
-	private sourceOverrideSection(ids: string[]): void {
-		const overrides = sourceOverrides(this.ctx.store.doc, ids);
+	private sourceOverrideSection(overrides: SourceOverride[]): void {
 		if (!overrides.length) return;
 		const details = this.el.createEl("details", { cls: "pg-source-overrides" });
 		const summary = details.createEl("summary", { cls: "pg-source-overrides-summary" });
@@ -372,11 +376,12 @@ export class Inspector {
 	private renderEmpty(): void {
 		this.heading(t("属性"));
 		const doc = this.ctx.store.doc;
-		this.hint(`${doc.nodes.length} ${t("节点")} · ${doc.edges.length} ${t("连线")} · ${doc.groups.length} ${t("子图")}`);
+		const swimlane = isSwimlaneDoc(doc);
+		this.hint(`${doc.nodes.length} ${t("节点")} · ${doc.edges.length} ${t("连线")} · ${doc.groups.length} ${swimlane ? t("泳道") : t("子图")}`);
 		const tips = this.el.createEl("ul", { cls: "pg-tips" });
 		for (const tip of [
 			t("单击选中，Shift+单击 / Shift+拖框多选"),
-			t("双击节点、连线或子图标题直接改文字"),
+			swimlane ? t("双击节点、连线或泳道标题直接改文字") : t("双击节点、连线或子图标题直接改文字"),
 			t("从节点拖到另一个节点即可连线"),
 			t("Tab 加子节点，Enter 加并列节点"),
 			t("右键查看更多操作"),
@@ -412,11 +417,12 @@ export class Inspector {
 
 	private nodeGroupFields(ids: string[]): void {
 		const { doc } = this.ctx.store;
-		this.button(this.el.createDiv({ cls: "pg-row" }), t("打包为子图"), () => packSelection(this.ctx, ids));
+		const swimlane = isSwimlaneDoc(doc);
+		this.button(this.el.createDiv({ cls: "pg-row" }), swimlane ? t("打包为泳道") : t("打包为子图"), () => packSelection(this.ctx, ids));
 		if (doc.groups.length === 0) return;
 		const parents = ids.map((id) => ops.groupsOf(doc, id)[0]?.id);
 		const current = parents.every((parent) => parent === parents[0]) ? parents[0] ?? "" : null;
-		this.groupDestination(t("移动到子图"), current, () => true, (target) =>
+		this.groupDestination(swimlane ? t("移动到泳道") : t("移动到子图"), current, () => true, (target) =>
 			editSubgraph(this.ctx, (draft) => ops.moveNodesToGroup(draft, ids, target)));
 	}
 
@@ -572,18 +578,23 @@ export class Inspector {
 	private renderGroup(id: string): void {
 		const g = this.ctx.store.doc.groups.find((x) => x.id === id);
 		if (!g) return;
-		this.heading(t("子图"), g.id);
+		const swimlane = isSwimlaneDoc(this.ctx.store.doc);
+		this.heading(swimlane ? (g.parent ? t("子泳道") : t("泳道")) : t("子图"), g.id);
 		this.textField(t("标题"), g.title, (value) => editSubgraph(this.ctx, (d) => ops.renameGroup(d, id, value)));
-		const directionLabel = t("子图方向");
-		const direction = this.field(directionLabel).createEl("select", { cls: "pg-input dropdown", attr: { "aria-label": directionLabel } });
-		for (const [value, label] of [["", t("继承外层方向")], ["TB", t("从上到下")], ["LR", t("从左到右")], ["BT", t("从下到上")], ["RL", t("从右到左")]]) {
-			direction.createEl("option", { text: label, attr: { value } });
+		if (swimlane) {
+			this.button(this.el.createDiv({ cls: "pg-row" }), t("在此泳道新建节点"), () => addLaneNode(this.ctx, id));
+		} else {
+			const directionLabel = t("子图方向");
+			const direction = this.field(directionLabel).createEl("select", { cls: "pg-input dropdown", attr: { "aria-label": directionLabel } });
+			for (const [value, label] of [["", t("继承外层方向")], ["TB", t("从上到下")], ["LR", t("从左到右")], ["BT", t("从下到上")], ["RL", t("从右到左")]]) {
+				direction.createEl("option", { text: label, attr: { value } });
+			}
+			direction.value = g.direction ?? "";
+			direction.addEventListener("change", () => {
+				if (!editSubgraph(this.ctx, (d) => ops.setGroupDirection(d, id, direction.value))) direction.value = g.direction ?? "";
+			});
 		}
-		direction.value = g.direction ?? "";
-		direction.addEventListener("change", () => {
-			if (!editSubgraph(this.ctx, (d) => ops.setGroupDirection(d, id, direction.value))) direction.value = g.direction ?? "";
-		});
-		this.groupDestination(t("移动子图到"), g.parent ?? "", (target) => ops.canMoveSubgraph(this.ctx.store.doc, id, target), (target) =>
+		this.groupDestination(swimlane ? t("移动泳道到") : t("移动子图到"), g.parent ?? "", (target) => ops.canMoveSubgraph(this.ctx.store.doc, id, target), (target) =>
 			editSubgraph(this.ctx, (d) => ops.moveSubgraph(d, id, target)));
 		const children = this.ctx.store.doc.groups.filter((group) => group.parent === id);
 		this.hint(`${g.members.length + children.length} ${t("个成员")}`);
@@ -598,7 +609,7 @@ export class Inspector {
 			const ids = g.members.filter((m) => this.ctx.store.doc.nodes.some((n) => n.id === m));
 			if (ids.length) this.ctx.store.select({ kind: "nodes", ids });
 		});
-		this.button(row, t("取消子图"), () => editSubgraph(this.ctx, (d) => ops.unpackSubgraph(d, id) && { kind: "none" }), "is-danger");
+		this.button(row, swimlane ? t("取消泳道") : t("取消子图"), () => editSubgraph(this.ctx, (d) => ops.unpackSubgraph(d, id) && { kind: "none" }), "is-danger");
 	}
 	/* -------------------------------- fields -------------------------------- */
 

@@ -55,6 +55,14 @@ describe("TemplatesModal two-level board & i18n", () => {
 		}
 	});
 
+	it("localizes swimlane controls", () => {
+		expect(t("泳道图")).toBe("泳道图");
+		setLang("en");
+		expect(t("泳道图")).toBe("Swimlane");
+		expect(t("新建泳道")).toBe("Create lane");
+		expect(t("在此泳道新建节点")).toBe("Add node to this lane");
+	});
+
 	it("shows level-1 syntaxes with star visual badges, filters by capability, and searches variants", () => {
 		const { modal, root } = mountModal();
 		const cards = () => Array.from(root.querySelectorAll<HTMLElement>(".pg-tpl-card"));
@@ -62,6 +70,9 @@ describe("TemplatesModal two-level board & i18n", () => {
 
 		const flowchartCard = cards().find((el) => el.textContent?.includes("flowchart"))!;
 		expect(flowchartCard.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();
+		const lane = cards().find(el => el.textContent?.includes("swimlane-beta"))!;
+		expect(lane.dataset.mode).toBe("structure");
+		expect(lane.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();
 		const tree = cards().find(el => el.textContent?.includes("treeView-beta"))!;
 		expect(tree.dataset.mode).toBe("structure");
 		expect(tree.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();
@@ -85,6 +96,7 @@ describe("TemplatesModal two-level board & i18n", () => {
 		filterBtns.find((b) => b.textContent?.includes("可视化编辑"))!.click();
 		const visibleVisual = cards().filter((el) => !el.classList.contains("is-hidden"));
 		expect(visibleVisual.length).toBeGreaterThan(0);
+		expect(visibleVisual).toContain(lane);
 		expect(visibleVisual.every((el) => el.dataset.mode !== "source")).toBe(true);
 
 		filterBtns.find((b) => b.textContent?.includes("仅源码"))!.click();

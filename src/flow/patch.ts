@@ -93,7 +93,8 @@ export function patchLines(doc: GraphDoc, src: SourceMap): OutLine[] {
 		switch (l.kind) {
 			case "header": {
 				const changed = doc.direction !== orig.direction;
-				out.push({ text: changed ? `${l.indent}${l.headerKeyword ?? "flowchart"} ${doc.direction}` : l.text });
+				const keyword = l.headerKeyword ?? (doc.diagramKind === "swimlane" ? "swimlane-beta" : "flowchart");
+				out.push({ text: changed ? `${l.indent}${keyword} ${doc.direction}` : l.text });
 				break;
 			}
 			case "subgraph": {

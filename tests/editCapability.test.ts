@@ -4,7 +4,7 @@ import { capabilityFor, editModeOf } from "../src/editCapability";
 import { detectKind } from "../src/dataModel";
 
 const FORM_TYPES = new Set(["pie", "xychart", "journey", "wardley-beta"]);
-const STRUCTURE_TYPES = new Set(["flowchart", "gantt", "mindmap", "kanban", "timeline", "quadrantChart", "treeView-beta", "ishikawa-beta", "treemap-beta"]);
+const STRUCTURE_TYPES = new Set(["flowchart", "swimlane-beta", "gantt", "mindmap", "kanban", "timeline", "quadrantChart", "treeView-beta", "ishikawa-beta", "treemap-beta"]);
 
 describe("editCapability（模板标记与真实编辑入口共用一处判定）", () => {
 	it("每个画廊模板都能判出编辑方式，且覆盖结构/表单/源码三类", () => {
@@ -13,7 +13,7 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			const cap = capabilityFor(item.source);
 			seen.add(cap.mode);
 			expect(cap.mode, item.type).toMatch(/^(structure|form|source)$/);
-			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|gantt|quadrant|treeview|ishikawa|treemap|none)$/);
+			expect(cap.editor, item.type).toMatch(/^(flowchart|swimlane|mindmap|builder|data|journey|wardley|kanban|timeline|gantt|quadrant|treeview|ishikawa|treemap|none)$/);
 		}
 		expect(seen).toEqual(new Set(["structure", "form", "source"]));
 	});
@@ -21,6 +21,20 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 	it("flowchart / mindmap / kanban / timeline / quadrantChart 使用结构编辑器", () => {
 		const structure = GALLERY2.filter((item) => editModeOf(item.source) === "structure");
 		expect(structure.map((item) => item.type).sort()).toEqual([...STRUCTURE_TYPES].sort());
+	});
+
+	it("routes only strict swimlane headers and reports unknown statements on physical lines", () => {
+		const source = "%% Intro\n---\ntitle: Process\n---\nswimlane-beta\n  A --> B";
+		expect(capabilityFor(source)).toMatchObject({
+			editor: "swimlane", mode: "structure", kind: "swimlane-beta", safety: "full", unknown: [],
+		});
+		const advanced = 'C@{ shape: rect, label: "Review" }';
+		expect(capabilityFor(source + "\n  " + advanced)).toMatchObject({
+			editor: "swimlane", safety: "partial", unknown: [{ text: advanced, line: 7 }],
+		});
+		for (const header of ["SWIMLANE-BETA", "swimlane", "swimlane-beta2", "swimlane-beta-x", "---\nswimlane-beta"]) {
+			expect(editModeOf(header + " LR\nA --> B")).toBe("source");
+		}
 	});
 
 	it.each(["treemap", "treemap-beta"])("routes %s strictly and preserves advanced lines", header => {

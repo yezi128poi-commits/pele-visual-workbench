@@ -87,10 +87,15 @@ export class CodeDrawer {
 		});
 		// Leaving the drawer applies whatever is pending immediately.
 		this.area.addEventListener("blur", () => {
-			if (!this.typingTimer) return;
-			this.win.clearTimeout(this.typingTimer);
-			this.typingTimer = 0;
-			if (this.area.value !== ctx.store.source) ctx.store.loadSource(this.area.value);
+			if (this.typingTimer) {
+				this.win.clearTimeout(this.typingTimer);
+				this.typingTimer = 0;
+				if (this.area.value !== ctx.store.source) ctx.store.loadSource(this.area.value);
+			}
+			// Debounced edits may have pruned managed fills while sync() protected the active caret.
+			if (this.open && !ctx.store.appearanceIssue && this.area.value !== ctx.store.source) {
+				this.area.value = ctx.store.source;
+			}
 		});
 	}
 
