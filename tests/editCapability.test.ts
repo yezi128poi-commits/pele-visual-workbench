@@ -4,7 +4,7 @@ import { capabilityFor, editModeOf } from "../src/editCapability";
 import { detectKind } from "../src/dataModel";
 
 const FORM_TYPES = new Set(["pie", "xychart", "journey", "wardley-beta"]);
-const STRUCTURE_TYPES = new Set(["flowchart", "gantt", "mindmap", "kanban", "timeline", "quadrantChart", "treeView-beta", "ishikawa-beta"]);
+const STRUCTURE_TYPES = new Set(["flowchart", "gantt", "mindmap", "kanban", "timeline", "quadrantChart", "treeView-beta", "ishikawa-beta", "treemap-beta"]);
 
 describe("editCapability（模板标记与真实编辑入口共用一处判定）", () => {
 	it("每个画廊模板都能判出编辑方式，且覆盖结构/表单/源码三类", () => {
@@ -13,7 +13,7 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 			const cap = capabilityFor(item.source);
 			seen.add(cap.mode);
 			expect(cap.mode, item.type).toMatch(/^(structure|form|source)$/);
-			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|gantt|quadrant|treeview|ishikawa|none)$/);
+			expect(cap.editor, item.type).toMatch(/^(flowchart|mindmap|builder|data|journey|wardley|kanban|timeline|gantt|quadrant|treeview|ishikawa|treemap|none)$/);
 		}
 		expect(seen).toEqual(new Set(["structure", "form", "source"]));
 	});
@@ -21,6 +21,16 @@ describe("editCapability（模板标记与真实编辑入口共用一处判定�
 	it("flowchart / mindmap / kanban / timeline / quadrantChart 使用结构编辑器", () => {
 		const structure = GALLERY2.filter((item) => editModeOf(item.source) === "structure");
 		expect(structure.map((item) => item.type).sort()).toEqual([...STRUCTURE_TYPES].sort());
+	});
+
+	it.each(["treemap", "treemap-beta"])("routes %s strictly and preserves advanced lines", header => {
+		const text = "---\ntitle: T\n---\n%% comment\n" + header + '\n"A": 1';
+		expect(capabilityFor(text)).toMatchObject({ editor: "treemap", mode: "structure", safety: "full" });
+		expect(capabilityFor(text + "\nclassDef hot fill:red;")).toMatchObject({
+			editor: "treemap", safety: "partial", unknown: [{ line: 7 }],
+		});
+		expect(capabilityFor(text + "\nunknown")).toMatchObject({ editor: "none", mode: "source" });
+		expect(detectKind(header.toUpperCase())).toBeNull();
 	});
 
 	it.each(["ishikawa", "ishikawa-beta"])("routes %s with frontmatter and comments to the outline", header => {

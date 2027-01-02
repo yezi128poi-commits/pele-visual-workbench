@@ -28,3 +28,12 @@
 .pg-outline-workbench .pg-tree-stage :is(.pele-ishikawa-head, .pele-ishikawa-category, .pele-ishikawa-causes > text) {
 	cursor: pointer;
 }
+
+.pg-outline-workbench .pg-tree-inspector > button {
+	margin-bottom: 12px;
+}
+
+.pg-outline-workbench .pg-tree-inspector input[readonly] {
+	background: var(--background-secondary);
+	color: var(--text-muted);
+}

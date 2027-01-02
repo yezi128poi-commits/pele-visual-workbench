@@ -65,6 +65,9 @@ describe("TemplatesModal two-level board & i18n", () => {
 		const tree = cards().find(el => el.textContent?.includes("treeView-beta"))!;
 		expect(tree.dataset.mode).toBe("structure");
 		expect(tree.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();
+		const treemap = cards().find(el => el.textContent?.includes("treemap-beta"))!;
+		expect(treemap.dataset.mode).toBe("structure");
+		expect(treemap.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();
 		const fish = cards().find(el => el.textContent?.includes("ishikawa-beta"))!;
 		expect(fish.dataset.mode).toBe("structure");
 		expect(fish.querySelector(".pg-tpl-mode.is-visual .pg-tpl-star")).not.toBeNull();

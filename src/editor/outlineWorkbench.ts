@@ -37,7 +37,10 @@ interface OutlineDiagram<D, N> {
 	canAction(doc: D, id: string | null, action: OutlineAction): boolean;
 	action(doc: D, id: string | null, action: OutlineAction): string | null | undefined;
 	bind(svg: SVGSVGElement, roots: readonly N[]): Bindings | null;
-	inspect(panel: HTMLElement, doc: D, node: N, rename: (text: string) => boolean): void;
+	inspect(
+		panel: HTMLElement, doc: D, node: N, rename: (text: string) => boolean,
+		mutate: (change: () => string | null | undefined) => boolean,
+	): void;
 }
 
 const editable = "input, textarea, select, .cm-editor, [contenteditable=true]";
@@ -255,7 +258,8 @@ export class OutlineWorkbench<
 			for (const [key, value] of Object.entries(rect)) box.setAttribute(key, String(value));
 			this.stage.overlay.append(box);
 		}
-		this.diagram.inspect(this.inspector, this.model, node, text => this.rename(node.id, text));
+		this.diagram.inspect(this.inspector, this.model, node, text => this.rename(node.id, text),
+			change => !this.body.inert && this.commit(change));
 	}
 
 	private renameAt(id: string): void {
@@ -268,7 +272,14 @@ export class OutlineWorkbench<
 			const input = form.createEl("input", { cls: "pg-input", type: "text" });
 			input.value = this.diagram.label(node);
 			input.select();
-			return () => this.rename(id, input.value.trim(), "inline") ? null : t("请检查节点文本。");
+			return () => {
+				if (this.rename(id, input.value.trim(), "inline")) return null;
+				if (input.isConnected) {
+					input.value = this.diagram.label(node);
+					input.select();
+				}
+				return t("请检查节点文本。");
+			};
 		}, () => { this.popup = null; }, () => this.stage.root);
 	}
 
@@ -347,11 +358,13 @@ export class OutlineWorkbench<
 	}
 
 	private preview(text: string): void {
-		// A header-only document can be repaired by adding its first root.
-		if (!this.model.roots.length) this.stage.markStale(null);
-		else if (!this.stage.render(text)) {
-			this.lock(this.stage.renderError);
-			return;
+		if (!this.stage.render(text)) {
+			// Keep creation available for diagrams that require a first root to render.
+			if (!this.model.roots.length) this.stage.markStale(null);
+			else {
+				this.lock(this.stage.renderError);
+				return;
+			}
 		}
 		this.body.inert = false;
 		this.refresh();

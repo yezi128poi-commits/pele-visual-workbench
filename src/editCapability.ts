@@ -29,6 +29,7 @@ import { parseGantt, GanttUnsupportedError, type GanttDoc } from "./ganttModel";
 import { parseQuadrantTemplate, type QuadrantParseResult } from "./quadrantModel";
 import { parseTreeView, type TreeViewDoc } from "./treeViewModel";
 import { parseIshikawa, type IshikawaDoc } from "./ishikawaModel";
+import { parseTreemap, type TreemapDoc } from "./treemapModel";
 
 /** 点击铅笔后实际会打开的编辑器。 */
 type EditorInput = {
@@ -44,6 +45,7 @@ type EditorInput = {
 	quadrant: QuadrantParseResult;
 	treeview: TreeViewDoc;
 	ishikawa: IshikawaDoc;
+	treemap: TreemapDoc;
 	none: null;
 };
 
@@ -130,6 +132,18 @@ export function capabilityFor(source: string): Capability {
 	if (isFlowchartSource(source)) return flowchartCapability(source);
 	if (isMindmapSource(source)) return mindmapCapability(source);
 	const kind = detectKind(source);
+	if (kind === "treemap") {
+		try {
+			const initial = parseTreemap(source);
+			return {
+				editor: "treemap", mode: "structure", kind, initial,
+				safety: initial.issues.length ? "partial" : "full", unknown: initial.issues, reason: "",
+			};
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			return { editor: "none", initial: null, mode: "source", kind, safety: "partial", unknown: [], reason };
+		}
+	}
 	if (kind === "ishikawa") {
 		const initial = parseIshikawa(source);
 		return {

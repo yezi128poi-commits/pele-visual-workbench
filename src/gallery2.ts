@@ -459,19 +459,19 @@ const RADAR_EN = `radar-beta
 
 const TREEMAP = `treemap-beta
 "预算"
-    "运营": 35
+    "运营"
         "人力": 30
         "工具": 5
-    "研发": 65
+    "研发"
         "服务器": 40
         "授权": 25`;
 
 const TREEMAP_EN = `treemap-beta
 "Budget"
-    "Operations": 35
+    "Operations"
         "Staff": 30
         "Tools": 5
-    "R&D": 65
+    "R&D"
         "Servers": 40
         "Licenses": 25`;
 

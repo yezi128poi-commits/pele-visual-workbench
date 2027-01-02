@@ -17,6 +17,7 @@ import { WardleyModal } from "./wardleyModal";
 import { QuadrantWorkbenchModal } from "./quadrantWorkbenchModal";
 import { TreeViewWorkbenchModal } from "./treeViewWorkbenchModal";
 import { IshikawaWorkbenchModal } from "./ishikawaWorkbenchModal";
+import { TreemapWorkbenchModal } from "./treemapWorkbenchModal";
 
 interface BlockEditorOptions extends EditorModalOptions {
 	source: string;
@@ -45,6 +46,7 @@ const editors: EditorRoutes = {
 	quadrant: ({ initial }, options) => new QuadrantWorkbenchModal({ ...options, initial }),
 	treeview: ({ initial }, options) => new TreeViewWorkbenchModal({ ...options, initial }),
 	ishikawa: ({ initial }, options) => new IshikawaWorkbenchModal({ ...options, initial }),
+	treemap: ({ initial }, options) => new TreemapWorkbenchModal({ ...options, initial }),
 };
 
 function createEditor<K extends Exclude<EditorKind, "none">>(

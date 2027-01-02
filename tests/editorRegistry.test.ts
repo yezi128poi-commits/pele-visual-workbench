@@ -26,6 +26,8 @@ import { TreeViewWorkbenchModal } from "../src/treeViewWorkbenchModal";
 import * as tree from "../src/treeViewModel";
 import { IshikawaWorkbenchModal } from "../src/ishikawaWorkbenchModal";
 import * as ishikawa from "../src/ishikawaModel";
+import { TreemapWorkbenchModal } from "../src/treemapWorkbenchModal";
+import * as treemap from "../src/treemapModel";
 import * as xychart from "../src/xychartModel";
 import { installDomHelpers } from "./domHelpers";
 
@@ -56,6 +58,7 @@ it.each([
 	["mindmap\n  root\n    child", MindmapModal, () => vi.spyOn(mindmap, "parseMindmap")],
 	["treeView-beta\nsrc/\n└── index.ts", TreeViewWorkbenchModal, () => vi.spyOn(tree, "parseTreeView")],
 	["ishikawa-beta\nRoot\nCategory", IshikawaWorkbenchModal, () => vi.spyOn(ishikawa, "parseIshikawa")],
+	['treemap-beta\n"X": 10', TreemapWorkbenchModal, () => vi.spyOn(treemap, "parseTreemap")],
 	["quadrantChart\n  A: [0.1, 0.5]", QuadrantWorkbenchModal, () => vi.spyOn(quadrant, "parseQuadrantTemplate")],
 	["xychart\n  bar [1, 2]", BuilderModal, () => vi.spyOn(xychart, "parseXychartTemplate")],
 	['pie\n  "A": 1', DataEditorModal, () => vi.spyOn(pie, "parsePie")],
@@ -117,6 +120,7 @@ it.each([
 	["mindmap\n  root\n    child", MindmapModal],
 	["treeView-beta\nsrc/\n└── index.ts", TreeViewWorkbenchModal],
 	["ishikawa\nRoot\nCategory", IshikawaWorkbenchModal],
+	['treemap\n"X": 10', TreemapWorkbenchModal],
 	["quadrantChart\n  A: [0.1, 0.5]", QuadrantWorkbenchModal],
 	['pie\n  "A": 1', DataEditorModal],
 	["journey\n  section Plan\n    Work: 3", JourneyModal],
