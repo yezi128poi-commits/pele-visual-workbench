@@ -7,8 +7,8 @@
 ## 1. 当前仓库状态基线
 
 - **插件 ID**：`pele-visual-workbench`（显示名：**Pele 可视化工作台**）
-- **基线版本** `0.35.0`，11 类可视化编辑器和 32 类智能源码指南。模板画廊 2.0 有 48 个变体，中英文源码去重后共 88 份。能力边界见 [CAPABILITY-MATRIX.md](CAPABILITY-MATRIX.md)。
-- **本地门禁基线** 六道门禁全部通过。Vitest 为 106 个测试文件、1,121 项测试，包含类型导入的循环依赖为 0。测试使用 `pele@1.13.0`，运行时由 Obsidian 提供 Pele。
+- **基线版本** `0.36.0`，32 类图都有智能源码指南，其中 14 类有专用可视化编辑器，8 类可直接操作原生 SVG。模板画廊 2.0 有 48 个变体，中英文源码去重后共 88 份。能力边界见 [CAPABILITY-MATRIX.md](CAPABILITY-MATRIX.md)。
+- **本地门禁基线** 六道门禁全部通过。Vitest 为 113 个测试文件、1,352 项测试。依赖检查覆盖 282 个模块，包含类型导入，循环依赖为 0。测试使用 `pele@1.13.0`，运行时由 Obsidian 提供 Pele。
 - **宿主要求**：Obsidian Desktop **>= 1.15.0**（内置 Pele 渲染器，仅桌面端）
 - **构建产物**：`main.js`（本地生成）、`styles.css`（按顺序合并并压缩，仓库追踪）、`manifest.json`。
 - **写回行为** 预览随草稿更新。点击「保存」、按 `Ctrl/Cmd+S` 或在关闭确认中选「保存」才写回当前块。切换「源码」时传递草稿和最近一次保存成功的基线。分屏优先使用发起编辑的窗格，失效时查找同文件的源码视图，再回退到 `vault.process`。
@@ -82,10 +82,13 @@ npm run build
 
 之后在 Obsidian 的 `设置 → 第三方插件` 中启用 **Pele 可视化工作台**（或点击重载插件）即可开始验证与开发。
 
-### v0.35.0 宿主复核
+### v0.36.0 宿主复核
 
 - 在测试库的 Obsidian 开发者工具中运行 `scripts/obsidian-pele-probe.js`。它采集 12 类图的 SVG 结构，并调用插件的 `probeCm6Exports()`。CM6 可用性以插件 CommonJS 作用域的结果为准。
-- 在主窗口和独立窗口缩放、平移四象限图后拖点，检查准星对齐、取消拖拽和单步撤销。用含同名文件的多根目录树检查大纲与 SVG 的选择对应关系。
+- 在主窗口和独立窗口缩放、平移四象限图后拖点，检查准星与单步撤销。打开 CM6 抽屉后点选图上的点，确认滚动定位后画布仍响应方向键。输入源码后直接保存或切换源码，核对草稿。
+- 检查 Wardley 的 `pipeline` 只读保留和组件拖动。点击饼图图例定位数据行，拖动滑块后单步撤销。
+- 在三栏工作台分别验证目录树的同名文件和五项属性、鱼骨图的同名原因与单根限制、矩形树图的零值节点与删空保存。重命名和撤销后检查选中框位置。
+- 在泳道图中新建泳道并跨泳道连线，核对头行方向。在流程图和泳道图混选带类填充的节点进行配色，保存重开。修掉最后一条未知语句后立即从安全条切到源码，检查最新草稿。
 - 用 [官方示例](samples/官方示例.md) 的 EventModeling 图连续点击同一张 `AddItem` 卡片，核对时间框和数据卡间的循环跳行。输入错误后检查旧图淡化与保存拦截，修复后确认聚光恢复，导出图中无交互光环。
 
 ---
@@ -114,27 +117,34 @@ npm run build
 - `src/editCapability.ts` / `src/editorRegistry.ts` / `src/editSession.ts` / `src/writeback.ts`：编辑能力判定、预解析结果分发、保存闸门与安全写回
 - `src/editor/modalHost.ts` / `runtime.ts` / `modalResize.ts` / `shell.ts`：通用弹窗宿主、生命周期、尺寸记忆、预览、顶部标题和底栏动作
 - `src/model.ts` / `src/mindmapModel.ts` / `src/wardleyModel.ts`：模型兼容入口，类型、解析、序列化与操作分别位于 `src/flow/`、`src/mindmap/`、`src/wardley/`
-- `src/editor/modal.ts` / `src/editor/canvas.ts` / `src/mindmapModal.ts`：Flowchart 结构画布和 Mindmap 大纲编辑器
-- `src/dataEditors.ts` / `src/editor/pieForm.ts`：Pie 数据和配色编辑器
+- `src/editor/modal.ts` / `src/editor/canvas.ts` / `src/editor/store.ts` 负责 Flowchart 与 Swimlane 的结构画布、选择及历史。Mindmap 的大纲由 `src/mindmapModal.ts` 管理。
+- `src/dataEditors.ts` / `src/editor/pieForm.ts` / `src/editor/pieStage.ts` 负责饼图数据、配色、扇区与图例定位。
 - `src/ganttModal.ts` / `src/timelineModal.ts` / `src/kanbanModal.ts`：Gantt、Timeline、Kanban 语义编辑器，各有专属模型与画布
 - `src/journeyModel.ts` / `src/journeyModal.ts` / `src/editor/journeyCanvas.ts`：User Journey 语义画布
-- `src/wardleyModel.ts` / `src/wardleyModal.ts` / `src/editor/wardleyCanvas.ts`：Wardley Map 语义画布
+- `src/wardleyModel.ts` / `src/wardleyModal.ts` / `src/editor/wardleyCanvas.ts` 负责 Wardley 原生 SVG 交互、字段抽屉和高级语法只读保护。
 - `src/formSpec.ts` / `src/builderModal.ts` / `src/xychartModel.ts` 负责 XYChart 表单。四象限由 `src/editCapability.ts` 优先分发到独立结构工作台。
 - `src/gallery2.ts` / `src/templatesModal.ts` / `src/i18n.ts`：模板画廊 2.0（两级双语模板看板）与中英词典
 - `src/appearance.ts` / `src/snapshot.ts` / `src/export.ts` / `src/excalidrawBridge.ts`：皮肤、导出与 Excalidraw 桥接
 - `src/styles/`：按功能拆分的样式源文件
 
-### v0.35.0 核心模块地图
+### v0.36.0 核心模块地图
+
+旧四象限画布 `src/editor/quadrantCanvas.ts`、样式 `src/styles/quadrant.css` 和两份旧画布测试已退役。点位编辑回归用例见 `tests/quadrantWorkbench.test.ts`。
 
 | 入口与模块 | 职责与定位线索 |
 | --- | --- |
 | `src/editor/svgStage.ts`、`src/mountSvg.ts` | 安全挂载原生 SVG，管理独立叠层、缩放平移、坐标反算、手势取消和失败时的旧图 |
+| `src/editor/svgStageModal.ts`、`src/editor/pieStage.ts`、`src/editor/wardleyCanvas.ts` | Pie 与 Wardley 共用弹窗和视口管理，分别实现扇区定位和地图交互 |
+| `src/editor/outlineWorkbench.ts`、`src/editor/treeOutline.ts` | 共用三栏布局、大纲操作、SVG 选中框、属性面板、撤销与智能抽屉 |
+| `src/ishikawaWorkbenchModal.ts`、`src/ishikawaModel.ts`、`src/ishikawa/*`、`src/editor/ishikawaSvgAdapter.ts` | 单根鱼骨图、原因显示顺序、鱼骨和窄幅树形两种 SVG 布局 |
+| `src/treemapWorkbenchModal.ts`、`src/treemapModel.ts`、`src/treemap/*`、`src/editor/treemapSvgAdapter.ts` | 分组、叶子、数值与样式类，按权重顺序核对同名矩形 |
+| `src/flow/parse.ts`、`src/flow/serialize.ts`、`src/flow/appearance.ts`、`src/editor/modal.ts` | 以 `diagramKind` 区分泳道和流程图。校验头行，保护 `classDef` 填充，按草稿物理行更新安全条 |
 | `src/editor/partialBanner.ts` | 显示部分支持提示、保留行示例和源码入口，供编辑器扫描保留行中的引用 |
 | `src/quadrantWorkbenchModal.ts`、`src/editor/quadrantSvgAdapter.ts`、`src/quadrantModel.ts` | 点位与文字命中、绘图区反投影、拖动提交、检查器和逐行保真序列化 |
 | `src/treeViewWorkbenchModal.ts`、`src/editor/treeOutline.ts`、`src/editor/treeViewSvgAdapter.ts` | 多根大纲、键盘操作、原生 SVG 反选和重命名。绑定前核对整棵树的先序、名称和节点类型 |
 | `src/treeViewModel.ts`、`src/treeView/{types,parse,serialize,ops}.ts` | 目录树模型入口及实现，处理缩进、树线、节点属性和层级变更 |
 | `src/cm6Probe.ts`、`src/editor/cm6Runtime.ts` | 前者只读探测宿主导出，后者按需加载 `view`、`state`、`language`、`autocomplete` 和 `commands`。构建时 `@codemirror/*` 保持外部依赖 |
-| `src/editor/smartCodeEditor.ts`、`src/editor/peleTokens.ts` | SourceModal 与目录树抽屉共用的 CM6 编辑器、Flexoki 七色词法、行装饰与光标通知。加载或初始化失败时回退到 `textarea` |
+| `src/editor/smartCodeEditor.ts`、`src/editor/peleTokens.ts` | SourceModal、四象限抽屉与三栏大纲抽屉共用的 CM6 编辑器、Flexoki 七色词法、行装饰与光标通知。加载或初始化失败时回退到 `textarea` |
 | `src/syntaxGuides.ts`、`src/syntaxWizards.ts`、`src/sourceAssist.ts`、`src/assistModal.ts` | 32 类双语速查、片段和 `%%` 注释，20 类声明式向导及独立的时序图向导 |
 | `src/editor/sourceContext.ts` | 识别物理行、嵌套区块和邻近语句，生成空行提示并查找尚未定义的数据卡 |
 | `src/sourceModal.ts`、`src/sourceSession.ts`、`src/editor/sourceFocusSync.ts` | 管理草稿、预览与保存闸门。成功渲染后构建行与 SVG 节点的索引，过滤跳行回声，输入或预览失效时清理索引 |
